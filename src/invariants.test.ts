@@ -10,6 +10,7 @@ import * as Bubbles from './games/bubbles'
 import * as Bubbles3d from './games/bubbles3d'
 import * as ChineseHandwriting from './games/chineseHandwriting'
 import * as CharacterLab from './games/characterLab'
+import * as MagneticBlocks from './games/magneticBlocks'
 import * as Handwriting from './games/handwriting'
 import * as DotShapes from './games/dotShapes'
 import * as ShapeMatch from './games/shapeMatch'
@@ -257,7 +258,7 @@ describe('codebase invariants', () => {
     const piece = { id: 0, character: '木', atoms: ['木'], x: .5, y: .1, vx: 0, vy: 0, angle: 0, spin: 0, delay: 0 }
     const pendingJoin = { request: 1, ids: [0, 1], x: .5, y: .5, vx: 0, vy: 0, angle: 0, revision: 0 }
     expect(Option.isSome(S.decodeUnknownOption(CharacterLab.Model)({ ...initial, pieces: [piece] }))).toBe(true)
-    for (const invalid of [{ ...initial, revision: '0' }, { ...initial, query: 1 }, { ...initial, joinRequest: '0' }, { ...initial, joining: 1 }, { ...initial, pieces: [{ ...piece, id: '0' }] },
+    for (const invalid of [{ ...initial, revision: '0' }, { ...initial, combinerPage: '0' }, { ...initial, query: 1 }, { ...initial, joinRequest: '0' }, { ...initial, joining: 1 }, { ...initial, pieces: [{ ...piece, id: '0' }] },
       { ...initial, joining: [{ ...pendingJoin, request: '1' }] }, { ...initial, joining: [{ ...pendingJoin, ids: [0, '1'] }] },
       { ...initial, joining: [{ ...pendingJoin, angle: '0' }] }, { ...initial, joining: [{ ...pendingJoin, revision: '0' }] },
       { ...initial, pieces: [{ ...piece, character: 1 }] }, { ...initial, pieces: [{ ...piece, angle: '0' }] },
@@ -276,6 +277,13 @@ describe('codebase invariants', () => {
       { _tag: 'CharacterLabCollidedGroup', ids: [0, 1, 2], x: .5, y: .5, vx: 0, vy: 0, angle: 0, revision: '0' },
       { _tag: 'CharacterLabTappedPiece', id: 0, x: .5, y: .5, vx: 0, vy: 0, angle: 0, revision: '0' },
     ]) expect(Option.isNone(S.decodeUnknownOption(Main.Message)(invalid))).toBe(true)
+  })
+
+  it('rejects malformed Magnetic Blocks camera requests and group counts at schema boundaries', () => {
+    const invalid = { ...MagneticBlocks.init, centerId: '0' }
+    expect(Option.isNone(S.decodeUnknownOption(MagneticBlocks.Model)(invalid))).toBe(true)
+    expect(Option.isNone(S.decodeUnknownOption(Main.Model)({ ...Main.init()[0], magneticBlocks: invalid }))).toBe(true)
+    expect(Option.isNone(S.decodeUnknownOption(Main.Message)({ _tag: 'MagneticBlocksTappedGroup', count: '6' }))).toBe(true)
   })
 
   it('every 3D shape has a localized name and valid schema identity', () => {
@@ -308,6 +316,7 @@ describe('codebase invariants', () => {
       ['Handwriting', Handwriting.Model, Handwriting.init()],
       ['Chinese Handwriting', ChineseHandwriting.Model, ChineseHandwriting.init()],
       ['Character Lab', CharacterLab.Model, CharacterLab.init()],
+      ['Magnetic Blocks', MagneticBlocks.Model, MagneticBlocks.init],
       ['Dot Shapes', DotShapes.Model, DotShapes.init()],
       ['Shape Match', ShapeMatch.Model, ShapeMatch.init()],
       ['Picnic Basket', PicnicBasket.Model, PicnicBasket.init()],

@@ -2,7 +2,8 @@ import { Effect, Fiber, Stream } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 
 import { arithmeticExpressionForSpeech } from '../arithmeticSpeech'
-import { blockFillColor, componentColor, componentOutlineColor, componentsFor, DEFAULT_BREAK_SPEED, findClosestSnap, findOverlapSnap, init, joinEquation, labelPlacementFor, mountMagneticBlocks, RemoveBlock, removeBondsFor, SetBreakSpeed, snapTogether, SpawnBlocks, splitComponentAtBestBond, splitEquation, update } from './magneticBlocks'
+import { blockFillColor, CenterView, componentColor, componentOutlineColor, componentsFor, DEFAULT_BREAK_SPEED, findClosestSnap, findOverlapSnap, init, joinEquation, labelPlacementFor, type Message, mountMagneticBlocks, RemoveBlock, removeBondsFor, SetBreakSpeed, snapTogether, SpawnBlocks, splitComponentAtBestBond, splitEquation, TappedGroup, update } from './magneticBlocks'
+import { arrangeNextRectangle, centerMagneticView, factorRectangles } from './magneticBlocksRectangles'
 
 const pointerContact = (target: EventTarget, type: string, id: number, x: number, y: number, timeStamp: number, pointerType = 'touch', button = 0): void => {
   const event = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType, button, clientX: x, clientY: y })
@@ -15,9 +16,9 @@ const touchContact = (target: EventTarget, type: string, contacts: readonly { id
   Object.defineProperties(event, { changedTouches: { value: { length: touches.length, item: (index: number) => touches[index] ?? null } }, timeStamp: { value: timeStamp } })
   target.dispatchEvent(event)
 }
-const mountedBoard = async () => {
+const mountedBoard = async (received?: Message[]) => {
   const board = document.createElement('div')
-  board.dataset.magneticMuted = 'true'
+  board.dataset.magneticMuted = received ? 'false' : 'true'
   board.getBoundingClientRect = () => new DOMRect(0, 0, 620, 420)
   board.setPointerCapture = vi.fn()
   board.hasPointerCapture = () => true
@@ -28,8 +29,8 @@ const mountedBoard = async () => {
     random.mockReturnValueOnce((x! - 37.5) / 545)
     random.mockReturnValueOnce((y! - 37.5) / 345)
   }
-  const fiber = Effect.runFork(Stream.runDrain(mountMagneticBlocks(board)))
-  await new Promise(resolve => setTimeout(resolve, 0))
+  const fiber = Effect.runFork(Stream.runForEach(mountMagneticBlocks(board), message => Effect.sync(() => { received?.push(message) })))
+  await vi.waitFor(() => expect(board.querySelectorAll('.magnetic-block')).toHaveLength(8))
   return { board, blocks: [...board.querySelectorAll<HTMLElement>('.magnetic-block')], cleanup: async () => { await Effect.runPromise(Fiber.interrupt(fiber)); board.remove(); random.mockRestore() } }
 }
 
@@ -342,6 +343,45 @@ describe('Magnetic Blocks', () => {
     expect(labelPlacementFor(grown, [1, 2, 3], 50, firstPlacement)).toEqual(firstPlacement)
   })
 
+  it('cycles through all factor pairs, keeping a rectangle connected and able to split', () => {
+    const shapes = factorRectangles(6)
+    expect(shapes).toEqual([
+      { rows: 2, columns: 3 }, { rows: 3, columns: 2 },
+      { rows: 1, columns: 6 }, { rows: 6, columns: 1 },
+    ])
+    const obstacle = { id: 6, x: 150, y: 100 }
+    const group = [[0, 100], [50, 100], [100, 100], [100, 150], [100, 200], [150, 200]]
+      .map(([x, y], id) => ({ id, x: x!, y: y! }))
+    const ids = group.map(block => block.id)
+    let arranged = group
+    let bonds = [{ a: 0, b: 1 }, { a: 1, b: 2 }, { a: 2, b: 3 }, { a: 3, b: 4 }, { a: 4, b: 5 }]
+    for (const { rows, columns } of [...shapes, shapes[0]!]) {
+      const next = arrangeNextRectangle([...arranged, obstacle], bonds, ids, 50)!
+      arranged = [...next.positions]
+      bonds = [...next.bonds]
+      expect(new Set(arranged.map(block => block.x)).size).toBe(columns)
+      expect(new Set(arranged.map(block => block.y)).size).toBe(rows)
+      expect(arranged.every(block => Math.abs(block.x - obstacle.x) >= 50 || Math.abs(block.y - obstacle.y) >= 50)).toBe(true)
+      expect(componentsFor(arranged, bonds)).toEqual([expect.arrayContaining(ids)])
+      for (const { a, b } of bonds) {
+        const first = arranged.find(block => block.id === a)!
+        const second = arranged.find(block => block.id === b)!
+        expect(Math.abs(first.x - second.x) + Math.abs(first.y - second.y)).toBeCloseTo(50)
+      }
+      expect(splitComponentAtBestBond(arranged, bonds, arranged[0]!.id, -10, 0)).toBeDefined()
+    }
+  })
+
+  it('fits far-apart blocks symmetrically in the viewport with a camera transform', () => {
+    const blocks = [{ id: 1, x: -750, y: 250 }, { id: 2, x: 1850, y: -300 }]
+    const { x, y, scale } = centerMagneticView(blocks, 50, { width: 300, height: 400 })
+    expect(scale).toBeLessThan(1)
+    expect(x + (-750 - 25) * scale).toBeCloseTo(24)
+    expect(x + (1850 + 25) * scale).toBeCloseTo(276)
+    expect(y + (250 - 300) / 2 * scale).toBeCloseTo(200)
+    expect(blocks).toEqual([{ id: 1, x: -750, y: 250 }, { id: 2, x: 1850, y: -300 }])
+  })
+
   it('creates initial blocks and adds another random batch when the spawn id changes', async () => {
     const board = document.createElement('div')
     board.setAttribute('data-magnetic-spawn-id', '0')
@@ -350,7 +390,7 @@ describe('Magnetic Blocks', () => {
     document.body.appendChild(board)
 
     const fiber = Effect.runFork(Stream.runDrain(mountMagneticBlocks(board)))
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await vi.waitFor(() => expect(board.querySelectorAll('.magnetic-block')).toHaveLength(8))
     const initialCount = board.querySelectorAll('.magnetic-block').length
     expect([...board.querySelectorAll('.magnetic-block-count')].map(el => el.textContent)).toEqual(new Array(initialCount).fill('1'))
     expect(board.querySelectorAll('.magnetic-block-face--visible')).toHaveLength(initialCount)
@@ -394,7 +434,7 @@ describe('Magnetic Blocks', () => {
     }
     const fiber = Effect.runFork(Stream.runDrain(mountMagneticBlocks(board)))
     try {
-      await new Promise(resolve => setTimeout(resolve, 0))
+      await vi.waitFor(() => expect(board.querySelectorAll('.magnetic-block')).toHaveLength(8))
       const blocks = [...board.querySelectorAll<HTMLElement>('.magnetic-block')]
       const first = blocks[0]!
       const second = blocks[1]!
@@ -512,6 +552,63 @@ describe('Magnetic Blocks', () => {
     } finally { await cleanup(); vi.restoreAllMocks() }
   })
 
+  it('speaks a group once on a paired touch and rearranges it on a double tap', async () => {
+    const received: Message[] = []
+    const { board, blocks, cleanup } = await mountedBoard(received)
+    const first = blocks[0]!
+    const second = blocks[1]!
+    try {
+      pointerContact(first, 'pointerdown', 1, 100, 100, 100)
+      pointerContact(document, 'pointermove', 1, 175, 100, 220)
+      pointerContact(document, 'pointerup', 1, 175, 100, 260)
+      expect(first.querySelector('.magnetic-block-count')?.textContent).toBe('2')
+      const touch = { id: 21, x: 175, y: 100, target: first }
+      for (const time of [400, 570]) {
+        pointerContact(first, 'pointerdown', 1, 175, 100, time)
+        touchContact(board, 'touchstart', [touch], time + 1)
+        pointerContact(document, 'pointerup', 1, 175, 100, time + 50)
+        touchContact(document, 'touchend', [touch], time + 51)
+        first.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      }
+      await vi.waitFor(() => expect(received).toEqual([TappedGroup({ count: 2 })]))
+      expect(first.style.transform).toBe('translate3d(175px, 25px, 0)')
+      expect(second.style.transform).toBe('translate3d(175px, 100px, 0)')
+      expect(first.querySelector('.magnetic-block-count')?.textContent).toBe('2')
+      first.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', shiftKey: true, cancelable: true }))
+      expect(first.style.transform).toBe('translate3d(137.5px, 62.5px, 0)')
+      expect(second.style.transform).toBe('translate3d(212.5px, 62.5px, 0)')
+    } finally { await cleanup() }
+  })
+
+  it('pans, allows offscreen drops, and centers the camera without moving or unjoining blocks', async () => {
+    const { board, blocks, cleanup } = await mountedBoard()
+    const world = board.querySelector<HTMLElement>('.magnetic-blocks-world')!
+    const first = blocks[0]!
+    const positions = () => blocks.map(block => block.style.transform)
+    try {
+      pointerContact(first, 'pointerdown', 1, 100, 100, 100, 'mouse')
+      pointerContact(document, 'pointerup', 1, 175, 100, 220, 'mouse')
+      expect(first.querySelector('.magnetic-block-count')?.textContent).toBe('2')
+      const joined = positions()
+      const touch = { id: 11, x: 10, y: 10, target: board }
+      touchContact(board, 'touchstart', [touch], 300)
+      touchContact(document, 'touchmove', [{ ...touch, x: 130, y: 45 }], 340)
+      touchContact(document, 'touchend', [{ ...touch, x: 130, y: 45 }], 370)
+      expect(world.style.transform).toBe('translate3d(120px, 35px, 0) scale(1)')
+      expect(positions()).toEqual(joined)
+
+      pointerContact(first, 'pointerdown', 2, 295, 135, 400, 'mouse')
+      pointerContact(document, 'pointerup', 2, -200, -100, 1100, 'mouse')
+      const offscreen = positions()
+      expect(first.style.transform).toBe('translate3d(-357.5px, -172.5px, 0)')
+      expect(first.querySelector('.magnetic-block-count')?.textContent).toBe('2')
+      board.dataset.magneticCenterId = '1'
+      await vi.waitFor(() => expect(world.style.transform).toMatch(/scale\(0\./))
+      expect(positions()).toEqual(offscreen)
+      expect(first.querySelector('.magnetic-block-count')?.textContent).toBe('2')
+    } finally { await cleanup() }
+  })
+
   it('speaks one cascade equation and announces a later split immediately', async () => {
     const originalSpeechSynthesis = globalThis.speechSynthesis
     const originalUtterance = globalThis.SpeechSynthesisUtterance
@@ -562,7 +659,7 @@ describe('Magnetic Blocks', () => {
 
     const fiber = Effect.runFork(Stream.runDrain(mountMagneticBlocks(board)))
     try {
-      await new Promise(resolve => setTimeout(resolve, 0))
+      await vi.waitFor(() => expect(board.querySelectorAll('.magnetic-block')).toHaveLength(8))
       const blocks = [...board.querySelectorAll('.magnetic-block')]
 
       pointer(blocks[2]!, 'pointerdown', 500, 100, 0)
@@ -586,9 +683,10 @@ describe('Magnetic Blocks', () => {
     }
   })
 
-  it('increments the spawn id through the game message', () => {
-    expect(update(init, SpawnBlocks())[0]).toEqual({ spawnId: 1, removeId: 0, breakSpeed: DEFAULT_BREAK_SPEED })
-    expect(update(init, RemoveBlock())[0]).toEqual({ spawnId: 0, removeId: 1, breakSpeed: DEFAULT_BREAK_SPEED })
+  it('increments only the requested board action', () => {
+    expect(update(init, SpawnBlocks())[0]).toEqual({ ...init, spawnId: 1 })
+    expect(update(init, RemoveBlock())[0]).toEqual({ ...init, removeId: 1 })
+    expect(update(init, CenterView())[0]).toEqual({ ...init, centerId: 1 })
   })
 
   it('starts slightly easier to pull apart and keeps the setting in range', () => {

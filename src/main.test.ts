@@ -807,6 +807,7 @@ describe('settings persistence', () => {
     { label: 'MusicBoxDrumPadHit', msg: MusicBox.DrumPadHit({ kind: 'kick' }) },
     { label: 'MagneticBlocksSpawn', msg: MagneticBlocks.SpawnBlocks() },
     { label: 'MagneticBlocksRemove', msg: MagneticBlocks.RemoveBlock() },
+    { label: 'MagneticBlocksCenterView', msg: MagneticBlocks.CenterView() },
     { label: 'TalkingKeyboardAskQuestion', msg: TalkingKeyboard.AskQuestion(), resolves: [[{ name: 'Speak' }, TalkingKeyboard.SoundPlayed()]] },
   ]
 
@@ -1649,9 +1650,14 @@ describe('Main', () => {
       Story.message(ClickedCharacterLab()),
       Story.message(CharacterLab.DroppedCharacter({ character: '木' })),
       Story.model(model => { pieces = model.characterLab.pieces; revision = model.characterLab.revision }),
+      Story.message(CharacterLab.NextCombiners()),
+      Story.model(model => expect(model.characterLab.combinerPage).toBe(1)),
+      Story.message(CharacterLab.PreviousCombiners()),
+      Story.model(model => expect(model.characterLab.combinerPage).toBe(0)),
+      Story.message(CharacterLab.NextCombiners()),
       Story.message(CharacterLab.ChangedSearch({ query: '忄' })),
       Story.model(model => {
-        expect(model.characterLab).toMatchObject({ query: '忄', palettePage: 0, revision, nextId: 1 })
+        expect(model.characterLab).toMatchObject({ query: '忄', combinerPage: 0, palettePage: 0, revision, nextId: 1 })
         expect(model.characterLab.pieces).toBe(pieces)
         expect(model).toMatchObject({ language: 'fr', muted: true, speechRate: .65, speechPitch: 1.3 })
       }),
@@ -2518,6 +2524,29 @@ describe('Main', () => {
       }),
       Story.Command.expectNone(),
     )
+  })
+
+  it('speaks magnetic block counts using root voice settings only while the game is active and unmuted', async () => {
+    const initial: Main.Model = { ...createModel(), language: 'fr', muted: false, speechRate: .65, speechPitch: 1.3 }
+    const tap = MagneticBlocks.TappedGroup({ count: 6 })
+    const [opened] = Main.update(initial, ClickedMagneticBlocks())
+    const [, commands] = Main.update(opened, tap)
+    expect(commands.map(command => command.name)).toEqual(['MagneticBlocksSpeakCount'])
+    await withSpeechMock(async spoken => {
+      expect(await Effect.runPromise(commands[0]!.effect)).toEqual(MagneticBlocks.CountSpoken())
+      expect(spoken).toEqual([{ text: '6', lang: 'fr', rate: .65, pitch: 1.3 }])
+    })
+    expect(Main.update(initial, tap)).toEqual([initial, []])
+    expect(Main.update({ ...opened, muted: true }, tap)[1]).toEqual([])
+    for (const count of [0, 1.5, 49, NaN]) {
+      expect(Main.update(opened, MagneticBlocks.TappedGroup({ count }))[1]).toEqual([])
+    }
+    Story.story(Main.update, Story.with(opened),
+      Story.message(tap),
+      Story.Command.resolveAll([{ name: 'MagneticBlocksSpeakCount' }, MagneticBlocks.CountSpoken()]),
+      Story.message(MagneticBlocks.CenterView()),
+      Story.model(model => expect(model.magneticBlocks).toEqual({ ...MagneticBlocks.init, centerId: 1 })),
+      Story.Command.expectNone())
   })
 
   it('ClickedTalkingKeyboard opens Talking Keyboard', () => {

@@ -402,9 +402,7 @@ export const Message = S.Union([
   ShapeWorkshop.PreviousPuzzle,
   ShapeWorkshop.ReplayPuzzle,
   ShapeWorkshop.SoundPlayed,
-  MagneticBlocks.SpawnBlocks,
-  MagneticBlocks.RemoveBlock,
-  MagneticBlocks.SetBreakSpeed,
+  MagneticBlocks.Message,
   TalkingKeyboard.PressedLetter,
   TalkingKeyboard.AskQuestion,
   TalkingKeyboard.SetWordPackEnabled,
@@ -837,7 +835,10 @@ const updateMagneticBlocks = (
   model: Model,
   message: MagneticBlocks.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
-  const [next, cmds] = MagneticBlocks.update(model.magneticBlocks, message)
+  if (message._tag === 'MagneticBlocksTappedGroup' && model.page._tag !== 'PageMagneticBlocks') return [model, []]
+  const [next, cmds] = MagneticBlocks.update(model.magneticBlocks, message, model.language, model.muted, {
+    rate: model.speechRate, pitch: model.speechPitch,
+  })
   return [{ ...model, magneticBlocks: next }, cmds]
 }
 
@@ -1132,6 +1133,8 @@ const _update = (
       CharacterLabChangedSearch: msg => updateCharacterLab(model, msg),
       CharacterLabNextPalette: msg => updateCharacterLab(model, msg),
       CharacterLabPreviousPalette: msg => updateCharacterLab(model, msg),
+      CharacterLabNextCombiners: msg => updateCharacterLab(model, msg),
+      CharacterLabPreviousCombiners: msg => updateCharacterLab(model, msg),
       CharacterLabRequestedRandom: msg => updateCharacterLab(model, msg),
       CharacterLabRandomChosen: msg => updateCharacterLab(model, msg),
       CharacterLabCollidedPieces: msg => updateCharacterLab(model, msg),
@@ -1218,6 +1221,9 @@ const _update = (
       ShapeWorkshopSoundPlayed: (msg) => updateShapeWorkshop(model, msg),
       MagneticBlocksSpawn: (msg) => updateMagneticBlocks(model, msg),
       MagneticBlocksRemove: (msg) => updateMagneticBlocks(model, msg),
+      MagneticBlocksCenterView: (msg) => updateMagneticBlocks(model, msg),
+      MagneticBlocksTappedGroup: (msg) => updateMagneticBlocks(model, msg),
+      MagneticBlocksCountSpoken: (msg) => updateMagneticBlocks(model, msg),
       MagneticBlocksSetBreakSpeed: (msg) => updateMagneticBlocks(model, msg),
       TalkingKeyboardPressedLetter: (msg) => updateTalkingKeyboard(model, msg),
       TalkingKeyboardAskQuestion: (msg) => updateTalkingKeyboard(model, msg),

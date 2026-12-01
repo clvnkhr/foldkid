@@ -45,7 +45,7 @@ describe('i18n completeness', () => {
   it('localizes Character Lab controls, piece labels and composition feedback in every language', () => {
     for (const language of langKeys) {
       for (const key of ['characterLabTitle', 'pageTitleCharacterLab', 'characterLabPalette', 'characterLabStage',
-        'characterLabRandom', 'characterLabClear', 'characterLabMore', 'characterLabPrevious',
+        'characterLabRandom', 'characterLabClear', 'characterLabMore', 'characterLabPrevious', 'characterLabBack', 'characterLabCombinerMore',
         'characterLabFull', 'characterLabCommonRadicals', 'characterLabCharacters', 'characterLabSearch'] as const) {
         expect(i18n.t(key, language).trim().length, `${language}.${key}`).toBeGreaterThan(0)
       }
@@ -54,6 +54,10 @@ describe('i18n completeness', () => {
       expect(i18n.tf('characterLabPiece', language, '明')).toContain('明')
       const count = new Intl.NumberFormat(language).format(12)
       expect(i18n.tf('characterLabCount', language, count)).toContain(count)
+      const page = new Intl.NumberFormat(language).format(4)
+      const paging = i18n.tf('characterLabPage', language, page, count)
+      expect(paging).toContain(page)
+      expect(paging).toContain(count)
       const merged = i18n.tf('characterLabMerged', language, '日', '月', '明')
       for (const value of ['日', '月', '明']) expect(merged).toContain(value)
       const ingredients = new Intl.ListFormat(language).format(['口', '口', '犬'])

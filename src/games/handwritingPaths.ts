@@ -29,7 +29,6 @@ export const HANDWRITING_WORDS = [
 ] as const
 
 const capitalC = oval(50, 72.5, 30, 47.5, -Math.PI / 4, -Math.PI * 7 / 4)
-const capitalCEnd = capitalC.at(-1)!
 
 const upper: Readonly<Record<string, ReadonlyArray<HandwritingStroke>>> = {
   a: [stroke([50, 25], [20, 120]), stroke([50, 25], [80, 120]), stroke([32, 82], [68, 82])],
@@ -38,7 +37,8 @@ const upper: Readonly<Record<string, ReadonlyArray<HandwritingStroke>>> = {
   d: [stroke([20, 25], [20, 120]), stroke([20, 25], [85, 25, 85, 120, 20, 120])],
   e: [stroke([20, 25], [20, 120]), stroke([20, 25], [80, 25]), stroke([20, 72], [70, 72]), stroke([20, 120], [80, 120])],
   f: [stroke([20, 25], [20, 120]), stroke([20, 25], [80, 25]), stroke([20, 72], [70, 72])],
-  g: [joinedStroke(capitalC, stroke([capitalCEnd.x, capitalCEnd.y], [80, 108], [80, 78], [50, 78]))],
+  g: [stroke([74, 39], [64, 22, 44, 20, 30, 35], [12, 54, 16, 88, 29, 106],
+    [45, 128, 79, 123, 79, 96], [79, 78], [52, 78])],
   h: [stroke([20, 25], [20, 120]), stroke([80, 25], [80, 120]), stroke([20, 72], [80, 72])],
   i: [stroke([50, 25], [50, 120]), stroke([25, 25], [75, 25]), stroke([25, 120], [75, 120])],
   j: [stroke([65, 25], [65, 90], [65, 120, 35, 125, 20, 110], [15, 105, 15, 95]), stroke([25, 25], [80, 25])],
@@ -60,14 +60,18 @@ const upper: Readonly<Record<string, ReadonlyArray<HandwritingStroke>>> = {
   z: [stroke([20, 25], [80, 25], [20, 120], [80, 120])],
 }
 
+// Start at the right shoulder, curve left, then return to the stem without a second start mark.
+const printBowl = [[62, 58, 36, 63, 28, 79], [17, 101, 33, 118, 52, 115],
+  [70, 113, 75, 100, 75, 88], [75, 65]] as const
+
 const lower: Readonly<Record<string, ReadonlyArray<HandwritingStroke>>> = {
-  a: [oval(50, 90, 25, 25), stroke([75, 65], [75, 115])],
+  a: [stroke([75, 65], ...printBowl, [75, 115])],
   b: [joinedStroke(stroke([25, 25], [25, 115], [25, 90]), oval(50, 90, 25, 25, Math.PI, Math.PI * 3))],
   c: [oval(50, 90, 30, 25, -Math.PI / 4, -Math.PI * 7 / 4)],
-  d: [oval(50, 90, 25, 25), stroke([75, 25], [75, 115])],
+  d: [stroke([75, 65], ...printBowl), stroke([75, 25], [75, 115])],
   e: [stroke([20, 90], [80, 90], [80, 58, 20, 58, 20, 90], [20, 120, 65, 120, 80, 108])],
   f: [stroke([75, 35], [65, 20, 40, 20, 40, 48], [40, 115]), stroke([20, 65], [65, 65])],
-  g: [oval(45, 90, 25, 25), stroke([70, 65], [70, 120], [70, 140, 30, 140, 25, 125])],
+  g: [stroke([75, 65], ...printBowl, [75, 120], [75, 142, 34, 145, 25, 128])],
   h: [stroke([25, 25], [25, 115], [25, 82], [25, 60, 75, 60, 75, 85], [75, 115])],
   i: [stroke([50, 65], [50, 115]), stroke([50, 43], [50, 45])],
   j: [stroke([65, 65], [65, 125], [65, 140, 25, 140, 25, 128]), stroke([65, 43], [65, 45])],
@@ -77,7 +81,7 @@ const lower: Readonly<Record<string, ReadonlyArray<HandwritingStroke>>> = {
   n: [stroke([25, 65], [25, 115], [25, 82], [25, 60, 75, 60, 75, 85], [75, 115])],
   o: [oval(50, 90, 30, 25)],
   p: [joinedStroke(stroke([25, 65], [25, 140], [25, 90]), oval(50, 90, 25, 25, Math.PI, Math.PI * 3))],
-  q: [oval(45, 90, 25, 25), stroke([70, 65], [70, 132], [80, 140])],
+  q: [stroke([75, 65], ...printBowl, [75, 133], [78, 139, 84, 140])],
   r: [stroke([25, 65], [25, 115], [25, 82], [25, 62, 50, 60, 75, 68])],
   s: [stroke([75, 70], [55, 55, 20, 62, 20, 80], [20, 95, 80, 85, 80, 100], [80, 120, 40, 125, 20, 110])],
   t: [stroke([50, 40], [50, 100], [50, 120, 70, 120, 75, 108]), stroke([25, 65], [75, 65])],
