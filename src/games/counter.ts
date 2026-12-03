@@ -964,13 +964,10 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
         }
         const onPointerFinish = (event: PointerEvent): void => {
           const nativeId = nativePointers.get(event.pointerId)
-          if (nativeId !== undefined) {
-            if (event.type === 'lostpointercapture') return
-            nativePointers.delete(event.pointerId)
-            if (event.type !== 'pointerup') finish(nativeId, event.timeStamp, true)
-            return
-          }
-          if (finish(event.pointerId, event.timeStamp, event.type !== 'pointerup') && event.pointerType === 'touch') event.preventDefault()
+          // Capture can be lost while the native contact is still held.
+          if (nativeId !== undefined && event.type === 'lostpointercapture') return
+          // Either release can arrive first. Finishing removes the other stream's alias.
+          if (finish(nativeId ?? event.pointerId, event.timeStamp, event.type !== 'pointerup') && event.pointerType === 'touch') event.preventDefault()
         }
         const eachTouch = (event: TouchEvent, fn: (touch: Touch) => boolean): boolean => {
           let handled = false
@@ -981,7 +978,7 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
           return handled
         }
         const onTouchStart = (event: TouchEvent): void => {
-          eachTouch(event, touch => {
+          if (eachTouch(event, touch => {
             if (!Number.isSafeInteger(touch.identifier) || nativeTouches.has(touch.identifier)) return false
             const id = nativeIdFor(touch.identifier)
             const button = touch.target instanceof Element ? touch.target.closest<HTMLElement>('[data-counter-button]') : null
@@ -996,7 +993,7 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
             if (!start(id, touch.target, event.timeStamp, false, false, touch.clientX, touch.clientY)) return false
             nativeTouches.set(touch.identifier, id)
             return true
-          })
+          })) event.preventDefault()
         }
         const onTouchFinish = (event: TouchEvent): void => {
           if (eachTouch(event, touch => {
@@ -1011,8 +1008,10 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
           const pendingTouch = button && [...presses.values()].some(press => press.element === button && (press.touchInput || press.nativePointerId !== undefined))
           const pendingPen = button && [...presses.values()].some(press => press.element === button && press.penInput)
           const pointerType = (event as PointerEvent).pointerType
-          const physicalClick = event.detail > 0 || pointerType === 'pen' || pointerType === 'touch'
-          if (physicalClick && ((pointerType === 'pen' && pendingPen) || (pendingTouch && capabilities?.firesTouchEvents !== false) || (release && ((pointerType === 'pen' && release.pen) || !release.touch || capabilities?.firesTouchEvents !== false) && Date.now() - release.time < 800))) {
+          const touchClick = pointerType === 'touch' || capabilities?.firesTouchEvents === true
+          const couldBeTouch = touchClick || capabilities?.firesTouchEvents !== false
+          const physicalClick = event.detail > 0 || pointerType === 'pen' || touchClick
+          if (physicalClick && ((pointerType === 'pen' && pendingPen) || (pendingTouch && couldBeTouch) || (release && ((pointerType === 'pen' && release.pen) || !release.touch || couldBeTouch) && Date.now() - release.time < 800))) {
             event.preventDefault()
             event.stopImmediatePropagation()
           } else if (button) warmAudio()
@@ -1026,7 +1025,7 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
         root.addEventListener('lostpointercapture', onPointerFinish)
         root.ownerDocument.addEventListener('pointerup', onPointerFinish, { capture: true, passive: false })
         root.ownerDocument.addEventListener('pointercancel', onPointerFinish, true)
-        root.addEventListener('touchstart', onTouchStart, { passive: true })
+        root.addEventListener('touchstart', onTouchStart, { passive: false })
         root.ownerDocument.addEventListener('touchend', onTouchFinish, { capture: true, passive: false })
         root.ownerDocument.addEventListener('touchcancel', onTouchFinish, { capture: true, passive: false })
         root.addEventListener('click', onClick, { capture: true })

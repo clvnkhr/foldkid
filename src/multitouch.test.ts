@@ -194,7 +194,7 @@ describe('multitouch activation', () => {
         pointer('pointerdown', a, -7, 20, 101)
       }
       pointer('pointerup', a, -7)
-      expect(clicks).toEqual([])
+      expect(clicks).toEqual(['A'])
       touch('touchend', [finger])
       expect(clicks).toEqual(['A'])
       a.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
@@ -294,8 +294,8 @@ describe('multitouch activation', () => {
           pointer('pointerup', a, 7, 20, 130)
         } else {
           pointer('pointerup', a, 7, 20, 130)
-          a.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
-          expect(clicks).toEqual(['B'])
+          a.dispatchEvent(new PointerEvent('click', { bubbles: true, pointerType: 'touch', detail: 0 }))
+          expect(clicks).toEqual(['B', 'A'])
           touch('touchend', [contact(4, a)], false, 130)
         }
         a.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))

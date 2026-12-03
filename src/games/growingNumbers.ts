@@ -1,11 +1,14 @@
 import { Effect, Schema as S } from 'effect'
 import { Command, Render } from 'foldkit'
-import { html } from 'foldkit/html'
+import { html, type Html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 
 import { boing, chime } from '../audio'
 import { t, type StringKey } from '../i18n'
 import { speak, type SpeechOptions } from '../speech'
+import { GardenMessage, GardenModel, initialGarden, SoundPlayed, updateGarden, viewGarden } from './growingNumbersGarden'
+
+export { ClearGarden, HearGardenTotal, SetGardenAmount, SetGardenTool, SoundPlayed, TendCrop } from './growingNumbersGarden'
 
 export const SequenceKind = S.Union([
   S.Literal('counting'),
@@ -414,8 +417,14 @@ export const equationFor = (puzzle: GrowingNumbersPuzzle): string =>
 export const GameStatus = S.Union([S.Literal('choosing'), S.Literal('wrong'), S.Literal('correct')])
 export type GameStatus = typeof GameStatus.Type
 
-export const GameMode = S.Union([S.Literal('explore'), S.Literal('quiz')])
+export const GameMode = S.Literals(['garden', 'explore', 'quiz'])
 export type GameMode = typeof GameMode.Type
+
+const modeDetails = {
+  garden: { label: 'growingGardenMode', icon: '🌱' },
+  explore: { label: 'growingNumbersExplore', icon: '🔢' },
+  quiz: { label: 'growingNumbersQuiz', icon: '🧩' },
+} as const satisfies Record<GameMode, { label: StringKey; icon: string }>
 
 export const Model = S.Struct({
   puzzleIndex: S.Number,
@@ -425,10 +434,14 @@ export const Model = S.Struct({
   animationToken: S.Number,
   mode: GameMode,
   revealedTermCounts: S.Array(S.Number),
+  garden: GardenModel,
 })
 export type Model = typeof Model.Type
 
-export const init: Model = { puzzleIndex: 0, status: 'choosing', selectedAnswer: -1, animationPending: false, animationToken: 0, mode: 'explore', revealedTermCounts: PUZZLES.map(() => 1) }
+export const init: Model = {
+  puzzleIndex: 0, status: 'choosing', selectedAnswer: -1, animationPending: false, animationToken: 0,
+  mode: 'garden', revealedTermCounts: PUZZLES.map(() => 1), garden: initialGarden,
+}
 
 export const ChooseGrowth = m('GrowingNumbersChooseGrowth', { amount: S.Number })
 export const FinishGrowth = m('GrowingNumbersFinishGrowth', { puzzleIndex: S.Number, token: S.Number })
@@ -438,8 +451,7 @@ export const PreviousPuzzle = m('GrowingNumbersPreviousPuzzle')
 export const SetMode = m('GrowingNumbersSetMode', { mode: GameMode })
 export const RevealNext = m('GrowingNumbersRevealNext')
 export const SequenceScrolled = m('GrowingNumbersSequenceScrolled', { puzzleIndex: S.Number, revealedTermCount: S.Number })
-export const SoundPlayed = m('GrowingNumbersSoundPlayed')
-export const Message = S.Union([ChooseGrowth, FinishGrowth, NextPuzzle, PreviousPuzzle, SetMode, RevealNext, SequenceScrolled, SoundPlayed])
+export const Message = S.Union([ChooseGrowth, FinishGrowth, NextPuzzle, PreviousPuzzle, SetMode, RevealNext, SequenceScrolled, SoundPlayed, GardenMessage])
 export type Message = typeof Message.Type
 
 type SequenceScrolledMessage = typeof SequenceScrolled.Type
@@ -547,6 +559,7 @@ const resetPuzzle = (model: Model, puzzleIndex: number): Model => ({
   animationToken: Math.max(0, Math.trunc(model.animationToken)) + 1,
   mode: model.mode,
   revealedTermCounts: normalizedRevealedTermCounts(model),
+  garden: model.garden,
 })
 
 const spokenNumber = (value: number, language: string): string => {
@@ -574,6 +587,15 @@ export const update = (
   speech: SpeechOptions = {},
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   switch (message._tag) {
+    case 'GrowingNumbersSetGardenAmount':
+    case 'GrowingNumbersSetGardenTool':
+    case 'GrowingNumbersTendCrop':
+    case 'GrowingNumbersClearGarden':
+    case 'GrowingNumbersHearGardenTotal': {
+      if (model.mode !== 'garden') return [model, []]
+      const [garden, commands] = updateGarden(model.garden, message, language, muted, speech)
+      return [garden === model.garden ? model : { ...model, garden }, commands]
+    }
     case 'GrowingNumbersChooseGrowth': {
       if (model.mode !== 'quiz' || model.status === 'correct') return [model, []]
       const puzzle = puzzleAt(model.puzzleIndex)
@@ -598,15 +620,18 @@ export const update = (
         ? [{ ...model, animationPending: false }, []]
         : [model, []]
     case 'GrowingNumbersNextPuzzle': {
+      if (model.mode === 'garden') return [model, []]
       const next = resetPuzzle(model, model.puzzleIndex + 1)
       return [next, navigationCommands(next, language, muted, speech)]
     }
     case 'GrowingNumbersPreviousPuzzle': {
+      if (model.mode === 'garden') return [model, []]
       const next = resetPuzzle(model, model.puzzleIndex - 1)
       return [next, navigationCommands(next, language, muted, speech)]
     }
     case 'GrowingNumbersSetMode': {
-      const label = translate(message.mode === 'explore' ? 'growingNumbersExplore' : 'growingNumbersQuiz', language)
+      if (!S.is(GameMode)(message.mode)) return [model, []]
+      const label = t(modeDetails[message.mode].label, language)
       const speechCommands = muted ? [] : [speak(label, SoundPlayed(), { ...speech, lang: language })]
       if (message.mode === model.mode) return [model, speechCommands]
       const revealedTermCount = normalizedRevealedTermCount(model)
@@ -636,8 +661,25 @@ export const update = (
   }
 }
 
-export const view = (model: Model, language: string = 'en') => {
+export const view = (model: Model, language: string = 'en', muted: boolean = false) => {
   const h = html<Message>()
+  const frame = (content: readonly Html[]) => h.div([h.Class('page growing-numbers-page')], [
+    h.div([h.Class('card growing-numbers-card')], [
+      h.div([h.Class('growing-numbers-heading')], [
+        h.h1([h.Class('title')], [translate('growingNumbersTitle', language)]),
+        h.div([h.Class('growing-numbers-modes'), h.Attribute('role', 'group'), h.AriaLabel(translate('growingNumbersTitle', language))],
+          GameMode.literals.map(mode => h.button([
+            h.Class(`growing-numbers-mode${model.mode === mode ? ' growing-numbers-mode--active' : ''}`),
+            h.Type('button'), h.AriaLabel(t(modeDetails[mode].label, language)), h.AriaPressed(String(model.mode === mode)),
+            h.OnClick(SetMode({ mode })),
+          ], [h.span([h.AriaHidden(true)], [modeDetails[mode].icon])]))),
+      ]),
+      ...content,
+    ]),
+  ])
+
+  if (model.mode === 'garden') return frame([viewGarden(model.garden, language, muted)])
+
   const puzzle = puzzleAt(model.puzzleIndex)
   const priorCells = cellsForTotal(puzzle.kind, previousTotalFor(puzzle))
   const nextCells = cellsForTotal(puzzle.kind, finalTotalFor(puzzle))
@@ -685,23 +727,10 @@ export const view = (model: Model, language: string = 'en') => {
   const revealedTermCount = normalizedRevealedTermCount(model)
   const puzzleIndex = normalizedPuzzleIndex(model.puzzleIndex)
 
-  return h.div([h.Class('page growing-numbers-page')], [
-    h.div([h.Class('card growing-numbers-card')], [
-      h.h1([h.Class('title')], [translate('growingNumbersTitle', language)]),
+  return frame([
       h.div([h.Class('growing-numbers-toolbar')], [
         h.span([h.Class('growing-numbers-level')], [translate(puzzle.labelKey, language)]),
-        h.div([h.Class('growing-numbers-modes'), h.Attribute('role', 'group'), h.AriaLabel(translate('growingNumbersTitle', language))], [
-          h.button([
-            h.Class(`growing-numbers-mode${!quiz ? ' growing-numbers-mode--active' : ''}`),
-            h.OnClick(SetMode({ mode: 'explore' })), h.AriaPressed(!quiz ? 'true' : 'false'),
-          ], [translate('growingNumbersExplore', language)]),
-          h.button([
-            h.Class(`growing-numbers-mode${quiz ? ' growing-numbers-mode--active' : ''}`),
-            h.OnClick(SetMode({ mode: 'quiz' })), h.AriaPressed(quiz ? 'true' : 'false'),
-          ], [translate('growingNumbersQuiz', language)]),
-        ]),
       ]),
-      h.p([h.Class('growing-numbers-prompt')], [translate(quiz ? 'growingNumbersPrompt' : 'growingNumbersExplorePrompt', language)]),
       h.ol([
         h.Class(`growing-numbers-sequence ${quiz ? 'growing-numbers-sequence--quiz' : 'growing-numbers-sequence--explore'}`),
         h.AriaLabel(translate(quiz ? 'growingNumbersPrompt' : 'growingNumbersExplorePrompt', language)),
@@ -772,21 +801,21 @@ export const view = (model: Model, language: string = 'en') => {
         h.Key(`flight:${cellKey(cell)}:${index}`),
       ], []))) : null,
       !quiz ? h.button([
-        h.Class('btn btn-primary growing-numbers-reveal'),
+        h.Class('btn btn-primary growing-numbers-reveal'), h.Type('button'),
+        h.AriaLabel(translate('growingNumbersRevealNext', language)),
         h.OnClick(RevealNext()),
-      ], [translate('growingNumbersRevealNext', language)]) : null,
+      ], [h.span([h.AriaHidden(true)], ['＋'])]) : null,
       quiz ? h.div([h.Class('growing-numbers-feedback'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite')], [
         quiz && model.status === 'wrong' ? translate('growingNumbersTryAgain', language) : quiz && complete ? translate('growingNumbersCorrect', language) : '',
       ]) : null,
       quiz ? h.div([h.Class('growing-numbers-equation')], [complete ? equationFor(puzzle) : '\u00a0']) : null,
       h.div([h.Class('growing-numbers-actions')], [
-        h.button([h.Class('btn btn-secondary growing-numbers-previous'), h.OnClick(PreviousPuzzle())], [
-          translate('growingNumbersPrevious', language),
-        ]),
-        h.button([h.Class('btn btn-primary growing-numbers-next'), h.OnClick(NextPuzzle())], [
-          translate('growingNumbersNext', language),
-        ]),
+        h.button([h.Class('btn btn-secondary growing-numbers-previous'), h.Type('button'),
+          h.AriaLabel(translate('growingNumbersPrevious', language)), h.OnClick(PreviousPuzzle())],
+        [h.span([h.AriaHidden(true)], ['◀'])]),
+        h.button([h.Class('btn btn-primary growing-numbers-next'), h.Type('button'),
+          h.AriaLabel(translate('growingNumbersNext', language)), h.OnClick(NextPuzzle())],
+        [h.span([h.AriaHidden(true)], ['▶'])]),
       ]),
-    ]),
   ])
 }

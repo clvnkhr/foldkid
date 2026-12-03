@@ -1,7 +1,23 @@
 import { Schema as S } from 'effect'
+import { earlyLearningTranslations } from './i18n/earlyLearning'
+import { sequenceWordsV2Translations } from './i18n/sequenceWordsV2'
+import { earlyLearningMoreTranslations } from './i18n/earlyLearningMore'
+import { growingNumbersV2Translations } from './i18n/growingNumbersV2'
+import { phonemeGardenV2Translations } from './i18n/phonemeGardenV2'
+import { earlyLearningMathTranslations } from './i18n/earlyLearningMath'
+import { earlyLearningDiscoveryTranslations } from './i18n/earlyLearningDiscovery'
+import { earlyLearningEverydayTranslations } from './i18n/earlyLearningEveryday'
 
 export const translations = {
   en: {
+    ...earlyLearningTranslations['en'],
+    ...sequenceWordsV2Translations['en'],
+    ...earlyLearningMoreTranslations['en'],
+    ...growingNumbersV2Translations['en'],
+    ...phonemeGardenV2Translations['en'],
+    ...earlyLearningMathTranslations['en'],
+    ...earlyLearningDiscoveryTranslations['en'],
+    ...earlyLearningEverydayTranslations['en'],
     characterLabTitle: "Character Lab",
     pageTitleCharacterLab: "Character Lab - FoldKid",
     characterLabPalette: "Choose a character",
@@ -600,6 +616,8 @@ export const translations = {
     magneticBlocksRemove: 'Remove block',
     magneticBlocksCenter: "Center",
     magneticBlocksGroup: (count: string) => `Group with ${count} blocks`,
+    magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
+      `${count} is a ${rows} by ${columns} ${square ? 'square' : 'rectangle'}`,
     magneticBlocksTap: "Tap to hear the number. Double-tap to make rectangles.",
     magneticBlocksPullSpeed: 'Pull-apart speed',
     pageTitleMagneticBlocks: 'Magnetic Blocks - FoldKid',
@@ -740,6 +758,14 @@ export const translations = {
     pageTitleBsl: 'BSL Fingerspelling - FoldKid',
   },
   zh: {
+    ...earlyLearningTranslations['zh'],
+    ...sequenceWordsV2Translations['zh'],
+    ...earlyLearningMoreTranslations['zh'],
+    ...growingNumbersV2Translations['zh'],
+    ...phonemeGardenV2Translations['zh'],
+    ...earlyLearningMathTranslations['zh'],
+    ...earlyLearningDiscoveryTranslations['zh'],
+    ...earlyLearningEverydayTranslations['zh'],
     characterLabTitle: "汉字碰碰乐",
     pageTitleCharacterLab: "汉字碰碰乐 - 折纸娃",
     characterLabPalette: "选择字或部件",
@@ -1337,6 +1363,8 @@ export const translations = {
     magneticBlocksRemove: '移除方块',
     magneticBlocksCenter: "居中",
     magneticBlocksGroup: (count: string) => `这组有 ${count} 块积木`,
+    magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
+      `${count} 块积木排成 ${rows} 行 ${columns} 列的${square ? '正方形' : '长方形'}`,
     magneticBlocksTap: "轻点听数量，双击排列成长方形。",
     magneticBlocksPullSpeed: '拉开速度',
     pageTitleMagneticBlocks: '磁力方块 - 折纸娃',
@@ -1476,6 +1504,14 @@ export const translations = {
     pageTitleBsl: 'BSL 指拼 - 折纸娃',
   },
   fr: {
+    ...earlyLearningTranslations['fr'],
+    ...sequenceWordsV2Translations['fr'],
+    ...earlyLearningMoreTranslations['fr'],
+    ...growingNumbersV2Translations['fr'],
+    ...phonemeGardenV2Translations['fr'],
+    ...earlyLearningMathTranslations['fr'],
+    ...earlyLearningDiscoveryTranslations['fr'],
+    ...earlyLearningEverydayTranslations['fr'],
     characterLabTitle: "Labo des caractères",
     pageTitleCharacterLab: "Labo des caractères - PliEnfant",
     characterLabPalette: "Choisir un caractère",
@@ -2073,6 +2109,8 @@ export const translations = {
     magneticBlocksRemove: 'Retirer un bloc',
     magneticBlocksCenter: "Centrer",
     magneticBlocksGroup: (count: string) => `Groupe de ${count} blocs`,
+    magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
+      `${count} blocs forment un ${square ? 'carré' : 'rectangle'} de ${rows} par ${columns}`,
     magneticBlocksTap: "Touche pour entendre le nombre. Touche deux fois pour former des rectangles.",
     magneticBlocksPullSpeed: 'Vitesse pour séparer',
     pageTitleMagneticBlocks: 'Blocs magnétiques - PliEnfant',
@@ -2213,6 +2251,14 @@ export const translations = {
     pageTitleBsl: 'Épellation BSL - PliEnfant',
   },
   de: {
+    ...earlyLearningTranslations['de'],
+    ...sequenceWordsV2Translations['de'],
+    ...earlyLearningMoreTranslations['de'],
+    ...growingNumbersV2Translations['de'],
+    ...phonemeGardenV2Translations['de'],
+    ...earlyLearningMathTranslations['de'],
+    ...earlyLearningDiscoveryTranslations['de'],
+    ...earlyLearningEverydayTranslations['de'],
     characterLabTitle: "Zeichenlabor",
     pageTitleCharacterLab: "Zeichenlabor - FaltKind",
     characterLabPalette: "Zeichen auswählen",
@@ -2810,6 +2856,8 @@ export const translations = {
     magneticBlocksRemove: 'Block entfernen',
     magneticBlocksCenter: "Zentrieren",
     magneticBlocksGroup: (count: string) => `Gruppe mit ${count} Blöcken`,
+    magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
+      `${count} Blöcke bilden ein ${square ? 'Quadrat' : 'Rechteck'} mit ${rows} mal ${columns} Blöcken`,
     magneticBlocksTap: "Tippe für die Anzahl. Tippe zweimal für Rechtecke.",
     magneticBlocksPullSpeed: 'Trenn-Geschwindigkeit',
     pageTitleMagneticBlocks: 'Magnetblöcke - FaltKind',
@@ -2949,6 +2997,14 @@ export const translations = {
     pageTitleBsl: 'BSL Fingeralphabet - FaltKind',
   },
   fa: {
+    ...earlyLearningTranslations['fa'],
+    ...sequenceWordsV2Translations['fa'],
+    ...earlyLearningMoreTranslations['fa'],
+    ...growingNumbersV2Translations['fa'],
+    ...phonemeGardenV2Translations['fa'],
+    ...earlyLearningMathTranslations['fa'],
+    ...earlyLearningDiscoveryTranslations['fa'],
+    ...earlyLearningEverydayTranslations['fa'],
     characterLabTitle: "آزمایشگاه نویسه‌ها",
     pageTitleCharacterLab: "آزمایشگاه نویسه‌ها - بچهاوری",
     characterLabPalette: "یک نویسه انتخاب کن",
@@ -3546,6 +3602,8 @@ export const translations = {
     magneticBlocksRemove: 'حذف بلوک',
     magneticBlocksCenter: "وسط‌چین",
     magneticBlocksGroup: (count: string) => `گروه ${count} بلوکی`,
+    magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
+      `${count} بلوک یک ${square ? 'مربع' : 'مستطیل'} ${rows} در ${columns} می‌سازند`,
     magneticBlocksTap: "برای شنیدن تعداد ضربه بزن. برای ساخت مستطیل دو بار ضربه بزن.",
     magneticBlocksPullSpeed: 'سرعت جدا کردن',
     pageTitleMagneticBlocks: 'بلوک‌های آهنربایی - بچهاوری',
@@ -3685,6 +3743,14 @@ export const translations = {
     pageTitleBsl: 'هجی کردن با انگشت BSL - بچهاوری',
   },
   ms: {
+    ...earlyLearningTranslations['ms'],
+    ...sequenceWordsV2Translations['ms'],
+    ...earlyLearningMoreTranslations['ms'],
+    ...growingNumbersV2Translations['ms'],
+    ...phonemeGardenV2Translations['ms'],
+    ...earlyLearningMathTranslations['ms'],
+    ...earlyLearningDiscoveryTranslations['ms'],
+    ...earlyLearningEverydayTranslations['ms'],
     characterLabTitle: "Makmal Aksara",
     pageTitleCharacterLab: "Makmal Aksara - LipatBudak",
     characterLabPalette: "Pilih aksara",
@@ -4282,6 +4348,8 @@ export const translations = {
     magneticBlocksRemove: 'Buang blok',
     magneticBlocksCenter: "Tengah",
     magneticBlocksGroup: (count: string) => `Kumpulan ${count} blok`,
+    magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
+      `${count} blok membentuk ${square ? 'segi empat sama' : 'segi empat tepat'} ${rows} kali ${columns}`,
     magneticBlocksTap: "Ketik untuk mendengar nombor. Ketik dua kali untuk membentuk segi empat tepat.",
     magneticBlocksPullSpeed: 'Kelajuan pisahkan',
     pageTitleMagneticBlocks: 'Blok Magnet - LipatBudak',
@@ -4422,6 +4490,14 @@ export const translations = {
     pageTitleBsl: 'Ejaan Jari BSL - LipatBudak',
   },
   'zh-HK': {
+    ...earlyLearningTranslations['zh-HK'],
+    ...sequenceWordsV2Translations['zh-HK'],
+    ...earlyLearningMoreTranslations['zh-HK'],
+    ...growingNumbersV2Translations['zh-HK'],
+    ...phonemeGardenV2Translations['zh-HK'],
+    ...earlyLearningMathTranslations['zh-HK'],
+    ...earlyLearningDiscoveryTranslations['zh-HK'],
+    ...earlyLearningEverydayTranslations['zh-HK'],
     characterLabTitle: "漢字碰碰樂",
     pageTitleCharacterLab: "漢字碰碰樂 - 摺紙細路",
     characterLabPalette: "揀字或者部件",
@@ -5019,6 +5095,8 @@ export const translations = {
     magneticBlocksRemove: '移除積木',
     magneticBlocksCenter: "置中",
     magneticBlocksGroup: (count: string) => `呢組有 ${count} 件積木`,
+    magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
+      `${count} 件積木排成一個 ${rows} 行 ${columns} 列嘅${square ? '正方形' : '長方形'}`,
     magneticBlocksTap: "輕撳聽數量，撳兩下排成長方形。",
     magneticBlocksPullSpeed: '拉開速度',
     pageTitleMagneticBlocks: '磁石積木 - 摺紙細路',
@@ -5158,6 +5236,14 @@ export const translations = {
     pageTitleBsl: 'BSL 手指拼寫 - 摺紙細路',
   },
   ja: {
+    ...earlyLearningTranslations['ja'],
+    ...sequenceWordsV2Translations['ja'],
+    ...earlyLearningMoreTranslations['ja'],
+    ...growingNumbersV2Translations['ja'],
+    ...phonemeGardenV2Translations['ja'],
+    ...earlyLearningMathTranslations['ja'],
+    ...earlyLearningDiscoveryTranslations['ja'],
+    ...earlyLearningEverydayTranslations['ja'],
     characterLabTitle: "漢字ラボ",
     pageTitleCharacterLab: "漢字ラボ - 折り紙っ子",
     characterLabPalette: "漢字や部品をえらぶ",
@@ -5755,6 +5841,8 @@ export const translations = {
     magneticBlocksRemove: 'ブロックを消す',
     magneticBlocksCenter: "中央へ",
     magneticBlocksGroup: (count: string) => `ブロック ${count} 個のグループ`,
+    magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
+      `${count} 個で、縦 ${rows}、横 ${columns} の${square ? '正方形' : '長方形'}`,
     magneticBlocksTap: "タップで数を聞こう。２回タップで長方形を作ろう。",
     magneticBlocksPullSpeed: '引きはがす速さ',
     pageTitleMagneticBlocks: 'マグネットブロック - 折り紙っ子',

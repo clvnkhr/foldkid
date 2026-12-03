@@ -170,15 +170,14 @@ export const createBubbles3dControls = (host: HTMLElement, onCreate: (creation: 
   }
   const up = (event: PointerEvent): void => {
     const nativeId = nativePointers.get(event.pointerId)
-    if (nativeId !== undefined) {
-      if (event.type === 'lostpointercapture') return
-      nativePointers.delete(event.pointerId)
-      if (event.type === 'pointercancel') finish(touches, nativeId, true)
-      return
-    }
-    const held = pointers.get(event.pointerId)
+    if (nativeId !== undefined && event.type === 'lostpointercapture') return
+    const held = nativeId === undefined ? pointers.get(event.pointerId) : touches.get(nativeId)
     const moved = held?.touchInput && Math.hypot(held.originX - event.clientX, held.originY - event.clientY) > 35
-    if (finish(pointers, event.pointerId, event.type !== 'pointerup' || !!moved)) event.preventDefault()
+    const canceled = event.type !== 'pointerup' || !!moved
+    const finished = nativeId === undefined
+      ? finish(pointers, event.pointerId, canceled)
+      : finish(touches, nativeId, canceled)
+    if (finished) event.preventDefault()
   }
   const eachTouch = (event: TouchEvent, action: (touch: Touch) => void): void => {
     for (let index = 0; index < event.changedTouches.length; index++) {
@@ -244,7 +243,8 @@ export const createBubbles3dControls = (host: HTMLElement, onCreate: (creation: 
     const button = buttonAt(event.target)
     if (!button) return
     const release = releases.get(button)
-    const touchClick = (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities?.firesTouchEvents
+    const touchClick = (event as PointerEvent).pointerType === 'touch' ||
+      (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities?.firesTouchEvents
     const active = holds().some(held => held.button === button)
     const keyboardHeld = [...keys.values()].some(held => held.button === button)
     const recent = release && now() - release.time < (release.keyboard ? 40 : 800)

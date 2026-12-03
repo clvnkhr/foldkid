@@ -81,6 +81,7 @@ class MockAudioContext {
 
 afterEach(() => {
   resetContext()
+  vi.unstubAllGlobals()
   MockAudioContext.created = 0
   rampTargets.length = 0
   disconnectCount = 0
@@ -89,6 +90,29 @@ afterEach(() => {
 })
 
 describe('audio', () => {
+  it('retries a gesture unlock after speech silently ignores the first request', () => {
+    let gesture = false
+    let speaking = false
+    const speak = vi.fn((_utterance: SpeechSynthesisUtterance) => { if (gesture) speaking = true })
+    const getVoices = vi.fn()
+    vi.stubGlobal('speechSynthesis', { get speaking() { return speaking }, pending: false, paused: false, speak, getVoices })
+    vi.stubGlobal('SpeechSynthesisUtterance', class {
+      volume = 1
+      constructor(readonly text: string) {}
+    })
+    warmAudio()
+    expect(speaking).toBe(false)
+    gesture = true
+    warmAudio()
+    expect(speaking).toBe(true)
+    expect(speak).toHaveBeenCalledTimes(2)
+    expect(speak.mock.calls[1]?.[0]).toMatchObject({ text: 'a', volume: 0 })
+    expect(getVoices).not.toHaveBeenCalled()
+    speaking = false
+    warmAudio()
+    expect(speak).toHaveBeenCalledTimes(2)
+  })
+
   it.each(['throw', 'reject'] as const)('does not interrupt gestures or feedback commands when audio resume %s fails', async failure => {
     vi.useFakeTimers()
     class UnavailableContext extends MockAudioContext {

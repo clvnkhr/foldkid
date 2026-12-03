@@ -849,14 +849,17 @@ describe('counter button touch controls', () => {
       try {
         await tick()
         pointer(button, 'pointerdown', 7, 100)
-        if (nativeTouch) touch(button, 'touchstart', 3, 120)
+        if (nativeTouch) expect(touch(button, 'touchstart', 3, 120).defaultPrevented).toBe(true)
         pointer(button, 'pointerup', 7, 600)
-        if (nativeTouch) touch(button, 'touchend', 3, 600)
         await tick()
-        expect(messages).toEqual([
+        const expected = [
           Counter.PointerDown({ pointerId: 7, button: 'inc', timeStamp: 100 }),
           Counter.PressedIncrement({ pointerId: 7, button: 'inc', duration: 500 }),
-        ])
+        ]
+        expect(messages).toEqual(expected)
+        if (nativeTouch) touch(button, 'touchend', 3, 1600)
+        await tick()
+        expect(messages).toEqual(expected)
       } finally {
         await Effect.runPromise(Fiber.interrupt(fiber))
         vi.unstubAllGlobals()

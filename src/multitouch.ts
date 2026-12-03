@@ -165,22 +165,20 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
           if (event.pointerType !== 'touch') return
           const id = `pointer:${event.pointerId}`
           const native = pointerTouches.get(id)
-          if (native && event.type !== 'pointercancel') {
-            pointerTouches.delete(id)
-            return
-          }
+          if (native) activeNativeTouches.delete(Number(native.slice('touch:'.length)))
           finish(native ?? id, event.clientX, event.clientY, event, event.type === 'pointercancel')
         }
         const click = (event: MouseEvent): void => {
           const target = targetFrom(event.target)
           if (generatedClicks.has(event)) return
-          if (event.detail === 0) {
+          const capabilities = (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities
+          const touchClick = (event as PointerEvent).pointerType === 'touch' || capabilities?.firesTouchEvents === true
+          if (event.detail === 0 && !touchClick) {
             if (target && available(target)) warmAudio()
             return
           }
           const ended = target && recentReleases.get(target)
-          const capabilities = (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities
-          const mouseClick = capabilities?.firesTouchEvents === false || (capabilities?.firesTouchEvents !== true && target !== null && mouseTargets.has(target))
+          const mouseClick = !touchClick && (capabilities?.firesTouchEvents === false || (target !== null && mouseTargets.has(target)))
           const pending = target && [...presses.values()].some(press => press.target === target)
           if (!mouseClick && (pending || (ended !== undefined && ended !== null && Date.now() - ended <= COMPAT_CLICK_MS))) {
             event.preventDefault()

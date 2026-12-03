@@ -7,7 +7,7 @@ import { arithmeticExpressionForSpeech } from '../arithmeticSpeech'
 import { getContext, warmAudio } from '../audio'
 import { normalizeLanguage, t, tf } from '../i18n'
 import { speakNow, type SpeechOptions } from '../speech'
-import { arrangeNextRectangle, centerMagneticView } from './magneticBlocksRectangles'
+import { arrangeNextRectangle, centerMagneticView, rectangleForGroup } from './magneticBlocksRectangles'
 
 const INITIAL_BLOCKS = 8
 const MAX_BLOCKS = 48
@@ -28,7 +28,10 @@ export const init: Model = { spawnId: 0, removeId: 0, centerId: 0, breakSpeed: D
 export const SpawnBlocks = m('MagneticBlocksSpawn')
 export const RemoveBlock = m('MagneticBlocksRemove')
 export const CenterView = m('MagneticBlocksCenterView')
-export const TappedGroup = m('MagneticBlocksTappedGroup', { count: S.Number })
+export const TappedGroup = m('MagneticBlocksTappedGroup', {
+  count: S.Number,
+  rectangle: S.NullOr(S.Struct({ rows: S.Number, columns: S.Number })),
+})
 export const CountSpoken = m('MagneticBlocksCountSpoken')
 export const SetBreakSpeed = m('MagneticBlocksSetBreakSpeed', { value: S.Number })
 export const Message = S.Union([SpawnBlocks, RemoveBlock, CenterView, TappedGroup, CountSpoken, SetBreakSpeed])
@@ -42,10 +45,18 @@ export const update = (
     MagneticBlocksRemove: () => [{ ...model, removeId: model.removeId + 1 }, []],
     MagneticBlocksCenterView: () => [{ ...model, centerId: model.centerId + 1 }, []],
     MagneticBlocksSetBreakSpeed: msg => Number.isFinite(msg.value) ? [{ ...model, breakSpeed: normalizeBreakSpeed(msg.value) }, []] : [model, []],
-    MagneticBlocksTappedGroup: ({ count }) => {
+    MagneticBlocksTappedGroup: ({ count, rectangle }) => {
       if (muted || !Number.isSafeInteger(count) || count < 1 || count > MAX_BLOCKS) return [model, []]
+      if (rectangle &&
+        (!Number.isSafeInteger(rectangle.rows) || !Number.isSafeInteger(rectangle.columns) ||
+          rectangle.rows < 1 || rectangle.columns < 1 || rectangle.rows * rectangle.columns !== count)) return [model, []]
       return [model, [{ name: 'MagneticBlocksSpeakCount', effect: Effect.sync(() => {
-        speakNow(new Intl.NumberFormat(normalizeLanguage(language)).format(count), { ...speech, lang: language })
+        const { format } = new Intl.NumberFormat(normalizeLanguage(language))
+        const total = format(count)
+        const text = rectangle
+          ? tf('magneticBlocksSpokenRectangle', language, total, format(rectangle.rows), format(rectangle.columns), rectangle.rows === rectangle.columns)
+          : total
+        speakNow(text, { ...speech, lang: language })
         return CountSpoken()
       }).pipe(Effect.catchCause(() => Effect.succeed(CountSpoken()))) }]]
     },
@@ -979,10 +990,11 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
             showSnap(ids)
           }
 
-          const speakCount = (count: number): void => {
+          const announceGroup = (ids: readonly number[]): void => {
             if (board.getAttribute('data-magnetic-muted') === 'true') return
+            const rectangle = rectangleForGroup(blocks.filter(block => ids.includes(block.id)), cell) ?? null
             try { warmAudio() } catch { /* Narration can still be attempted. */ }
-            Queue.offerUnsafe(queue, TappedGroup({ count }))
+            Queue.offerUnsafe(queue, TappedGroup({ count: ids.length, rectangle }))
           }
 
           const tap = (id: number, event: Pick<PointerEvent, 'clientX' | 'clientY' | 'timeStamp'>): void => {
@@ -995,7 +1007,7 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
               arrange(ids)
             } else {
               lastTap = { key, x, y, time }
-              speakCount(ids.length)
+              announceGroup(ids)
             }
           }
 
@@ -1003,7 +1015,7 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
             // Native pointer and touch releases are handled by the drag stream.
             if (event.detail !== 0) return
             const id = blockIdAt(event.target)
-            if (typeof id === 'number' && blocks.some(block => block.id === id)) speakCount(componentFor(id).length)
+            if (typeof id === 'number' && blocks.some(block => block.id === id)) announceGroup(componentFor(id))
           }
 
           const onBlockKey = (event: KeyboardEvent): void => {

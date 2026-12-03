@@ -14,7 +14,8 @@ export const factorRectangles = (count: number): Rectangle[] => {
   return rectangles.sort((a, b) => Math.abs(a.rows - a.columns) - Math.abs(b.rows - b.columns) || a.rows - b.rows)
 }
 
-const currentRectangle = (group: readonly MagneticBlock[], cell: number): Rectangle | undefined => {
+export const rectangleForGroup = (group: readonly MagneticBlock[], cell: number): Rectangle | undefined => {
+  if (group.length < 2 || !Number.isFinite(cell) || cell <= 0) return undefined
   const left = Math.min(...group.map(block => block.x))
   const top = Math.min(...group.map(block => block.y))
   const coordinates = group.map(block => ({ column: (block.x - left) / cell, row: (block.y - top) / cell }))
@@ -69,7 +70,7 @@ export const arrangeNextRectangle = (
   if (group.length !== ids.length) return undefined
   const others = blocks.filter(block => !selected.has(block.id))
   const choices = factorRectangles(group.length)
-  const current = currentRectangle(group, cell)
+  const current = rectangleForGroup(group, cell)
   const last = choices.findIndex(choice => choice.rows === current?.rows && choice.columns === current.columns)
   const target = choices[(last + 1) % choices.length]!
   const centre = {

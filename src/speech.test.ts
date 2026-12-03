@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as Audio from './audio'
 import { findVoice, speak, speakNow } from './speech'
 
 let lastSpokenText = ''
@@ -111,5 +112,17 @@ describe('speech', () => {
     expect(result).toBe('result_msg')
     expect(speakCount).toBe(1)
     expect(lastSpokenText).toBe('immediate')
+  })
+
+  it('speaks and acknowledges the action even when the optional tone fails', async () => {
+    vi.spyOn(Audio, 'playTone').mockReturnValue(Effect.die(new Error('Audio output interrupted')))
+    expect(await Effect.runPromise(speak('one', 'result_msg').effect)).toBe('result_msg')
+    expect(lastSpokenText).toBe('one')
+  })
+
+  it('lets the browser choose a voice when the voice list is unavailable', () => {
+    vi.spyOn(globalThis.speechSynthesis, 'getVoices').mockImplementation(() => { throw new Error('Voice list unavailable') })
+    speakNow('bonjour', { lang: 'fr' })
+    expect(lastSpokenText).toBe('bonjour')
   })
 })

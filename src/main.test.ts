@@ -1,6 +1,7 @@
 import { ClickedRandomGame, LandingRandomChosen } from './message'
-import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot } from './message'
+import { ClickedColorMixing, ClickedPhonemeGarden, ClickedSequenceWords, ClickedTarot } from './message'
 import * as ColorMixing from './games/colorMixing'
+import * as PhonemeGarden from './games/phonemeGarden'
 import * as SequenceWords from './games/sequenceWords'
 import * as Tarot from './games/tarot'
 import { Effect, Fiber, Option, Schema as S, Stream } from 'effect'
@@ -159,7 +160,7 @@ describe('landing catalogue migration', () => {
     expect(commands).toHaveLength(0)
   })
 
-  it.each([17, 18, 19, 20, 21, 22, 23, 24, 25, 26])('appends all missing games to a complete historical catalogue of %s games', count => {
+  it.each([17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 37])('appends all missing games to a complete historical catalogue of %s games', count => {
     const order = Array.from({ length: count }, (_, index) => index).reverse()
     const hidden = Array.from({ length: count }, (_, index) => index === 2)
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: order, landingHiddenGames: hidden }))
@@ -223,7 +224,7 @@ describe('landing catalogue migration', () => {
   it('fills missing visibility flags from catalogue defaults', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingHiddenGames: [true, false] }))
     const [loaded] = Main.init()
-    expect(loaded.landingHiddenGames).toEqual(LANDING_GAMES.map((game, index) => index === 0 || game.title === 'phonemeGardenTitle'))
+    expect(loaded.landingHiddenGames).toEqual(LANDING_GAMES.map((_, index) => index === 0))
     expect(loaded.landingHiddenGames[previousCount]).toBe(false)
   })
 
@@ -238,7 +239,7 @@ describe('landing catalogue migration', () => {
   it('restores visibility defaults if a saved catalogue hides every current game', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingHiddenGames: migratedOrder.map(() => true) }))
     const [loaded] = Main.init()
-    expect(loaded.landingHiddenGames).toEqual(LANDING_GAMES.map(game => game.title === 'phonemeGardenTitle'))
+    expect(loaded.landingHiddenGames).toEqual(LANDING_GAMES.map(() => false))
     expect(loaded.landingHiddenGames.some(hidden => !hidden)).toBe(true)
   })
 
@@ -779,10 +780,6 @@ describe('settings persistence', () => {
     {
       label: 'GrowingNumbersRevealNext',
       msg: GrowingNumbers.RevealNext(),
-      resolves: [
-        [{ name: 'GrowingNumbersScrollToNewest' }, GrowingNumbers.SequenceScrolled({ puzzleIndex: 0, revealedTermCount: 2 })],
-        [{ name: 'Speak' }, GrowingNumbers.SoundPlayed()],
-      ],
     },
     {
       label: 'ShapeWorkshopTapPiece',
@@ -2449,7 +2446,23 @@ describe('Main', () => {
     const [shapeWorkshop] = Main.update(createModel(), ClickedShapeWorkshop())
 
     expect(growingNumbers.page._tag).toBe('PageGrowingNumbers')
+    expect(growingNumbers.growingNumbers.mode).toBe('garden')
     expect(shapeWorkshop.page._tag).toBe('PageShapeWorkshop')
+  })
+
+  it('routes garden actions independently of guided Growing Numbers play', () => {
+    Story.story(Main.update, Story.with({ ...createModel(), muted: true }),
+      Story.message(ClickedGrowingNumbers()),
+      Story.message(GrowingNumbers.SetGardenAmount({ amount: 5 })),
+      Story.message(GrowingNumbers.TendCrop({ crop: 'sunflower' })),
+      Story.message(GrowingNumbers.SetMode({ mode: 'explore' })),
+      Story.message(GrowingNumbers.TendCrop({ crop: 'strawberry' })),
+      Story.message(GrowingNumbers.SetMode({ mode: 'garden' })),
+      Story.model(model => expect(model.growingNumbers.garden.beds).toEqual({
+        sunflower: 5, strawberry: 0, carrot: 0, mushroom: 0,
+      })),
+      Story.Command.expectNone(),
+    )
   })
 
   it('delegates both visual geometry game messages', () => {
@@ -2475,13 +2488,17 @@ describe('Main', () => {
     expect(unchanged.landingHiddenGames).toEqual(hiddenExceptCounter)
   })
 
-  it('hides Phoneme Garden by default while keeping it available in settings', () => {
+  it('shows Phoneme Garden by default and honors a saved visibility choice', () => {
     const model = createModel()
     const phonemeGardenIndex = LANDING_GAMES.findIndex(game => game.title === 'phonemeGardenTitle')
 
     expect(phonemeGardenIndex).toBeGreaterThanOrEqual(0)
-    expect(model.landingHiddenGames[phonemeGardenIndex]).toBe(true)
+    expect(model.landingHiddenGames[phonemeGardenIndex]).toBe(false)
     expect(model.landingOrder).toContain(phonemeGardenIndex)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      landingHiddenGames: model.landingOrder.map(index => index === phonemeGardenIndex),
+    }))
+    expect(Main.init()[0].landingHiddenGames[phonemeGardenIndex]).toBe(true)
   })
 
   it('reorders all landing games from settings', () => {
@@ -2526,20 +2543,32 @@ describe('Main', () => {
     )
   })
 
-  it('speaks magnetic block counts using root voice settings only while the game is active and unmuted', async () => {
+  it('speaks counts and current rectangle dimensions using the root language and voice settings', async () => {
     const initial: Main.Model = { ...createModel(), language: 'fr', muted: false, speechRate: .65, speechPitch: 1.3 }
-    const tap = MagneticBlocks.TappedGroup({ count: 6 })
+    const tap = MagneticBlocks.TappedGroup({ count: 18, rectangle: { rows: 3, columns: 6 } })
     const [opened] = Main.update(initial, ClickedMagneticBlocks())
-    const [, commands] = Main.update(opened, tap)
-    expect(commands.map(command => command.name)).toEqual(['MagneticBlocksSpeakCount'])
     await withSpeechMock(async spoken => {
-      expect(await Effect.runPromise(commands[0]!.effect)).toEqual(MagneticBlocks.CountSpoken())
-      expect(spoken).toEqual([{ text: '6', lang: 'fr', rate: .65, pitch: 1.3 }])
+      for (const [language, count, rectangle, text] of [
+        ['fr', 6, null, '6'],
+        ['en', 18, { rows: 3, columns: 6 }, '18 is a 3 by 6 rectangle'],
+        ['en', 18, { rows: 6, columns: 3 }, '18 is a 6 by 3 rectangle'],
+        ['en', 25, { rows: 5, columns: 5 }, '25 is a 5 by 5 square'],
+        ['fr', 18, { rows: 3, columns: 6 }, '18 blocs forment un rectangle de 3 par 6'],
+      ] as const) {
+        const [, commands] = Main.update({ ...opened, language }, MagneticBlocks.TappedGroup({ count, rectangle }))
+        expect(commands.map(command => command.name)).toEqual(['MagneticBlocksSpeakCount'])
+        expect(await Effect.runPromise(commands[0]!.effect)).toEqual(MagneticBlocks.CountSpoken())
+        expect(spoken.at(-1)).toEqual({ text, lang: language, rate: .65, pitch: 1.3 })
+      }
+      expect(spoken).toHaveLength(5)
     })
     expect(Main.update(initial, tap)).toEqual([initial, []])
     expect(Main.update({ ...opened, muted: true }, tap)[1]).toEqual([])
     for (const count of [0, 1.5, 49, NaN]) {
-      expect(Main.update(opened, MagneticBlocks.TappedGroup({ count }))[1]).toEqual([])
+      expect(Main.update(opened, MagneticBlocks.TappedGroup({ count, rectangle: null }))[1]).toEqual([])
+    }
+    for (const rectangle of [{ rows: 3, columns: 5 }, { rows: 1.5, columns: 12 }, { rows: -3, columns: -6 }]) {
+      expect(Main.update(opened, MagneticBlocks.TappedGroup({ count: 18, rectangle }))[1]).toEqual([])
     }
     Story.story(Main.update, Story.with(opened),
       Story.message(tap),
@@ -3007,6 +3036,19 @@ const createModel = (): Main.Model => {
 }
 
 describe('new matching games integration', () => {
+  it('plays phonemes in the garden and ignores sound requests after leaving', () => {
+    Story.story(Main.update, Story.with({ ...createModel(), muted: false }),
+      Story.message(ClickedPhonemeGarden()),
+      Story.message(PhonemeGarden.ClickedCard({ id: 'oo' })),
+      Story.Command.resolveAll([{ name: 'PlayAudioFile' }, PhonemeGarden.SoundPlayed()]),
+      Story.message(ClickedLanding()),
+      Story.message(PhonemeGarden.ClickedCard({ id: 'ee' })),
+      Story.message(PhonemeGarden.ClickedExample({ id: 'oo' })),
+      Story.model(model => { expect(model.phonemeGarden.flippedIds).toEqual(['oo']) }),
+      Story.Command.expectNone(),
+    )
+  })
+
   it('opens Color Mixing, seeds a fresh session and forwards its two/three-ink setting', () => {
     Story.story(Main.update, Story.with({ ...createModel(), muted: true }),
       Story.message(ClickedColorMixing()),

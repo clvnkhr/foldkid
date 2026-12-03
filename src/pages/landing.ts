@@ -1,9 +1,10 @@
-import { ClickedRandomGame, ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedCharacterLab } from '../message'
+import { ClickedEarlyLearning, ClickedRandomGame, ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedCharacterLab } from '../message'
 import { html } from 'foldkit/html'
 
 import { ClickedAudioTest, ClickedBsl, ClickedBubbles, ClickedBubbles3d, ClickedHandwriting, ClickedChineseHandwriting, ClickedDotShapes, ClickedShapeMatch, ClickedPicnicBasket, ClickedCounter, ClickedDraw, ClickedFindIt, ClickedGrowingNumbers, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedPhonemeGarden, ClickedRps, ClickedShapeWorkshop, ClickedSpeakerCalculator, ClickedTalkingClock, ClickedTalkingKeyboard, ClickedWhackamole, ClickedPattern, LandingDragEnded, LandingDragStarted, LandingDroppedOn } from '../message'
 import { t, type StringKey } from '../i18n'
 import { pointerReorder } from '../pointerReorder'
+import { EarlyLearningGame, earlyLearningCatalogue } from '../games/earlyLearningCatalogue'
 
 type NavigationMessage = ReturnType<typeof ClickedCounter>
   | ReturnType<typeof ClickedFindIt>
@@ -33,6 +34,7 @@ type NavigationMessage = ReturnType<typeof ClickedCounter>
   | ReturnType<typeof ClickedTarot>
   | ReturnType<typeof ClickedChineseHandwriting>
   | ReturnType<typeof ClickedCharacterLab>
+  | ReturnType<typeof ClickedEarlyLearning>
 type Message = NavigationMessage
   | ReturnType<typeof ClickedRandomGame>
   | ReturnType<typeof LandingDragStarted>
@@ -73,6 +75,10 @@ export const LANDING_GAMES: readonly LandingGame[] = [
   { msg: ClickedTarot, title: 'tarotTitle', emoji: '🌙' },
   { msg: ClickedChineseHandwriting, title: 'chineseHandwritingTitle', emoji: '字' },
   { msg: ClickedCharacterLab, title: 'characterLabTitle', emoji: '🧩' },
+  ...EarlyLearningGame.literals.map(game => ({
+    msg: () => ClickedEarlyLearning({ game }),
+    title: earlyLearningCatalogue[game].title, emoji: earlyLearningCatalogue[game].emoji,
+  })),
 ]
 
 export const LANDING_GAME_COUNT = LANDING_GAMES.length

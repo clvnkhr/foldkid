@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { arithmeticExpressionForSpeech } from '../arithmeticSpeech'
 import { blockFillColor, CenterView, componentColor, componentOutlineColor, componentsFor, DEFAULT_BREAK_SPEED, findClosestSnap, findOverlapSnap, init, joinEquation, labelPlacementFor, type Message, mountMagneticBlocks, RemoveBlock, removeBondsFor, SetBreakSpeed, snapTogether, SpawnBlocks, splitComponentAtBestBond, splitEquation, TappedGroup, update } from './magneticBlocks'
-import { arrangeNextRectangle, centerMagneticView, factorRectangles } from './magneticBlocksRectangles'
+import { arrangeNextRectangle, centerMagneticView, factorRectangles, rectangleForGroup } from './magneticBlocksRectangles'
 
 const pointerContact = (target: EventTarget, type: string, id: number, x: number, y: number, timeStamp: number, pointerType = 'touch', button = 0): void => {
   const event = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType, button, clientX: x, clientY: y })
@@ -382,6 +382,15 @@ describe('Magnetic Blocks', () => {
     expect(blocks).toEqual([{ id: 1, x: -750, y: 250 }, { id: 2, x: 1850, y: -300 }])
   })
 
+  it.each([[3, 6], [6, 3], [5, 5]])('recognizes a filled group with %i rows and %i columns', (rows, columns) => {
+    const cell = 42
+    const group = Array.from({ length: rows * columns }, (_, id) => ({
+      id, x: -200.5 + (id % columns) * cell, y: 35.25 + Math.floor(id / columns) * cell,
+    }))
+    expect(rectangleForGroup(group, cell)).toEqual({ rows, columns })
+    expect(rectangleForGroup(group.filter(block => block.id !== columns + 1), cell)).toBeUndefined()
+  })
+
   it('creates initial blocks and adds another random batch when the spawn id changes', async () => {
     const board = document.createElement('div')
     board.setAttribute('data-magnetic-spawn-id', '0')
@@ -552,7 +561,7 @@ describe('Magnetic Blocks', () => {
     } finally { await cleanup(); vi.restoreAllMocks() }
   })
 
-  it('speaks a group once on a paired touch and rearranges it on a double tap', async () => {
+  it('announces the current group dimensions once on a paired touch and after rotating the group', async () => {
     const received: Message[] = []
     const { board, blocks, cleanup } = await mountedBoard(received)
     const first = blocks[0]!
@@ -570,13 +579,37 @@ describe('Magnetic Blocks', () => {
         touchContact(document, 'touchend', [touch], time + 51)
         first.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
       }
-      await vi.waitFor(() => expect(received).toEqual([TappedGroup({ count: 2 })]))
+      const horizontal = TappedGroup({ count: 2, rectangle: { rows: 1, columns: 2 } })
+      await vi.waitFor(() => expect(received).toEqual([horizontal]))
       expect(first.style.transform).toBe('translate3d(175px, 25px, 0)')
       expect(second.style.transform).toBe('translate3d(175px, 100px, 0)')
       expect(first.querySelector('.magnetic-block-count')?.textContent).toBe('2')
+      first.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+      await vi.waitFor(() => expect(received).toEqual([horizontal, TappedGroup({ count: 2, rectangle: { rows: 2, columns: 1 } })]))
       first.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', shiftKey: true, cancelable: true }))
       expect(first.style.transform).toBe('translate3d(137.5px, 62.5px, 0)')
       expect(second.style.transform).toBe('translate3d(212.5px, 62.5px, 0)')
+    } finally { await cleanup() }
+  })
+
+  it('announces only the count for an irregular group or a single block', async () => {
+    const received: Message[] = []
+    const { blocks, cleanup } = await mountedBoard(received)
+    const first = blocks[0]!
+    const fourth = blocks[3]!
+    try {
+      pointerContact(first, 'pointerdown', 1, 100, 100, 100, 'mouse')
+      pointerContact(document, 'pointerup', 1, 175, 100, 220, 'mouse')
+      pointerContact(fourth, 'pointerdown', 1, 100, 250, 300, 'mouse')
+      pointerContact(document, 'pointerup', 1, 175, 175, 420, 'mouse')
+      expect(first.querySelector('.magnetic-block-count')?.textContent).toBe('3')
+      pointerContact(first, 'pointerdown', 1, 175, 100, 500, 'mouse')
+      pointerContact(document, 'pointerup', 1, 175, 100, 550, 'mouse')
+      blocks[2]!.click()
+      await vi.waitFor(() => expect(received).toEqual([
+        TappedGroup({ count: 3, rectangle: null }),
+        TappedGroup({ count: 1, rectangle: null }),
+      ]))
     } finally { await cleanup() }
   })
 

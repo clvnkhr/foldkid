@@ -8,9 +8,9 @@ import { Effect, Match as M, Option, Schema as S, Stream } from 'effect'
 import { Command } from 'foldkit'
 import { Document, html } from 'foldkit/html'
 
-import { ApplyImport, CancelResetSettings, ClickedAudioTest, ClickedBsl, ClickedBubbles, ClickedBubbles3d, ClickedHandwriting, ClickedChineseHandwriting, ClickedDotShapes, ClickedShapeMatch, ClickedPicnicBasket, ClickedCounter, ClickedDarkMode, ClickedFindIt, ClickedGrowingNumbers, ClickedLanding, ClickedDraw, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedPhonemeGarden, ClickedRps, ClickedShapeWorkshop, ClickedSpeakerCalculator, ClickedSettings, ClickedTalkingClock, ClickedTalkingKeyboard, ClickedWhackamole, ClickedPattern, ConfirmResetSettings, CopyExportData, DismissMessage, ExportSettings, ImportSettings, ImportedSettings, LandingDragEnded, LandingDragStarted, LandingDroppedOn, LandingSettingsDragEnded, LandingSettingsDragStarted, LandingSettingsDroppedOn, LandingToggleGameVisibility, ResetSettings, SetExportData, SetLanguage, SetSpeechPitch, SetSpeechRate, SettingsDragEnded, SettingsDragMoved, SettingsDragStarted, SettingsImportFailed, SettingsPersisted, SystemDarkModeChanged, ToggleMute } from './message'
+import { ApplyImport, CancelResetSettings, ClickedEarlyLearning, ClickedAudioTest, ClickedBsl, ClickedBubbles, ClickedBubbles3d, ClickedHandwriting, ClickedChineseHandwriting, ClickedDotShapes, ClickedShapeMatch, ClickedPicnicBasket, ClickedCounter, ClickedDarkMode, ClickedFindIt, ClickedGrowingNumbers, ClickedLanding, ClickedDraw, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedPhonemeGarden, ClickedRps, ClickedShapeWorkshop, ClickedSpeakerCalculator, ClickedSettings, ClickedTalkingClock, ClickedTalkingKeyboard, ClickedWhackamole, ClickedPattern, ConfirmResetSettings, CopyExportData, DismissMessage, ExportSettings, ImportSettings, ImportedSettings, LandingDragEnded, LandingDragStarted, LandingDroppedOn, LandingSettingsDragEnded, LandingSettingsDragStarted, LandingSettingsDroppedOn, LandingToggleGameVisibility, ResetSettings, SetExportData, SetLanguage, SetSpeechPitch, SetSpeechRate, SettingsDragEnded, SettingsDragMoved, SettingsDragStarted, SettingsImportFailed, SettingsPersisted, SystemDarkModeChanged, ToggleMute } from './message'
 
-import { Page, PageAudioTest, PageBsl, PageBubbles, PageBubbles3d, PageHandwriting, PageChineseHandwriting, PageDotShapes, PageShapeMatch, PagePicnicBasket, PageCounter, PageFindIt, PageGrowingNumbers, PageLanding, PageDraw, PageMagneticBlocks, PageMemory, PageMusicBox, PagePhonemeGarden, PageRps, PageShapeWorkshop, PageSpeakerCalculator, PageTalkingClock, PageTalkingKeyboard, PageWhackamole, PagePattern } from './route'
+import { Page, PageEarlyLearning, PageAudioTest, PageBsl, PageBubbles, PageBubbles3d, PageHandwriting, PageChineseHandwriting, PageDotShapes, PageShapeMatch, PagePicnicBasket, PageCounter, PageFindIt, PageGrowingNumbers, PageLanding, PageDraw, PageMagneticBlocks, PageMemory, PageMusicBox, PagePhonemeGarden, PageRps, PageShapeWorkshop, PageSpeakerCalculator, PageTalkingClock, PageTalkingKeyboard, PageWhackamole, PagePattern } from './route'
 
 import * as Handwriting from './games/handwriting'
 import * as ChineseHandwriting from './games/chineseHandwriting'
@@ -18,6 +18,8 @@ import * as CharacterLab from './games/characterLab'
 import * as DotShapes from './games/dotShapes'
 import * as ShapeMatch from './games/shapeMatch'
 import * as PicnicBasket from './games/picnicBasket'
+import * as EarlyLearning from './games/earlyLearning'
+import { earlyLearningCatalogue } from './games/earlyLearningCatalogue'
 import * as FindIt from './games/findit'
 import * as MusicBox from './games/musicbox'
 import * as Counter from './games/counter'
@@ -55,7 +57,7 @@ const ICON_VOICE_MODE = '🔊'
 const STORAGE_KEY = 'foldkid-settings'
 const SETTINGS_VERSION = 1
 const DEFAULT_LANDING_ORDER = Array.from({ length: LANDING_GAME_COUNT }, (_, i) => i)
-const DEFAULT_LANDING_HIDDEN_GAMES = LANDING_GAMES.map(game => game.title === 'phonemeGardenTitle')
+const DEFAULT_LANDING_HIDDEN_GAMES = LANDING_GAMES.map(() => false)
 
 const DarkModeValues = ['auto', 'light', 'dark'] as const
 type DarkMode = typeof DarkModeValues[number]
@@ -259,6 +261,7 @@ export const Model = S.Struct({
   dotShapes: DotShapes.Model,
   shapeMatch: ShapeMatch.Model,
   picnicBasket: PicnicBasket.Model,
+  earlyLearning: EarlyLearning.Model,
   colorMixing: ColorMixing.Model,
   sequenceWords: SequenceWords.Model,
   tarot: Tarot.Model,
@@ -326,6 +329,8 @@ export const Message = S.Union([
   ClickedDotShapes,
   ClickedShapeMatch,
   ClickedPicnicBasket,
+  ClickedEarlyLearning,
+  EarlyLearning.Message,
   ClickedColorMixing,
   ColorMixing.Message,
   ClickedSequenceWords,
@@ -388,14 +393,7 @@ export const Message = S.Union([
   ClickedTalkingClock,
   ClickedGrowingNumbers,
   ClickedShapeWorkshop,
-  GrowingNumbers.ChooseGrowth,
-  GrowingNumbers.FinishGrowth,
-  GrowingNumbers.NextPuzzle,
-  GrowingNumbers.PreviousPuzzle,
-  GrowingNumbers.SetMode,
-  GrowingNumbers.RevealNext,
-  GrowingNumbers.SequenceScrolled,
-  GrowingNumbers.SoundPlayed,
+  GrowingNumbers.Message,
   ShapeWorkshop.TapPiece,
   ShapeWorkshop.PieceFlightFinished,
   ShapeWorkshop.NextPuzzle,
@@ -617,6 +615,7 @@ export const init = (): readonly [Model, ReadonlyArray<Command.Command<Message>>
       dotShapes: DotShapes.init(),
       shapeMatch: ShapeMatch.init(),
       picnicBasket: PicnicBasket.init(),
+      earlyLearning: EarlyLearning.init(),
       colorMixing: ColorMixing.init(),
       sequenceWords: SequenceWords.init(),
       tarot: Tarot.init(),
@@ -742,6 +741,17 @@ const updateTarot = (model: Model, message: Tarot.Message): readonly [Model, Rea
   return [{ ...model, tarot: next }, commands]
 }
 
+const updateEarlyLearning = (
+  model: Model, message: EarlyLearning.Message,
+): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (message._tag === 'EarlyLearningSoundPlayed' || model.page._tag !== 'PageEarlyLearning' ||
+    message.game !== model.page.game) return [model, []]
+  const [earlyLearning, commands] = EarlyLearning.update(model.earlyLearning, message, model.language, model.muted, {
+    rate: model.speechRate, pitch: model.speechPitch,
+  })
+  return [earlyLearning === model.earlyLearning ? model : { ...model, earlyLearning }, commands]
+}
+
 const updatePicnicBasket = (
   model: Model,
   message: PicnicBasket.Message,
@@ -803,6 +813,7 @@ const updatePhonemeGarden = (
   model: Model,
   message: PhonemeGarden.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (model.page._tag !== 'PagePhonemeGarden') return [model, []]
   const [next, cmds] = PhonemeGarden.update(model.phonemeGarden, message, model.muted, { rate: model.speechRate, pitch: model.speechPitch })
   return [{ ...model, phonemeGarden: next }, cmds]
 }
@@ -1104,6 +1115,14 @@ const _update = (
       TarotNextReading: msg => updateTarot(model, msg),
       TarotShuffleFinished: msg => updateTarot(model, msg),
       TarotFeedbackFinished: msg => updateTarot(model, msg),
+      ClickedEarlyLearning: ({ game }) => model.page._tag === 'PageEarlyLearning' && model.page.game === game
+        ? [model, []] : updateEarlyLearning({ ...model, page: PageEarlyLearning({ game }) },
+          EarlyLearning.Prompted({ game, round: model.earlyLearning[game].round })),
+      EarlyLearningPicked: msg => updateEarlyLearning(model, msg),
+      EarlyLearningReady: msg => updateEarlyLearning(model, msg),
+      EarlyLearningNext: msg => updateEarlyLearning(model, msg),
+      EarlyLearningPrompted: msg => updateEarlyLearning(model, msg),
+      EarlyLearningSoundPlayed: () => [model, []],
       ClickedPicnicBasket: () => model.page._tag === 'PagePicnicBasket'
         ? [model, []] : updatePicnicBasket({ ...model, page: PagePicnicBasket() }, PicnicBasket.Entered()),
       PicnicBasketPickFood: msg => updatePicnicBasket(model, msg),
@@ -1213,6 +1232,11 @@ const _update = (
       GrowingNumbersRevealNext: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersSequenceScrolled: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersSoundPlayed: (msg) => updateGrowingNumbers(model, msg),
+      GrowingNumbersSetGardenAmount: msg => updateGrowingNumbers(model, msg),
+      GrowingNumbersSetGardenTool: msg => updateGrowingNumbers(model, msg),
+      GrowingNumbersTendCrop: msg => updateGrowingNumbers(model, msg),
+      GrowingNumbersClearGarden: msg => updateGrowingNumbers(model, msg),
+      GrowingNumbersHearGardenTotal: msg => updateGrowingNumbers(model, msg),
       ShapeWorkshopTapPiece: (msg) => updateShapeWorkshop(model, msg),
       ShapeWorkshopPieceFlightFinished: (msg) => updateShapeWorkshop(model, msg),
       ShapeWorkshopNextPuzzle: (msg) => updateShapeWorkshop(model, msg),
@@ -1545,6 +1569,8 @@ const pageTitle = (model: Model): string =>
       PageDotShapes: () => t('pageTitleDotShapes', model.language),
       PageShapeMatch: () => t('pageTitleShapeMatch', model.language),
       PagePicnicBasket: () => t('pageTitlePicnicBasket', model.language),
+      PageEarlyLearning: ({ game }) => tf('earlyLearningPageTitle', model.language,
+        t(earlyLearningCatalogue[game].title, model.language), t('appName', model.language)),
       PageColorMixing: () => t('pageTitleColorMixing', model.language),
       PageSequenceWords: () => t('pageTitleSequenceWords', model.language),
       PageTarot: () => t('pageTitleTarot', model.language),
@@ -2167,13 +2193,14 @@ export const view = (model: Model): Document => {
               PageDotShapes: () => DotShapes.view(model.dotShapes, model.language),
               PageShapeMatch: () => ShapeMatch.view(model.shapeMatch, model.language),
               PagePicnicBasket: () => PicnicBasket.view(model.picnicBasket, model.language),
+              PageEarlyLearning: ({ game }) => EarlyLearning.view(model.earlyLearning, game, model.language, model.muted),
               PageColorMixing: () => ColorMixing.view(model.colorMixing, model.language),
               PageSequenceWords: () => SequenceWords.view(model.sequenceWords, model.language),
               PageTarot: () => Tarot.view(model.tarot, model.language),
               PageDraw: () => Draw.view(model.draw),
               PageMusicBox: () => MusicBox.view(model.musicBox, model.language),
               PageMemory: () => Memory.view(model.memory, model.language),
-              PagePhonemeGarden: () => PhonemeGarden.view(model.phonemeGarden, model.language),
+              PagePhonemeGarden: () => PhonemeGarden.view(model.phonemeGarden, model.language, model.muted),
               PageAudioTest: () => audioTestView(model.language),
               PageSpeakerCalculator: () => SpeakerCalculator.view(model.speakerCalculator, model.language),
               PageWhackamole: () => Whackamole.view(model.whackamole, model.language),
@@ -2183,7 +2210,7 @@ export const view = (model: Model): Document => {
       PageMagneticBlocks: () => MagneticBlocks.view(model.magneticBlocks, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch, lang: model.language }),
       PageTalkingKeyboard: () => TalkingKeyboard.view(model.talkingKeyboard, model.language),
       PageTalkingClock: () => TalkingClock.view(model.talkingClock),
-      PageGrowingNumbers: () => GrowingNumbers.view(model.growingNumbers, model.language),
+      PageGrowingNumbers: () => GrowingNumbers.view(model.growingNumbers, model.language, model.muted),
       PageShapeWorkshop: () => ShapeWorkshop.view(model.shapeWorkshop, model.language),
     }),
           ),

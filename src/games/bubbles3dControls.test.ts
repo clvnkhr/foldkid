@@ -118,7 +118,7 @@ describe('3D creation controls', () => {
     } finally { cleanup() }
   })
 
-  it('transfers pointer-first native touches without resetting duration or canceling on capture loss', () => {
+  it('finishes a paired hold on pointerup without waiting for a delayed native release', () => {
     const { red, creations, cleanup } = fixture()
     const first = contact(11, red)
     try {
@@ -128,11 +128,13 @@ describe('3D creation controls', () => {
       expect(red.releasePointerCapture).toHaveBeenCalledWith(1)
       time = 500
       pointer(document, 'pointerup', 1)
-      expect(creations).toEqual([])
+      expect(creations).toEqual([expected({ duration: 500 })])
+      expect(red.classList.contains('bubbles3d-color-button--charging')).toBe(false)
+      expect(frames.size).toBe(0)
       time = 800
       touch(document, 'touchend', [first])
-      click(red, 1)
-      expect(creations).toEqual([expected({ duration: 800 })])
+      pointer(red, 'click', 1)
+      expect(creations).toEqual([expected({ duration: 500 })])
     } finally { cleanup() }
   })
 

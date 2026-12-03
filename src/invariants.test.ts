@@ -15,6 +15,7 @@ import * as Handwriting from './games/handwriting'
 import * as DotShapes from './games/dotShapes'
 import * as ShapeMatch from './games/shapeMatch'
 import * as PicnicBasket from './games/picnicBasket'
+import * as EarlyLearning from './games/earlyLearning'
 import { HANDWRITING_LETTERS, HANDWRITING_NUMBERS, HANDWRITING_WORDS } from './games/handwritingPaths'
 import { BUBBLE3D_SHAPES } from './games/bubbles3dShapes'
 import * as Counter from './games/counter'
@@ -283,7 +284,11 @@ describe('codebase invariants', () => {
     const invalid = { ...MagneticBlocks.init, centerId: '0' }
     expect(Option.isNone(S.decodeUnknownOption(MagneticBlocks.Model)(invalid))).toBe(true)
     expect(Option.isNone(S.decodeUnknownOption(Main.Model)({ ...Main.init()[0], magneticBlocks: invalid }))).toBe(true)
-    expect(Option.isNone(S.decodeUnknownOption(Main.Message)({ _tag: 'MagneticBlocksTappedGroup', count: '6' }))).toBe(true)
+    for (const invalid of [
+      { count: '6', rectangle: null },
+      { count: 6, rectangle: { rows: '2', columns: 3 } },
+      { count: 6, rectangle: { rows: 2 } },
+    ]) expect(Option.isNone(S.decodeUnknownOption(Main.Message)({ _tag: 'MagneticBlocksTappedGroup', ...invalid }))).toBe(true)
   })
 
   it('every 3D shape has a localized name and valid schema identity', () => {
@@ -320,6 +325,7 @@ describe('codebase invariants', () => {
       ['Dot Shapes', DotShapes.Model, DotShapes.init()],
       ['Shape Match', ShapeMatch.Model, ShapeMatch.init()],
       ['Picnic Basket', PicnicBasket.Model, PicnicBasket.init()],
+      ['Early Learning', EarlyLearning.Model, EarlyLearning.init()],
       ['ColorMixing', ColorMixing.Model, ColorMixing.init()],
       ['SequenceWords', SequenceWords.Model, SequenceWords.init()],
       ['Tarot', Tarot.Model, Tarot.init()],
@@ -378,6 +384,8 @@ describe('codebase invariants', () => {
       ['Picnic Basket memory', Main.Message, { _tag: 'PicnicBasketSetRemember', remember: 'yes' }],
       ['Picnic Basket repeat token', Main.Message, { _tag: 'PicnicBasketRepeatOrder', round: 0, token: '1' }],
       ['Picnic Basket feedback round', Main.Message, { _tag: 'PicnicBasketFeedbackFinished', round: '0', token: 1 }],
+      ['Early Learning unknown game', Main.Message, { _tag: 'ClickedEarlyLearning', game: 'unknown' }],
+      ['Early Learning malformed step', Main.Message, { _tag: 'EarlyLearningPicked', game: 'fireflyCount', round: 0, step: .5, choice: '1' }],
       ['Shape Match index', Main.Message, { _tag: 'ShapeMatchPickHome', index: '0', round: 0, token: 0 }],
       ['Shape Match round', Main.Message, { _tag: 'ShapeMatchPickHome', index: 0, round: '0', token: 0 }],
       ['Shape Match mode', Main.Message, { _tag: 'ShapeMatchSetMode', mode: 'expert' }],
@@ -404,6 +412,8 @@ describe('codebase invariants', () => {
       ['Memory card id', Memory.Message, { _tag: 'MemoryClickedCard', id: '0' }],
       ['MusicBox song index', MusicBox.Message, { _tag: 'MusicBoxToggleSongVisibility', index: '1' }],
       ['Growing Numbers choice', GrowingNumbers.Message, { _tag: 'GrowingNumbersChooseGrowth', amount: '1' }],
+      ['Growing Numbers crop', Main.Message, { _tag: 'GrowingNumbersTendCrop', crop: 'unknown' }],
+      ['Growing Numbers planting amount', Main.Message, { _tag: 'GrowingNumbersSetGardenAmount', amount: 4 }],
       ['Shape Workshop piece', ShapeWorkshop.Message, { _tag: 'ShapeWorkshopTapPiece', index: '0' }],
       ['Main nested FindIt message', Main.Message, { _tag: 'FindItSetEmojiPackEnabled', key: 'space', value: true }],
     ] as const
