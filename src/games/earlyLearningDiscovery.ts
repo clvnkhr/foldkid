@@ -96,21 +96,36 @@ const shadowSafari = (round: number, wins: number): LearningTrial => {
 }
 
 const whereBunny = (round: number, wins: number): LearningTrial => {
-  const start = roundIndex(round, landmarks.length)
-  const spots = Array.from({ length: optionCount(wins) }, (_, offset) => landmarks[(start + offset) % landmarks.length]!)
-  const correct = spots[variant(round, 71, spots.length)]!
-  const ordered = choiceOrder(spots, round, 89)
-  const tones = [0, 1, 2] as const
-  const choices = ordered.map(({ id, picture }, index) => ({ id, picture: { ...picture, tone: tones[index]! } }))
-  const reveal = choices.map(({ id, picture }) =>
-    id === correct.id ? { ...picture, badge: '🐰', label: correct.reveal } : picture,
-  )
+  const spotCount = Math.min(landmarks.length, 3 + wins)
+  const bunnyCount = wins >= 5 ? 3 : wins >= 2 ? 2 : 1
+  // Shuffle the layout and the destinations independently. A particular prop
+  // or screen position never signals where one of the rabbits will hide.
+  const shuffle = <A>(items: readonly A[], salt: number): A[] => {
+    const ordered = [...items]
+    for (let index = ordered.length - 1; index > 0; index--) {
+      const swap = variant(round, salt + index * 317, index + 1)
+      const displaced = ordered[index]!
+      ordered[index] = ordered[swap]!
+      ordered[swap] = displaced
+    }
+    return ordered
+  }
+  const spots = shuffle(landmarks, 89).slice(0, spotCount)
+  const answer = shuffle(spots, 1097).slice(0, bunnyCount).map(spot => spot.id)
+  const choices = spots.map(({ id, picture }) => ({ id, picture }))
+  const reveal = spots.map(({ id, picture, reveal }) =>
+    answer.includes(id) ? { ...picture, badge: '🐰', label: reveal } : picture)
   return {
-    prompt: 'earlyBunnyFind',
+    prompt: bunnyCount === 1 ? 'earlyBunnyFind' : 'earlyBunniesFind',
     scene: [{ symbol: '🐾', label: 'earlyBunnyTracks' }],
     choices,
-    answer: [correct.id],
-    preview: { prompt: 'earlyBunnyWatch', scene: reveal },
+    answer,
+    unordered: true,
+    preview: {
+      prompt: bunnyCount === 1 ? 'earlyBunnyWatch' : 'earlyBunniesWatch',
+      scene: reveal,
+      durationMs: 1500 + (bunnyCount - 1) * 420,
+    },
     successScene: reveal,
   }
 }

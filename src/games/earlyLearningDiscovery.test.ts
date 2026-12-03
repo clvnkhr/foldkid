@@ -3,7 +3,8 @@ import { discoveryTrials } from './earlyLearningDiscovery'
 import { earlyLearningDiscoveryTranslations } from '../i18n/earlyLearningDiscovery'
 
 describe('early discovery games', () => {
-  it.each(Object.entries(discoveryTrials))('%s adds a third choice after three wins and varies the answer position', (_, makeTrial) => {
+  const { shadowSafari, animalHomes, whereBunny } = discoveryTrials
+  it.each(Object.entries({ shadowSafari, animalHomes }))('%s adds a third choice after three wins and varies the answer position', (_, makeTrial) => {
     for (const wins of [0, 3]) {
       const choiceCount = wins === 0 ? 2 : 3
       const positions = new Set<number>()
@@ -33,19 +34,28 @@ describe('early discovery games', () => {
     }
   })
 
-  it('keeps the Bunny landmarks in place and reveals the bunny only in preview and success', () => {
+  it('adds hiding places, then adds rabbits to remember in any order', () => {
+    expect([0, 1, 2, 5].map(wins => whereBunny(wins, wins).choices.length)).toEqual([3, 4, 5, 5])
+    expect([0, 1, 2, 5].map(wins => whereBunny(wins, wins).answer.length)).toEqual([1, 1, 2, 3])
+    expect([0, 2, 5].map(wins => whereBunny(wins, wins).preview?.durationMs)).toEqual([1500, 1920, 2340])
+    const firstRabbitPositions = new Set<number>()
+    const locations = new Set<string>()
     for (let round = 0; round < 30; round++) {
-      const trial = discoveryTrials.whereBunny(round, round)
+      const trial = whereBunny(round, round)
       const preview = trial.preview!.scene
-      const correctIndex = trial.choices.findIndex(choice => choice.id === trial.answer[0])
+      const withRabbit = trial.choices.map(choice => trial.answer.includes(choice.id))
       expect(preview.map(picture => picture.symbol)).toEqual(trial.choices.map(choice => choice.picture.symbol))
-      expect(preview.map(picture => picture.tone)).toEqual(trial.choices.map(choice => choice.picture.tone))
-      expect(preview.map(picture => picture.badge)).toEqual(trial.choices.map((_, index) => index === correctIndex ? '🐰' : undefined))
-      expect(preview[correctIndex]!.label).not.toBe(trial.choices[correctIndex]!.picture.label)
+      expect(preview.map(picture => picture.badge)).toEqual(withRabbit.map(found => found ? '🐰' : undefined))
+      expect(trial.unordered).toBe(true)
+      expect(new Set(trial.answer).size).toBe(trial.answer.length)
       expect(trial.choices.every(choice => choice.picture.badge === undefined)).toBe(true)
       expect(trial.scene.every(picture => picture.badge === undefined)).toBe(true)
       expect(trial.successScene).toEqual(preview)
+      firstRabbitPositions.add(trial.choices.findIndex(choice => choice.id === trial.answer[0]))
+      locations.add(trial.answer[0]!)
     }
+    expect(firstRabbitPositions.size).toBe(5)
+    expect(locations.size).toBe(5)
   })
 
   it('pairs each animal with a clear habitat and shows them together after the match', () => {

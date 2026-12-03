@@ -1,3 +1,7 @@
+import { earlyLearningTeddyTranslations } from './i18n/earlyLearningTeddy'
+import { earlyLearningWorkshopTranslations } from './i18n/earlyLearningWorkshop'
+import { earlyLearningRoomTranslations } from './i18n/earlyLearningRooms'
+import { earlyLearningPondTranslations } from './i18n/earlyLearningPond'
 import { Schema as S } from 'effect'
 import { earlyLearningTranslations } from './i18n/earlyLearning'
 import { sequenceWordsV2Translations } from './i18n/sequenceWordsV2'
@@ -11,6 +15,10 @@ import { earlyLearningEverydayTranslations } from './i18n/earlyLearningEveryday'
 export const translations = {
   en: {
     ...earlyLearningTranslations['en'],
+    ...earlyLearningRoomTranslations['en'],
+    ...earlyLearningPondTranslations['en'],
+    ...earlyLearningTeddyTranslations['en'],
+    ...earlyLearningWorkshopTranslations['en'],
     ...sequenceWordsV2Translations['en'],
     ...earlyLearningMoreTranslations['en'],
     ...growingNumbersV2Translations['en'],
@@ -759,6 +767,10 @@ export const translations = {
   },
   zh: {
     ...earlyLearningTranslations['zh'],
+    ...earlyLearningRoomTranslations['zh'],
+    ...earlyLearningPondTranslations['zh'],
+    ...earlyLearningTeddyTranslations['zh'],
+    ...earlyLearningWorkshopTranslations['zh'],
     ...sequenceWordsV2Translations['zh'],
     ...earlyLearningMoreTranslations['zh'],
     ...growingNumbersV2Translations['zh'],
@@ -1505,6 +1517,10 @@ export const translations = {
   },
   fr: {
     ...earlyLearningTranslations['fr'],
+    ...earlyLearningRoomTranslations['fr'],
+    ...earlyLearningPondTranslations['fr'],
+    ...earlyLearningTeddyTranslations['fr'],
+    ...earlyLearningWorkshopTranslations['fr'],
     ...sequenceWordsV2Translations['fr'],
     ...earlyLearningMoreTranslations['fr'],
     ...growingNumbersV2Translations['fr'],
@@ -2252,6 +2268,10 @@ export const translations = {
   },
   de: {
     ...earlyLearningTranslations['de'],
+    ...earlyLearningRoomTranslations['de'],
+    ...earlyLearningPondTranslations['de'],
+    ...earlyLearningTeddyTranslations['de'],
+    ...earlyLearningWorkshopTranslations['de'],
     ...sequenceWordsV2Translations['de'],
     ...earlyLearningMoreTranslations['de'],
     ...growingNumbersV2Translations['de'],
@@ -2998,6 +3018,10 @@ export const translations = {
   },
   fa: {
     ...earlyLearningTranslations['fa'],
+    ...earlyLearningRoomTranslations['fa'],
+    ...earlyLearningPondTranslations['fa'],
+    ...earlyLearningTeddyTranslations['fa'],
+    ...earlyLearningWorkshopTranslations['fa'],
     ...sequenceWordsV2Translations['fa'],
     ...earlyLearningMoreTranslations['fa'],
     ...growingNumbersV2Translations['fa'],
@@ -3744,6 +3768,10 @@ export const translations = {
   },
   ms: {
     ...earlyLearningTranslations['ms'],
+    ...earlyLearningRoomTranslations['ms'],
+    ...earlyLearningPondTranslations['ms'],
+    ...earlyLearningTeddyTranslations['ms'],
+    ...earlyLearningWorkshopTranslations['ms'],
     ...sequenceWordsV2Translations['ms'],
     ...earlyLearningMoreTranslations['ms'],
     ...growingNumbersV2Translations['ms'],
@@ -4491,6 +4519,10 @@ export const translations = {
   },
   'zh-HK': {
     ...earlyLearningTranslations['zh-HK'],
+    ...earlyLearningRoomTranslations['zh-HK'],
+    ...earlyLearningPondTranslations['zh-HK'],
+    ...earlyLearningTeddyTranslations['zh-HK'],
+    ...earlyLearningWorkshopTranslations['zh-HK'],
     ...sequenceWordsV2Translations['zh-HK'],
     ...earlyLearningMoreTranslations['zh-HK'],
     ...growingNumbersV2Translations['zh-HK'],
@@ -5237,6 +5269,10 @@ export const translations = {
   },
   ja: {
     ...earlyLearningTranslations['ja'],
+    ...earlyLearningRoomTranslations['ja'],
+    ...earlyLearningPondTranslations['ja'],
+    ...earlyLearningTeddyTranslations['ja'],
+    ...earlyLearningWorkshopTranslations['ja'],
     ...sequenceWordsV2Translations['ja'],
     ...earlyLearningMoreTranslations['ja'],
     ...growingNumbersV2Translations['ja'],

@@ -160,13 +160,39 @@ describe('landing catalogue migration', () => {
     expect(commands).toHaveLength(0)
   })
 
-  it.each([17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 37])('appends all missing games to a complete historical catalogue of %s games', count => {
+  it.each([17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27])('appends all missing games to a complete historical catalogue of %s games', count => {
     const order = Array.from({ length: count }, (_, index) => index).reverse()
     const hidden = Array.from({ length: count }, (_, index) => index === 2)
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: order, landingHiddenGames: hidden }))
     const [loaded] = Main.init()
     expect(loaded.landingOrder).toEqual([...order, ...Array.from({ length: LANDING_GAME_COUNT - count }, (_, index) => count + index)])
     expect(loaded.landingHiddenGames).toEqual([...hidden, ...Array.from({ length: LANDING_GAME_COUNT - count }, () => false)])
+  })
+
+  it('folds the old activity cards into room cards at their first position and keeps shared visibility', () => {
+    const preferred = [46, 27, 12, 29, 31, 34, 41]
+    const original = Array.from({ length: 47 }, (_, index) => index)
+    const order = [...preferred, ...original.filter(index => !preferred.includes(index))]
+    const hidden = original.map(index => [2, 27, 28, 34, 37, 38, 40].includes(index))
+    const settings = { landingOrder: order, landingHiddenGames: hidden }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+
+    const [loaded] = Main.init()
+    expect(loaded.landingOrder).toEqual([32, 27, 12, 28, 29, 30, 31, ...original.slice(0, 27).filter(index => index !== 12)])
+    expect(loaded.landingHiddenGames).toEqual(loaded.landingOrder.map((_, index) => index === 2 || index === 27))
+
+    localStorage.clear()
+    const [imported] = Main.update(Main.init()[0], ImportedSettings({ data: JSON.stringify({ version: 1, settings }) }))
+    expect(imported.landingOrder).toEqual(loaded.landingOrder)
+    expect(imported.landingHiddenGames).toEqual(loaded.landingHiddenGames)
+  })
+
+  it('migrates the first ten activities and makes the subsequently added rooms reachable', () => {
+    const order = Array.from({ length: 37 }, (_, index) => index).reverse()
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: order, landingHiddenGames: order.map(() => false) }))
+    const [loaded] = Main.init()
+    expect(loaded.landingOrder).toEqual([30, 29, 28, 27, ...order.slice(10), 31, 32])
+    expect(loaded.landingHiddenGames.every(hidden => !hidden)).toBe(true)
   })
 
   it('imports, persists, exports and reimports the old catalogue order with the new game appended', async () => {

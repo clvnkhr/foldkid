@@ -1,7 +1,7 @@
 import { Schema as S } from 'effect'
 import { m } from 'foldkit/message'
 import { Language } from './i18n'
-import { EarlyLearningGame } from './games/earlyLearningCatalogue'
+import { EarlyLearningRoom } from './games/earlyLearningCatalogue'
 
 export const ClickedLanding = m('ClickedLanding')
 export const ClickedRandomGame = m('ClickedRandomGame')
@@ -64,4 +64,4 @@ export const LandingToggleGameVisibility = m('LandingToggleGameVisibility', { in
 export const ClickedColorMixing = m('ClickedColorMixing')
 export const ClickedSequenceWords = m('ClickedSequenceWords')
 export const ClickedTarot = m('ClickedTarot')
-export const ClickedEarlyLearning = m('ClickedEarlyLearning', { game: EarlyLearningGame })
+export const ClickedEarlyLearning = m('ClickedEarlyLearning', { room: EarlyLearningRoom })

@@ -19,7 +19,7 @@ import * as DotShapes from './games/dotShapes'
 import * as ShapeMatch from './games/shapeMatch'
 import * as PicnicBasket from './games/picnicBasket'
 import * as EarlyLearning from './games/earlyLearning'
-import { earlyLearningCatalogue } from './games/earlyLearningCatalogue'
+import { earlyLearningRooms } from './games/earlyLearningCatalogue'
 import * as FindIt from './games/findit'
 import * as MusicBox from './games/musicbox'
 import * as Counter from './games/counter'
@@ -39,6 +39,7 @@ import * as TalkingClock from './games/talkingClock'
 import * as GrowingNumbers from './games/growingNumbers'
 import * as ShapeWorkshop from './games/shapeWorkshop'
 import { LANDING_GAME_COUNT, LANDING_GAMES, view as landingView } from './pages/landing'
+import { isLegacyActivityCatalogue, mergeActivityOrder, mergeActivityVisibility } from './pages/landingEarlyLearningMigration'
 import { view as audioTestView } from './pages/audiotest'
 import { Language, normalizeLanguage, t, tf } from './i18n'
 import { DEFAULT_SPEECH_PITCH, DEFAULT_SPEECH_RATE, speak } from './speech'
@@ -133,13 +134,19 @@ const sameStringArray = (a: readonly string[], b: readonly string[]): boolean =>
 
 const isLandingOrder = (value: readonly number[] | undefined): value is number[] =>
   Array.isArray(value) &&
-  value.length > 0 && value.length <= LANDING_GAME_COUNT &&
+  value.length > 0 && (value.length <= LANDING_GAME_COUNT || isLegacyActivityCatalogue(value.length)) &&
   new Set(value).size === value.length &&
   value.every(index => Number.isInteger(index) && index >= 0 && index < value.length)
 
+const normalizeLandingOrder = (order: readonly number[]): readonly number[] => {
+  const merged = mergeActivityOrder(order)
+  const included = new Set(merged)
+  return [...merged, ...DEFAULT_LANDING_ORDER.filter(index => !included.has(index))]
+}
+
 const normalizeLandingHiddenGames = (value: readonly boolean[] | undefined): boolean[] => {
   if (!Array.isArray(value)) return [...DEFAULT_LANDING_HIDDEN_GAMES]
-  const hidden = DEFAULT_LANDING_HIDDEN_GAMES.map((defaultHidden, index) => value[index] ?? defaultHidden)
+  const hidden = DEFAULT_LANDING_HIDDEN_GAMES.map((defaultHidden, index) => mergeActivityVisibility(value, index) ?? defaultHidden)
   return hidden.every(Boolean) ? [...DEFAULT_LANDING_HIDDEN_GAMES] : hidden
 }
 
@@ -654,7 +661,7 @@ export const init = (): readonly [Model, ReadonlyArray<Command.Command<Message>>
       settingsOverlay: '',
       landingRandomToken: 0,
       landingOrder: isLandingOrder(saved.landingOrder)
-        ? [...saved.landingOrder, ...DEFAULT_LANDING_ORDER.slice(saved.landingOrder.length)]
+        ? normalizeLandingOrder(saved.landingOrder)
         : [...DEFAULT_LANDING_ORDER],
       landingHiddenGames: normalizeLandingHiddenGames(saved.landingHiddenGames),
       landingDragIndex: -1,
@@ -745,7 +752,7 @@ const updateEarlyLearning = (
   model: Model, message: EarlyLearning.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   if (message._tag === 'EarlyLearningSoundPlayed' || model.page._tag !== 'PageEarlyLearning' ||
-    message.game !== model.page.game) return [model, []]
+    message.room !== model.page.room || model.showSettings) return [model, []]
   const [earlyLearning, commands] = EarlyLearning.update(model.earlyLearning, message, model.language, model.muted, {
     rate: model.speechRate, pitch: model.speechPitch,
   })
@@ -987,7 +994,7 @@ const applyImportData = (model: Model, s: PersistedSettings): Model => {
       dragIndex: -1,
     },
     landingOrder: isLandingOrder(s.landingOrder)
-      ? [...s.landingOrder, ...DEFAULT_LANDING_ORDER.slice(s.landingOrder.length)]
+      ? normalizeLandingOrder(s.landingOrder)
       : model.landingOrder,
     landingHiddenGames: normalizeLandingHiddenGames(s.landingHiddenGames ?? model.landingHiddenGames),
     landingDragIndex: -1,
@@ -1115,13 +1122,14 @@ const _update = (
       TarotNextReading: msg => updateTarot(model, msg),
       TarotShuffleFinished: msg => updateTarot(model, msg),
       TarotFeedbackFinished: msg => updateTarot(model, msg),
-      ClickedEarlyLearning: ({ game }) => model.page._tag === 'PageEarlyLearning' && model.page.game === game
-        ? [model, []] : updateEarlyLearning({ ...model, page: PageEarlyLearning({ game }) },
-          EarlyLearning.Prompted({ game, round: model.earlyLearning[game].round })),
+      ClickedEarlyLearning: ({ room }) => model.page._tag === 'PageEarlyLearning' && model.page.room === room
+        ? [model, []] : updateEarlyLearning({ ...model, page: PageEarlyLearning({ room }) },
+          EarlyLearning.Prompted({ room, round: model.earlyLearning[room].round })),
       EarlyLearningPicked: msg => updateEarlyLearning(model, msg),
       EarlyLearningReady: msg => updateEarlyLearning(model, msg),
       EarlyLearningNext: msg => updateEarlyLearning(model, msg),
       EarlyLearningPrompted: msg => updateEarlyLearning(model, msg),
+      EarlyLearningSwitched: msg => updateEarlyLearning(model, msg),
       EarlyLearningSoundPlayed: () => [model, []],
       ClickedPicnicBasket: () => model.page._tag === 'PagePicnicBasket'
         ? [model, []] : updatePicnicBasket({ ...model, page: PagePicnicBasket() }, PicnicBasket.Entered()),
@@ -1520,6 +1528,10 @@ export const update = (
     : interruptedMatching
   const activeGamesInterrupted = {
     ...interruptedPicnic,
+    earlyLearning: model.page._tag === 'PageEarlyLearning' &&
+      (interruptedPicnic.page._tag !== 'PageEarlyLearning' || interruptedPicnic.page.room !== model.page.room ||
+        (!model.showSettings && interruptedPicnic.showSettings))
+      ? EarlyLearning.interrupt(interruptedPicnic.earlyLearning, model.page.room) : interruptedPicnic.earlyLearning,
     characterLab: model.page._tag === 'PageCharacterLab' && interruptedPicnic.page._tag !== 'PageCharacterLab' ? CharacterLab.interrupt(interruptedPicnic.characterLab) : interruptedPicnic.characterLab,
     colorMixing: model.page._tag === 'PageColorMixing' && (interruptedPicnic.page._tag !== 'PageColorMixing' || matchingContextChanged) ? ColorMixing.interrupt(interruptedPicnic.colorMixing) : interruptedPicnic.colorMixing,
     sequenceWords: model.page._tag === 'PageSequenceWords' && (interruptedPicnic.page._tag !== 'PageSequenceWords' || matchingContextChanged) ? SequenceWords.interrupt(interruptedPicnic.sequenceWords) : interruptedPicnic.sequenceWords,
@@ -1569,8 +1581,8 @@ const pageTitle = (model: Model): string =>
       PageDotShapes: () => t('pageTitleDotShapes', model.language),
       PageShapeMatch: () => t('pageTitleShapeMatch', model.language),
       PagePicnicBasket: () => t('pageTitlePicnicBasket', model.language),
-      PageEarlyLearning: ({ game }) => tf('earlyLearningPageTitle', model.language,
-        t(earlyLearningCatalogue[game].title, model.language), t('appName', model.language)),
+      PageEarlyLearning: ({ room }) => tf('earlyLearningPageTitle', model.language,
+        t(earlyLearningRooms[room].title, model.language), t('appName', model.language)),
       PageColorMixing: () => t('pageTitleColorMixing', model.language),
       PageSequenceWords: () => t('pageTitleSequenceWords', model.language),
       PageTarot: () => t('pageTitleTarot', model.language),
@@ -2193,7 +2205,7 @@ export const view = (model: Model): Document => {
               PageDotShapes: () => DotShapes.view(model.dotShapes, model.language),
               PageShapeMatch: () => ShapeMatch.view(model.shapeMatch, model.language),
               PagePicnicBasket: () => PicnicBasket.view(model.picnicBasket, model.language),
-              PageEarlyLearning: ({ game }) => EarlyLearning.view(model.earlyLearning, game, model.language, model.muted),
+              PageEarlyLearning: ({ room }) => EarlyLearning.view(model.earlyLearning, room, model.language, model.muted, model.showSettings),
               PageColorMixing: () => ColorMixing.view(model.colorMixing, model.language),
               PageSequenceWords: () => SequenceWords.view(model.sequenceWords, model.language),
               PageTarot: () => Tarot.view(model.tarot, model.language),

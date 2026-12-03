@@ -9,6 +9,20 @@ export const EarlyLearningGame = S.Literals([
 ])
 export type EarlyLearningGame = typeof EarlyLearningGame.Type
 
+export const EarlyLearningRoom = S.Literals(['pond', 'workshop', 'woodland', 'teddy', 'studio', 'pairs'])
+export type EarlyLearningRoom = typeof EarlyLearningRoom.Type
+
+export const earlyLearningRooms = {
+  pond: { title: 'earlyRoomPond', emoji: '🪷', games: ['fireflyCount', 'lilyPadNumbers', 'snackPlates', 'fillFrame', 'sameAmount'] },
+  workshop: { title: 'earlyRoomWorkshop', emoji: '🚂', games: ['towerBuilders', 'bridgeBuilder', 'patternTrain'] },
+  woodland: { title: 'earlyRoomWoodland', emoji: '🐰', games: ['whereBunny', 'animalHomes', 'shadowSafari'] },
+  teddy: { title: 'earlyRoomTeddy', emoji: '🧸', games: ['dressWeather', 'teddyRoutine', 'cleanUpCrew', 'feelingsFaces'] },
+  studio: { title: 'earlyRoomStudio', emoji: '🍉', games: ['puzzleHalves', 'spinToMatch'] },
+  pairs: { title: 'earlyRoomPairs', emoji: '🎪', games: ['goTogether', 'oppositePairs', 'oddOneOut'] },
+} as const satisfies Record<EarlyLearningRoom, {
+  title: StringKey; emoji: string; games: readonly [EarlyLearningGame, ...EarlyLearningGame[]]
+}>
+
 export const earlyLearningCatalogue = {
   fireflyCount: { title: 'earlyFireflyCount', emoji: '✨', accent: '#5b4c94' },
   snackPlates: { title: 'earlySnackPlates', emoji: '🍓', accent: '#b43e66' },

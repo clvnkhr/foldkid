@@ -1,0 +1,384 @@
+.early-pond {
+  --pond-reed-tip: #d99864;
+  --pond-ink: #24444e;
+  --pond-focus: #fbf1d3;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: clamp(16.5rem, 52dvh, 25rem);
+  overflow: hidden;
+  color: var(--pond-ink);
+  border-radius: clamp(1.1rem, 4vw, 1.8rem);
+  font-family: system-ui, sans-serif;
+}
+
+.early-pond button { cursor: pointer; border: 0; color: inherit; font: inherit; }
+.early-pond button:disabled { cursor: default; }
+.early-pond button:focus-visible { outline: 3px solid var(--pond-focus); outline-offset: 3px; z-index: 3; }
+.early-pond button[data-wrong='true'] { animation: early-pond-ripple .44s ease-out; }
+.early-pond-count {
+  position: absolute;
+  z-index: 2;
+  top: .7rem;
+  left: .75rem;
+  border-radius: 2rem;
+  padding: .3rem .7rem .42rem;
+  display: flex;
+  align-items: baseline;
+  gap: .25rem;
+  font-weight: 800;
+  color: #26383a;
+  background: #fff4d7;
+}
+.early-pond-count span:first-child { font-size: 1.22em; }
+.early-pond-reeds {
+  position: absolute;
+  inset: auto auto -3% -2%;
+  width: clamp(5.8rem, 25%, 11rem);
+  color: #345866;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.early-pond[data-pond-scene='fireflyCount'] {
+  --pond-reed-tip: #9f7f8d;
+  background:
+    radial-gradient(circle at 84% 14%, #ebdba8 1.25rem, #e9dfb949 1.32rem, transparent 2.2rem),
+    linear-gradient(155deg, #15182c, #233656 62%, #30535d 63%);
+}
+.early-pond[data-pond-scene='fireflyCount']::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 55% -4% 0;
+  border-radius: 50% 50% 0 0;
+  background:
+    repeating-radial-gradient(ellipse at 50% 57%, #91c3de26 0 1px, transparent 2px 17px),
+    linear-gradient(170deg, #385c77, #1e3e56);
+}
+.early-pond-firefly {
+  position: absolute;
+  left: var(--pond-x);
+  top: var(--pond-y);
+  translate: -50% -50%;
+  width: clamp(2.95rem, 13%, 4.25rem);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #84bed312;
+  box-shadow: 0 0 0 1px #cedfe044;
+}
+.early-pond-firefly-light {
+  display: block;
+  position: relative;
+  width: 24%;
+  height: 35%;
+  border-radius: 65%;
+  background: linear-gradient(#5d788e 25%, #dbe5a7 27%, #b7bc80);
+  transform: rotate(15deg);
+}
+.early-pond-firefly-light::before,
+.early-pond-firefly-light::after {
+  content: '';
+  position: absolute;
+  inset: 23% 54% 30% -52%;
+  border: 1px solid #cae5e983;
+  border-radius: 100% 100% 15% 100%;
+  background: #96c3dd65;
+  rotate: 20deg;
+}
+.early-pond-firefly-light::after { inset: 23% -52% 30% 54%; transform: scaleX(-1); rotate: -20deg; }
+.early-pond-firefly[aria-pressed='true'] { background: transparent; box-shadow: none; }
+.early-pond-firefly[aria-pressed='true'] .early-pond-firefly-light {
+  background: linear-gradient(#638891 25%, #ffffc6 27%, #ffd95c);
+  box-shadow: 0 0 1.4rem .68rem #ffdb6590;
+  animation: early-pond-bloom .52s ease-out;
+}
+
+.early-pond[data-pond-scene='snackPlates'] {
+  --pond-ink: #932e4c;
+  --pond-focus: #87335f;
+  align-content: center;
+  gap: 1rem;
+  padding: 1rem;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 1.4rem, #d974844c 1.4rem 2.8rem),
+    repeating-linear-gradient(0deg, transparent 0 1.4rem, #d974844c 1.4rem 2.8rem),
+    #f6d6c5;
+}
+.dark .early-pond[data-pond-scene='snackPlates'] { background-color: #a0666e; }
+.early-pond-basket {
+  position: relative;
+  width: clamp(8.7rem, 50%, 15rem);
+  height: clamp(3.4rem, 14dvh, 5.2rem);
+  display: flex;
+  justify-content: center;
+  align-items: start;
+  gap: .2rem;
+}
+.early-pond-basket::before {
+  content: '';
+  position: absolute;
+  inset: 16% 0 0;
+  border-radius: .8rem .8rem 42% 42% / .8rem .8rem 79% 79%;
+  border: .2rem solid #a4653c;
+  background:
+    repeating-linear-gradient(79deg, transparent 0 7px, #7b4c1938 8px 10px),
+    repeating-linear-gradient(0deg, #db9750 0 4px, #ffc186 5px 8px);
+}
+.early-pond-plates {
+  display: flex;
+  width: min(100%, 34rem);
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: clamp(.42rem, 2vw, 1rem);
+}
+.early-pond .early-pond-plate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(3.65rem, 19%, 6.65rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbf2 45%, #dcbfbc 48%, #f6e4dd 52% 61%, #ba666d 62%, #fbf0e0 65%);
+  box-shadow: 0 .32rem 0 #c4928c, 0 .65rem .65rem #71384640;
+}
+.early-pond-plate-mark { color: #a5586c; font-size: 1.5rem; }
+.early-pond-strawberry {
+  --berry-size: clamp(1.17rem, 3.9vw, 2.3rem);
+  position: relative;
+  width: var(--berry-size);
+  height: calc(var(--berry-size) * 1.05);
+  display: block;
+  border-radius: 35% 35% 60% 60% / 35% 35% 80% 80%;
+  background:
+    radial-gradient(circle, #ffe2a9 0 8%, transparent 12%) 0 0 / 50% 45%,
+    linear-gradient(138deg, #f98978, #e33f55 60%, #9e2649);
+  rotate: -12deg;
+}
+.early-pond-strawberry::before {
+  content: '';
+  position: absolute;
+  inset: -19% 10% 65%;
+  background: #4e8652;
+  clip-path: polygon(48% 34%, 51% 0, 63% 0, 58% 39%, 98% 62%, 67% 69%, 63% 100%, 46% 77%, 27% 99%, 25% 71%, 0 59%);
+}
+.early-pond-plate .early-pond-strawberry { --berry-size: 28%; height: auto; aspect-ratio: .95; animation: early-pond-bloom .34s ease-out; }
+
+.early-pond[data-pond-scene='fillFrame'] {
+  --pond-ink: #75502f;
+  --pond-focus: #8c4a31;
+  background: radial-gradient(ellipse at 62% 10%, #fff5d0, transparent 65%), #e1a85c;
+  padding: 2.5rem .75rem .85rem;
+}
+.dark .early-pond[data-pond-scene='fillFrame'] {
+  --pond-focus: #fff3bf;
+  background: radial-gradient(ellipse at 62% 10%, #ad6d37, transparent 65%), #50372e;
+}
+.early-pond-honeycomb { width: 100%; display: grid; align-content: center; gap: .26rem; }
+.early-pond-honeyrow { display: flex; justify-content: center; gap: .22rem; }
+.early-pond-honeyrow + .early-pond-honeyrow { margin-block-start: -.8rem; }
+.early-pond .early-pond-cell {
+  width: clamp(3.3rem, 18%, 5.8rem);
+  aspect-ratio: 1.05;
+  display: grid;
+  place-items: center;
+  background: #542c178c;
+  clip-path: polygon(50% 0, 94% 24%, 94% 76%, 50% 100%, 6% 76%, 6% 24%);
+}
+.early-pond-cell span {
+  width: 81%;
+  aspect-ratio: 1.05;
+  display: block;
+  background: #ffedc3;
+  clip-path: inherit;
+}
+.early-pond-cell[aria-pressed='true'] span {
+  background: linear-gradient(150deg, #ffe56e, #f9b439 55%, #cf7533);
+  animation: early-pond-bloom .36s ease-out;
+}
+.early-pond-cell:focus-visible span { filter: brightness(1.4); }
+.early-pond-bee {
+  position: absolute;
+  right: 12%;
+  top: 14%;
+  width: clamp(1.65rem, 7%, 3rem);
+  aspect-ratio: 1.3;
+  border: .12rem solid #6e4633;
+  border-radius: 50%;
+  rotate: -23deg;
+  background: repeating-linear-gradient(90deg, #f2ad3e 0 24%, #5e3c2d 24% 41%);
+  pointer-events: none;
+}
+.early-pond-bee::before, .early-pond-bee::after {
+  content: '';
+  position: absolute;
+  width: 47%;
+  height: 83%;
+  inset: -45% auto auto 16%;
+  border: 1px solid #9b7460;
+  border-radius: 75% 40%;
+  background: #fffcdfbe;
+  rotate: -22deg;
+}
+.early-pond-bee::after { left: 43%; rotate: 27deg; }
+
+.early-pond[data-pond-scene='lilyPadNumbers'] {
+  --pond-focus: #f7fbc4;
+  background:
+    repeating-radial-gradient(ellipse at 28% 15%, #d0fcf62e 0 1px, transparent 2px 19px),
+    radial-gradient(ellipse at 30% 37%, #7cd2c4, transparent 85%), #297985;
+}
+.dark .early-pond[data-pond-scene='lilyPadNumbers'] { background-color: #214c66; }
+.early-pond[data-pond-scene='lilyPadNumbers'] .early-pond-reeds { color: #316c64; }
+.early-pond .early-pond-pad {
+  position: absolute;
+  left: var(--pond-x);
+  top: var(--pond-y);
+  translate: -50% -50%;
+  width: clamp(2.9rem, 17%, 6.1rem);
+  aspect-ratio: 1.12;
+  display: grid;
+  place-items: center;
+  padding: 0 0 .15rem;
+  font-size: clamp(1.3rem, 6vw, 2.65rem);
+  font-weight: 900;
+  color: #21442b;
+  border-radius: 48% 52%;
+  background:
+    repeating-conic-gradient(from 6deg, transparent 0 43deg, #45684422 44deg 45deg), #acd68a;
+  box-shadow: inset 0 0 0 1px #f1f3c17a, 0 .26rem #40714e, 0 .65rem 1rem #205b7660;
+}
+.early-pond .early-pond-pad[data-next='true'] { box-shadow: inset 0 0 0 .18rem #f8e4a3, 0 .26rem #40714e, 0 0 1.25rem #f8e4a3aa; }
+.early-pond .early-pond-pad[aria-pressed='true'] { background-color: #f4d38d; }
+.early-pond-frog {
+  position: absolute;
+  left: var(--pond-x);
+  top: var(--pond-y);
+  z-index: 1;
+  translate: -50% -126%;
+  width: clamp(2rem, 10%, 4.15rem);
+  pointer-events: none;
+  transition: left .36s ease-in-out, top .36s ease-in-out;
+}
+.early-pond-frog-body {
+  position: relative;
+  display: block;
+  aspect-ratio: 1.4;
+  border-radius: 51% 56% 44% 45%;
+  border: .14rem solid #316748;
+  background: radial-gradient(ellipse at 50% 85%, #ddf3a5 0 24%, transparent 26%), linear-gradient(#c2e38c, #79b45d);
+  animation: early-pond-hop .36s ease-in-out;
+}
+.early-pond-frog-body::before,
+.early-pond-frog-body::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -25%;
+  left: 3%;
+  width: 42%;
+  height: 65%;
+  border-radius: 50%;
+  border: .12rem solid #316748;
+  background: radial-gradient(circle at 50% 48%, #263137 0 22%, #f5f7b0 25% 57%, #92c772 58%);
+}
+.early-pond-frog-body::after { left: auto; right: 3%; }
+
+.early-pond[data-pond-scene='sameAmount'] {
+  --pond-focus: #502e53;
+  background:
+    radial-gradient(ellipse at 48% 9%, #f5edc9, transparent 63%), #d8e2a8;
+}
+.dark .early-pond[data-pond-scene='sameAmount'] {
+  --pond-focus: #fff3c4;
+  background: radial-gradient(ellipse at 45% 15%, #607550, transparent 73%), #314c36;
+}
+.early-pond-leaves {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  justify-items: center;
+  gap: clamp(.3rem, 2vw, 1rem);
+  width: min(100%, 38rem);
+  padding: .6rem;
+}
+.early-pond-leaf {
+  --pond-vein-angle: -39deg;
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  justify-items: center;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(.18rem, .9vw, .55rem);
+  width: 100%;
+  min-height: 7.1rem;
+  aspect-ratio: 1.14;
+  padding: .3rem .45rem 1.2rem;
+  border-radius: 60% 7% 61% 10%;
+  background:
+    linear-gradient(var(--pond-vein-angle), transparent 49%, #d4ef9c7e 49.8% 51.2%, transparent 52%),
+    repeating-linear-gradient(calc(var(--pond-vein-angle) + 103deg), transparent 0 12px, #d3eeb752 13px, transparent 14px 21px),
+    linear-gradient(24deg, #5c9752, #b5cf7f);
+  box-shadow: inset 0 0 0 1px #285f40a6, 0 .3rem #496b4a, 0 .7rem 1rem #3d564340;
+}
+.early-pond-leaf-target {
+  --pond-vein-angle: 39deg;
+  border-radius: 8% 61% 10% 60%;
+}
+.early-pond-leaf-count {
+  position: absolute;
+  top: -.7rem;
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  aspect-ratio: 1;
+  border-radius: 2rem;
+  font-size: 1.1rem;
+  font-weight: 850;
+  color: #2e4a38;
+  background: #f5f0ce;
+}
+.early-pond .early-pond-equals { color: #384c35; font-size: clamp(1.3rem, 5vw, 2.7rem); font-weight: 900; }
+.dark .early-pond .early-pond-equals { color: #f5edc9; }
+.early-pond-leaf-add {
+  position: absolute;
+  bottom: -1.05rem;
+  display: grid;
+  place-items: center;
+  width: 2.45rem;
+  height: 2.45rem;
+  border-radius: 50%;
+  background: #fbd2a7;
+  color: #6d3c42;
+  font-size: 1.45rem;
+  font-weight: 850;
+}
+.early-pond-ladybird {
+  position: relative;
+  width: clamp(1.02rem, 4.7vw, 2.55rem);
+  aspect-ratio: .92;
+  display: block;
+  border: solid #53393e;
+  border-width: .19rem .055rem .055rem;
+  border-radius: 47%;
+  rotate: -14deg;
+  background:
+    radial-gradient(circle, #553341 0 14%, transparent 17%) 0 0 / 50% 50%,
+    linear-gradient(90deg, #ed9277, #e66358 47%, #8b3d4b 50%, #dc4e4a 54%, #c74951);
+  animation: early-pond-bloom .33s ease-out;
+}
+.early-pond-ladybird:nth-child(even) { rotate: 13deg; }
+
+@keyframes early-pond-ripple { 45% { scale: .86; } }
+@keyframes early-pond-hop { 50% { transform: translateY(-78%) rotate(10deg); } }
+@keyframes early-pond-bloom { 0% { scale: .65; } 60% { scale: 1.16; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .early-pond *, .early-pond *::before, .early-pond *::after { animation: none !important; transition: none !important; }
+}

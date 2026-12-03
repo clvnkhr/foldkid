@@ -1,79 +1,8 @@
-import type { LearningChoice, LearningPicture, LearningTrial } from './earlyLearningTypes'
+import type { LearningPicture, LearningTrial } from './earlyLearningTypes'
 
 const rotateChoices = <A>(values: readonly A[], round: number): A[] => {
   const offset = (round + Math.floor(round / values.length)) % values.length
   return [...values.slice(offset), ...values.slice(0, offset)]
-}
-
-const quantityChoices = (
-  correct: number, max: number, round: number, wins: number, picture: (count: number) => LearningPicture,
-): LearningChoice[] => {
-  const neighbors = [1, -1, 2, -2].map(offset => correct + offset).filter(value => value > 0 && value <= max)
-  return rotateChoices([correct, ...neighbors].slice(0, wins < 3 ? 2 : 3), round)
-    .map(count => ({ id: String(count), picture: picture(count) }))
-}
-
-const fillFrame = (round: number, wins: number): LearningTrial => {
-  const count = Math.min(5, 3 + Math.floor(wins / 3))
-  const filled = 1 + round % (count - 1)
-  const frame: LearningPicture = { symbol: '●', style: 'frame', count, filled }
-  const remaining = count - filled
-  return {
-    prompt: 'earlyFillFramePrompt',
-    scene: [frame],
-    choices: quantityChoices(remaining, count, round, wins, count => ({
-      symbol: '●', label: 'earlyCounterDot', count, style: 'grid',
-    })),
-    answer: [String(remaining)],
-    successScene: [{ ...frame, filled: count }],
-  }
-}
-
-const lilyPadNumbers = (round: number, wins: number): LearningTrial => {
-  const start = wins < 3 ? 1 : 1 + Math.floor(round / 3) % 6
-  const missing = 1 + round % (wins < 3 ? 2 : 3)
-  const path: LearningPicture[] = Array.from({ length: 4 }, (_, index) => ({
-    symbol: start + index, tone: index === 0 ? 1 : index === 3 ? 2 : 0,
-    size: 'small',
-  }))
-  const correct = start + missing
-  return {
-    prompt: 'earlyLilyPadPrompt',
-    scene: [{ symbol: '🐸', size: 'small' }, ...path.map((picture, index) =>
-      index === missing ? { ...picture, symbol: '❔', label: 'earlyTrainGap' as const } : picture)],
-    choices: quantityChoices(correct, Math.max(start + 4, 4), round, wins, symbol => ({ symbol })),
-    answer: [String(correct)],
-    successScene: [{ symbol: '🐸', size: 'small' }, ...path],
-  }
-}
-
-const bridgeBuilder = (round: number, wins: number): LearningTrial => {
-  const count = 2 + round % (wins < 4 ? 2 : 4)
-  const bridge: LearningPicture = { symbol: '■', style: 'bridge', count, label: 'earlyBridgeTile' }
-  const shore: LearningPicture = { symbol: '🏝️', size: 'small' }
-  return {
-    prompt: 'earlyBridgePrompt',
-    scene: [shore, { ...bridge, filled: 0 }, shore],
-    choices: quantityChoices(count, 5, round, wins, count => ({ ...bridge, count })),
-    answer: [String(count)],
-    successScene: [shore, bridge, { ...shore, badge: '🐢' }],
-  }
-}
-
-const sameAmount = (round: number, wins: number): LearningTrial => {
-  const count = 1 + round % (wins < 4 ? 3 : 5)
-  const symbols = [['🍓', '🍒'], ['🍏', '🍊'], ['🌼', '🌷'], ['🐞', '🐝']] as const
-  const [first, second] = symbols[round % symbols.length]!
-  return {
-    prompt: 'earlySameAmountPrompt',
-    scene: [{ symbol: first, count, style: 'grid' }],
-    choices: quantityChoices(count, wins < 4 ? 4 : 5, round, wins, count => ({
-      symbol: second, count, style: 'grid', size: 'small',
-    })),
-    answer: [String(count)],
-    successScene: [{ symbol: first, count, style: 'grid', size: 'small' }, { symbol: '=', label: 'earlySameAmount' },
-      { symbol: second, count, style: 'grid', size: 'small' }],
-  }
 }
 
 const directions = [
@@ -123,66 +52,45 @@ const pairings = [
 
 const pairedPictures = (
   round: number, wins: number, pairs: readonly (readonly [string, string, string, string])[],
-  prompt: LearningTrial['prompt'], clue: string,
+  prompt: LearningTrial['prompt'],
 ): LearningTrial => {
-  const [first, correct, ...other] = pairs[round % pairs.length]!
-  const options = [correct, ...other].slice(0, wins < 3 ? 2 : 3)
+  const length = wins < 2 ? 2 : 3
+  const clues = Array.from({ length }, (_, index) => pairs[(round + index) % pairs.length]!)
+  const distractor = clues[0]!.slice(2).find(symbol => clues.every(([, match]) => match !== symbol))
+  const options = rotateChoices([...clues.map(([, match]) => match), ...(distractor ? [distractor] : [])], round + 1)
   return {
-    prompt,
-    scene: [{ symbol: first, size: 'large' }, { symbol: clue, size: 'small' }, { symbol: '❔' }],
-    choices: rotateChoices(options, round).map(symbol => ({ id: symbol, picture: { symbol } })),
-    answer: [correct],
-    successScene: [{ symbol: first }, { symbol: clue, size: 'small' }, { symbol: correct }],
+    prompt, scene: clues.map(([symbol]) => ({ symbol })),
+    choices: options.flatMap((symbol, piece) => clues.map((_, slot) => ({ id: `${piece}:${slot}`, picture: { symbol } }))),
+    answer: clues.map(([, match], slot) => `${options.indexOf(match)}:${slot}`),
+    unordered: true,
   }
 }
 
 const oppositePairs = (round: number, wins: number): LearningTrial =>
-  pairedPictures(round, wins, opposites, 'earlyOppositePrompt', '↔')
+  pairedPictures(round, wins, opposites, 'earlyOppositePrompt')
 
 const goTogether = (round: number, wins: number): LearningTrial =>
-  pairedPictures(round, wins, pairings, 'earlyGoTogetherPrompt', '+')
+  pairedPictures(round, wins, pairings, 'earlyGoTogetherPrompt')
 
-const bins = [
-  { id: 'clothes', picture: { symbol: '🧺', label: 'earlyClothesBin' }, items: ['🧦', '👕', '🧣', '🧤'] },
-  { id: 'toys', picture: { symbol: '🧸', label: 'earlyToyBin' }, items: ['🪀', '🧩', '🪁', '🪇'] },
-  { id: 'dishes', picture: { symbol: '🍽️', label: 'earlyDishBin' }, items: ['🍴', '🥄', '🥣', '☕'] },
-] as const
-
-const cleanUpCrew = (round: number, wins: number): LearningTrial => {
-  const count = wins < 3 ? 2 : 3
-  const visibleBins = bins.slice(0, count)
-  const items = Array.from({ length: count }, (_, step) => {
-    const bin = visibleBins[(round + step) % count]!
-    return { bin: bin.id, symbol: bin.items[(round + step) % bin.items.length]! }
-  })
-  const stepScenes = items.map(({ symbol }): readonly LearningPicture[] => [{ symbol, size: 'large' }])
-  return {
-    prompt: 'earlyCleanUpPrompt',
-    scene: stepScenes[0]!,
-    choices: rotateChoices(visibleBins, round).map(({ id, picture }) => ({ id, picture })),
-    answer: items.map(item => item.bin),
-    stepScenes,
-    successScene: [{ symbol: '🧹', badge: '✨', size: 'large' }],
-  }
-}
-
-const oddSets = [
-  ['🐰', '🐰', '🐸'], ['🍓', '🍓', '🍌'], ['⭐', '⭐', '❤️'], ['🚗', '🚗', '🚲'],
-  ['🐱', '🐶', '✈️'], ['🚗', '🚌', '🍇'], ['🍎', '🍊', '🐙'], ['🧦', '🧤', '🍉'],
+const oddSets: readonly (readonly [readonly string[], string])[] = [
+  [['🐱', '🐶', '🐰'], '✈️'], [['🚗', '🚌', '🚲'], '🍇'],
+  [['🍎', '🍊', '🍌'], '🐙'], [['🧦', '🧤', '👕'], '🍉'],
+  [['🍴', '🥄', '🥣'], '🧢'], [['🎺', '🎸', '🎻'], '🦋'],
+  [['🌷', '🌻', '🌹'], '🚛'], [['🦀', '🐠', '🐙'], '🕊️'],
 ] as const
 
 const oddOneOut = (round: number, wins: number): LearningTrial => {
-  const items = oddSets[wins < 4 ? round % 4 : 4 + round % 4]!
+  const [matching, odd] = oddSets[round % oddSets.length]!
+  const items = [...matching.slice(0, wins < 2 ? 2 : 3), odd]
   return {
     prompt: 'earlyOddOnePrompt',
     scene: [{ symbol: '🔎', size: 'large', label: 'earlyOddLens' }],
     choices: rotateChoices(items.map((symbol, index) => ({ id: String(index), picture: { symbol } })), round),
-    answer: ['2'],
-    successScene: [{ symbol: items[2], badge: '✓', size: 'large' }],
+    answer: [String(items.length - 1)],
+    successScene: [{ symbol: odd, badge: '✓', size: 'large' }],
   }
 }
 
 export const moreTrials = {
-  fillFrame, lilyPadNumbers, bridgeBuilder, sameAmount, spinToMatch,
-  puzzleHalves, oppositePairs, cleanUpCrew, goTogether, oddOneOut,
+  spinToMatch, puzzleHalves, oppositePairs, goTogether, oddOneOut,
 }

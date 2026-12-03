@@ -20,10 +20,12 @@ export interface LearningChoice {
 export interface LearningTrial {
   readonly prompt: StringKey
   readonly scene: readonly LearningPicture[]
-  readonly cue?: readonly LearningPicture[]
   readonly choices: readonly LearningChoice[]
   readonly answer: readonly string[]
-  readonly preview?: { readonly scene: readonly LearningPicture[]; readonly prompt: StringKey }
+  readonly unordered?: true | 'any'
+  readonly freePlay?: (history: readonly string[], choice: string) => readonly string[]
+  readonly spokenCounts?: readonly number[]
+  readonly preview?: { readonly scene: readonly LearningPicture[]; readonly prompt: StringKey; readonly durationMs?: number }
   readonly stepScenes?: readonly (readonly LearningPicture[])[]
   readonly successScene?: readonly LearningPicture[]
 }

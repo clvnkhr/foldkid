@@ -1,0 +1,342 @@
+.woodland-field {
+  --woodland-sky: #c0e4e2;
+  --woodland-sun: #ffe3a4;
+  --woodland-cloud: #edf8e8;
+  --woodland-ridge: #a6cdb3;
+  --woodland-trees: #74a88a;
+  --woodland-meadow: #aacf89;
+  --woodland-path: #eccd98;
+  --woodland-grasses: #6caa73;
+  --woodland-edge: #558671;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  min-height: clamp(16rem, 42dvh, 24rem);
+  overflow: hidden;
+  border: 1px solid var(--woodland-edge);
+  border-radius: clamp(1rem, 4vw, 1.65rem);
+  background: var(--woodland-sky);
+}
+
+.dark .woodland-field {
+  --woodland-sky: #294951;
+  --woodland-sun: #dac097;
+  --woodland-cloud: #69818a;
+  --woodland-ridge: #477871;
+  --woodland-trees: #386763;
+  --woodland-meadow: #56826b;
+  --woodland-path: #a58b63;
+  --woodland-grasses: #375d57;
+  --woodland-edge: #638c80;
+}
+
+.woodland-landscape {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.woodland-landscape-sun { fill: var(--woodland-sun); }
+.woodland-landscape-clouds { fill: var(--woodland-cloud); }
+.woodland-landscape-ridge { fill: var(--woodland-ridge); }
+.woodland-landscape-trees { fill: var(--woodland-trees); }
+.woodland-landscape-meadow { fill: var(--woodland-meadow); }
+.woodland-landscape-path { fill: var(--woodland-path); }
+.woodland-landscape-grasses { fill: var(--woodland-grasses); }
+
+.woodland-habitats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: clamp(.28rem, 2vw, 1.15rem);
+  padding: 0 clamp(.5rem, 2.5vw, 1.25rem) clamp(.65rem, 2.3dvh, 1.4rem);
+}
+
+.woodland-field[data-woodland='bunny'] { container-type: inline-size; }
+.woodland-spots { position: absolute; inset: 0; }
+
+.woodland-spot, .woodland-habitat, .woodland-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.woodland-spot:disabled, .woodland-habitat:disabled, .woodland-photo:disabled { cursor: default; }
+.woodland-spot:focus-visible, .woodland-habitat:focus-visible, .woodland-photo:focus-visible {
+  outline: 3px solid #ffe9a3;
+  outline-offset: 3px;
+}
+
+.woodland-spot {
+  position: absolute;
+  z-index: var(--woodland-layer);
+  left: var(--woodland-x);
+  top: var(--woodland-y);
+  width: clamp(3.65rem, 24%, 8rem);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: transparent;
+  border-radius: 2rem;
+  touch-action: manipulation;
+}
+
+.woodland-landmark {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: min(100%, 8.2rem);
+  aspect-ratio: 1;
+  transform-origin: center 84%;
+  filter: drop-shadow(0 .22rem .12rem #334e4450);
+  transition: transform 150ms ease-out;
+}
+
+.woodland-landmark svg, .woodland-bunny svg, .woodland-habitat svg { display: block; width: 100%; height: 100%; }
+.woodland-spot:active .woodland-landmark { transform: rotate(-6deg) scale(.94); }
+
+.woodland-spot-shadow {
+  position: absolute;
+  bottom: 9%;
+  width: min(78%, 7.1rem);
+  height: .72rem;
+  background: #365e4430;
+  border-radius: 50%;
+}
+
+.woodland-bunny {
+  position: absolute;
+  bottom: 20%;
+  left: 50%;
+  pointer-events: none;
+  width: clamp(4rem, 16vmin, 6.4rem);
+  aspect-ratio: 1;
+  transform: translate(-8%, -28%) rotate(10deg);
+  animation: woodland-bunny-rise 410ms cubic-bezier(.2,.85,.3,1.2) both;
+}
+
+.woodland-bunny[data-hopping='true'] { animation: woodland-bunny-hide 1420ms var(--woodland-delay) ease both; }
+
+.woodland-spot[data-peeking='true'] .woodland-landmark { transform: translateX(-9%); }
+.woodland-spot[data-retry='true'] .woodland-landmark { animation: woodland-rustle 330ms ease-in-out; }
+
+.woodland-search-progress {
+  position: absolute;
+  z-index: 7;
+  top: .7rem;
+  left: .7rem;
+  display: flex;
+  gap: .1rem;
+  border-radius: 1rem;
+  border: 1px solid #749e856e;
+  padding: .2rem .34rem;
+  background: #fff7dfc9;
+  pointer-events: none;
+}
+
+.woodland-search-progress span { display: block; width: 1.8rem; aspect-ratio: 1; }
+.woodland-search-progress svg { display: block; width: 100%; height: 100%; }
+.woodland-search-progress span[data-found='false'] svg { opacity: .32; filter: grayscale(1); }
+.woodland-search-progress span[data-found='true'] svg { animation: woodland-bunny-stamp 360ms cubic-bezier(.2,.7,.2,1.4); }
+
+@keyframes woodland-bunny-hide {
+  0% { opacity: 0; transform: translate(calc(-50% + var(--woodland-run)), -160%) scale(.66); }
+  8% { opacity: 1; }
+  22% { transform: translate(calc(-30% + var(--woodland-run) * .55), -185%) scale(.77) rotate(-10deg); }
+  33% { transform: translate(calc(-25% + var(--woodland-run) * .37), -54%) scale(.85) rotate(3deg); }
+  53% { transform: translate(-15%, -78%) scale(.95) rotate(-8deg); }
+  66%, 81% { opacity: 1; transform: translate(-8%, -28%) rotate(10deg); }
+  100% { opacity: 0; transform: translate(-45%, 35%) scale(.73); }
+}
+
+@keyframes woodland-bunny-rise {
+  from { opacity: 0; transform: translate(-45%, 35%) scale(.73); }
+  to { opacity: 1; transform: translate(-8%, -28%) rotate(10deg); }
+}
+
+@keyframes woodland-bunny-stamp { from { scale: .65; } to { scale: 1; } }
+
+.woodland-roaming-animal {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  left: 50%;
+  bottom: 53%;
+  min-width: 4rem;
+  height: 1.24em;
+  font-size: clamp(3.25rem, 12vmin, 5.6rem);
+  line-height: 1;
+  text-shadow: 0 .2rem .08rem #3a514a6a;
+  transform: translateX(-50%);
+  user-select: none;
+  -webkit-user-select: none;
+  transition: left 480ms cubic-bezier(.25,.7,.2,1), bottom 480ms cubic-bezier(.4,.65,.2,1), scale 480ms ease-out;
+}
+
+.woodland-roaming-animal[data-early-drag] { cursor: grab; touch-action: none; }
+.woodland-field[data-won='true'] .woodland-roaming-animal { left: var(--woodland-home); bottom: 19%; scale: .7; pointer-events: none; }
+
+.woodland-habitat {
+  --habitat-low: #6e9779;
+  --habitat-high: #b9df9d;
+  width: min(100%, 8.8rem);
+  min-height: clamp(4.2rem, 17vmin, 6.4rem);
+  align-self: end;
+  justify-self: center;
+  border-radius: 52% 48% 30% 30% / 52% 52% 29% 29%;
+  border: 1px solid #4d725650;
+  background: radial-gradient(ellipse at 50% 90%, var(--habitat-low), var(--habitat-high) 64%);
+  box-shadow: inset 0 -.4rem #28524224, 0 .18rem .12rem #3653445c;
+  touch-action: manipulation;
+}
+
+.woodland-habitat[data-habitat='sea'], .woodland-habitat[data-habitat='pond'] { --habitat-low: #74c5c6; --habitat-high: #c0efdf; }
+.woodland-habitat[data-habitat='nest'], .woodland-habitat[data-habitat='desert'] { --habitat-low: #dba96e; --habitat-high: #ffe4a9; }
+.woodland-habitat[data-habitat='web'] { --habitat-low: #456c81; --habitat-high: #7893a5; }
+.woodland-habitat[data-habitat='ice'] { --habitat-low: #9bbdd9; --habitat-high: #e1f7ef; }
+.woodland-habitat > span:first-child { display: block; width: min(85%, 6rem); aspect-ratio: 1; }
+.woodland-habitat[data-retry='true'] > span:first-child { animation: woodland-rustle 330ms ease-in-out; }
+
+.woodland-action-mark {
+  position: absolute;
+  z-index: 3;
+  top: .1rem;
+  right: .14rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: #f9f3d1;
+  color: #387763;
+  font: 900 1rem/1 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+[data-retry='true'] > .woodland-action-mark { background: #ffe5b0; color: #875143; }
+
+.woodland-shadow-stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: minmax(8.9rem, 1fr) auto;
+  justify-items: center;
+  gap: .55rem;
+  min-height: clamp(16rem, 42dvh, 24rem);
+  padding: clamp(.65rem, 2vw, 1.2rem);
+  overflow: hidden;
+  border-radius: clamp(1rem, 4vw, 1.65rem);
+  border: 1px solid #665b73;
+  background:
+    radial-gradient(ellipse at 50% 120%, #565285 0%, transparent 68%),
+    radial-gradient(circle at 8% 26%, #ffeeaf40 0 1px, transparent 2px),
+    radial-gradient(circle at 85% 17%, #fff3c673 0 1px, transparent 2px),
+    radial-gradient(circle at 88% 43%, #fff3c675 0 1px, transparent 2px),
+    #262b4b;
+}
+
+.woodland-shadow-light {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: min(77%, 14rem);
+  min-height: clamp(8.35rem, 21dvh, 11.5rem);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #fff7ca 0 39%, #f8d991 63%, #eec88c18 73%, transparent 74%);
+  box-shadow: 0 0 2.1rem #ffe5a537;
+  transition: box-shadow 280ms ease-out;
+}
+
+.woodland-shadow-animal {
+  display: block;
+  font-size: clamp(4.7rem, 19vmin, 7.7rem);
+  line-height: 1;
+  filter: brightness(0) opacity(.87);
+  transition: filter 340ms ease-out, transform 340ms cubic-bezier(.2,.8,.3,1.35);
+}
+
+.woodland-shadow-stage[data-won='true'] .woodland-shadow-animal { filter: drop-shadow(0 .3rem .12rem #a6774d63); transform: scale(1.09); }
+.woodland-shadow-stage[data-won='true'] .woodland-shadow-light { box-shadow: 0 0 2.6rem #fff2b497; }
+
+.woodland-torch {
+  position: absolute;
+  top: 56%;
+  left: -1.3rem;
+  width: clamp(4.2rem, 13vw, 7rem);
+  height: 2rem;
+  border-radius: 40% 16% 25% 40%;
+  background: linear-gradient(#b8b4d2 0 17%, #575583 18% 66%, #343b62 68%);
+  transform: rotate(-24deg);
+}
+
+.woodland-torch::before {
+  content: '';
+  position: absolute;
+  inset: -.21rem -.25rem -.25rem auto;
+  width: .75rem;
+  border-radius: .15rem 38% 38% .15rem;
+  background: #ffe4a0;
+  box-shadow: 0 0 .6rem #ffd98d;
+}
+
+.woodland-torch::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: calc(100% - .25rem);
+  top: -2.32rem;
+  width: clamp(9rem, 37vw, 20rem);
+  height: 6.8rem;
+  clip-path: polygon(0 36%, 100% 0, 100% 100%, 0 64%);
+  background: linear-gradient(90deg, #ffdc89a2, #ffe8ad6b 62%, #fff1bc1c);
+  pointer-events: none;
+}
+
+.woodland-photo-tray { display: flex; gap: clamp(.7rem, 4.5vw, 2rem); padding: .12rem .45rem .45rem; }
+.woodland-photo {
+  width: clamp(3.65rem, 17vw, 6rem);
+  aspect-ratio: .94;
+  border: .22rem solid #fff3d5;
+  border-bottom-width: .64rem;
+  border-radius: .34rem;
+  background: #aeb9dc;
+  color: #2b3b59;
+  box-shadow: 0 .16rem .21rem #15182c7b;
+  font-size: clamp(2rem, 9vw, 3.8rem);
+  transform: rotate(var(--woodland-photo-tip));
+  touch-action: none;
+}
+
+.woodland-photo:nth-child(2n) { background: #c1e0cb; }
+.woodland-photo:nth-child(3n) { background: #ffd2af; }
+.woodland-photo[data-retry='true'] > span:first-child { animation: woodland-rustle 300ms ease-in-out; }
+
+@keyframes woodland-rustle {
+  0%, 100% { transform: rotate(0); }
+  34% { transform: rotate(-9deg); }
+  68% { transform: rotate(8deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .woodland-landmark, .woodland-bunny, .woodland-roaming-animal, .woodland-shadow-animal, .woodland-shadow-light { transition: none; }
+  .woodland-spot[data-retry='true'] .woodland-landmark,
+  .woodland-habitat[data-retry='true'] > span:first-child,
+  .woodland-photo[data-retry='true'] > span:first-child,
+  .woodland-bunny, .woodland-bunny[data-hopping='true'],
+  .woodland-search-progress span[data-found='true'] svg { animation: none; }
+}

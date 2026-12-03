@@ -31,6 +31,14 @@ const strings = {
     'Where did Bunny hide?', '小兔躲在哪儿了？', 'Où Lapin s’est-il caché ?', 'Wo hat sich Häschen versteckt?',
     'خرگوش کجا قایم شد؟', 'Di mana Arnab bersembunyi?', '兔仔匿咗喺邊度？', 'うさぎはどこにかくれたかな？',
   ],
+  earlyBunniesWatch: [
+    'Watch the bunnies hide.', '看看小兔们都躲在哪儿。', 'Regarde où se cachent les lapins.', 'Schau, wo sich die Häschen verstecken.',
+    'ببین خرگوش‌ها کجا قایم می‌شوند.', 'Lihat tempat arnab-arnab bersembunyi.', '睇吓啲兔仔匿喺邊度。', 'うさぎたちがどこにかくれるか見てね。',
+  ],
+  earlyBunniesFind: [
+    'Can you find all the bunnies?', '你能找到所有的小兔吗？', 'Peux-tu retrouver tous les lapins ?', 'Findest du alle Häschen?',
+    'می‌توانی همهٔ خرگوش‌ها را پیدا کنی؟', 'Boleh cari semua arnab?', '搵唔搵得齊啲兔仔呀？', 'うさぎをみんな見つけられるかな？',
+  ],
   earlyBunnyTracks: [
     'Bunny’s tracks', '小兔的脚印', 'Les traces de Lapin', 'Häschens Spuren',
     'رد پای خرگوش', 'Jejak Arnab', '兔仔嘅腳印', 'うさぎのあしあと',

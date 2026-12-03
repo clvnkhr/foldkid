@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { LANDING_GAME_COUNT } from './pages/landing'
+import { EarlyLearningGame, EarlyLearningRoom } from './games/earlyLearningCatalogue'
 
 const srcDir = dirname(fileURLToPath(import.meta.url))
 const stylesEntryPath = join(srcDir, 'styles.css')
@@ -31,10 +32,12 @@ const stylesEntry = readFileSync(stylesEntryPath, 'utf8')
 const NON_GAME_OVERHEAD = { lines: 800, bytes: 15000, gzip: 5000 }
 const PER_GAME_CONTRIBUTION = { lines: 210, bytes: 6000, gzip: 1100 }
 
+// A room is one landing card but budgets for each of its playable activities.
+const playableActivityCount = LANDING_GAME_COUNT - EarlyLearningRoom.literals.length + EarlyLearningGame.literals.length
 const appWideStylesheetBudget = {
-  lines: NON_GAME_OVERHEAD.lines + LANDING_GAME_COUNT * PER_GAME_CONTRIBUTION.lines,
-  bytes: NON_GAME_OVERHEAD.bytes + LANDING_GAME_COUNT * PER_GAME_CONTRIBUTION.bytes,
-  gzipBytes: NON_GAME_OVERHEAD.gzip + LANDING_GAME_COUNT * PER_GAME_CONTRIBUTION.gzip,
+  lines: NON_GAME_OVERHEAD.lines + playableActivityCount * PER_GAME_CONTRIBUTION.lines,
+  bytes: NON_GAME_OVERHEAD.bytes + playableActivityCount * PER_GAME_CONTRIBUTION.bytes,
+  gzipBytes: NON_GAME_OVERHEAD.gzip + playableActivityCount * PER_GAME_CONTRIBUTION.gzip,
 }
 
 const readSourceFiles = (dir: string): string[] =>
