@@ -91,6 +91,7 @@
 .early-parade-option { padding: 0; position: relative; flex: 0 1 auto; min-width: 0; }
 .early-parade-option[data-placed='true'] { opacity: .32; }
 .early-parade-pair[data-matched='true'] .early-parade-piece:last-child { animation: early-parade-snap .35s ease-out both; }
+.early-parade-pair[data-matched='true'] .early-parade-link { animation: early-parade-twirl .58s ease-out both; color: #8c416d; }
 .early-parade-balloon {
   position: relative;
   display: grid;
@@ -99,12 +100,14 @@
   justify-self: center;
   width: clamp(5rem, 26vw, 8rem);
   aspect-ratio: 1;
+  padding: 0;
   border: 2px solid #714f86;
   border-radius: 49% 47% 49% 44%;
   background: radial-gradient(ellipse at 30% 24%, #fff9e5 0 9%, #fff9e583 12%, transparent 34%), #c88ab2;
   box-shadow: inset -.4rem -.4rem #6a466328, 0 .3rem .8rem #6f416d38;
   color: #fff9e5;
   font-size: clamp(1.4rem, 8vw, 2.9rem);
+  cursor: grab;
 }
 .early-parade-balloon::after {
   content: '';
@@ -114,10 +117,30 @@
   background: #846348;
   clip-path: polygon(46% 0, 100% 100%, 0 100%);
 }
-.early-parade-balloon .early-parade-piece { position: absolute; top: 62%; left: 54%; width: 70%; }
+.early-parade-ride {
+  position: absolute;
+  inset: 98% 21% auto;
+  padding-top: .95rem;
+  background: linear-gradient(70deg, transparent 35%, #765478 36% 40%, transparent 41%) left top / 50% .95rem no-repeat,
+    linear-gradient(-70deg, transparent 35%, #765478 36% 40%, transparent 41%) right top / 50% .95rem no-repeat;
+  pointer-events: none;
+}
+.early-parade-ride .early-parade-piece {
+  width: 100%; max-height: 3.55rem; border-radius: .35rem .35rem .8rem .8rem;
+  background: repeating-linear-gradient(0deg, #c98f68 0 .24rem, #dca276 .26rem .34rem);
+  animation: early-parade-snap .35s ease-out both;
+}
+.early-parade-sky {
+  position: absolute; z-index: 2; inset: 15% 9% auto auto;
+  display: grid; place-items: center; width: clamp(3.5rem, 18%, 6.5rem); aspect-ratio: 1.65;
+  border: .14rem dashed #fff4d3; border-radius: 45%;
+  background: #f5eafe70; color: #fffae2; font-size: clamp(1.85rem, 6vw, 3rem);
+}
 .early-parade[data-won='true'] .early-parade-balloon { animation: early-parade-fly 1.35s ease-in both; }
 @keyframes early-parade-snap { from { scale: .7; rotate: -8deg; } to { scale: 1; rotate: 0deg; } }
+@keyframes early-parade-twirl { from { rotate: 0deg; } to { rotate: 360deg; } }
 @keyframes early-parade-fly { to { translate: 50% -190%; rotate: 16deg; } }
 @media (prefers-reduced-motion: reduce) {
-  .early-parade-pair[data-matched='true'] .early-parade-piece:last-child, .early-parade[data-won='true'] .early-parade-balloon { animation: none; }
+  .early-parade-pair[data-matched='true'] :is(.early-parade-piece:last-child,.early-parade-link),
+  .early-parade-ride .early-parade-piece, .early-parade[data-won='true'] .early-parade-balloon { animation: none; }
 }

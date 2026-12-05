@@ -12,8 +12,9 @@ export interface EarlyLearningStageProps {
   readonly trial: LearningTrial
   readonly language: string
   readonly muted: boolean
+  readonly paused?: boolean
   readonly history: readonly string[]
   readonly label: (picture: LearningPicture) => string
-  readonly pick: (id: string) => Message
+  readonly pick: (id: string, currentStep?: number) => Message
   readonly ready: Message
 }

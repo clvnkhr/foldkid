@@ -4,6 +4,7 @@ import { t } from '../i18n'
 import * as Learning from './earlyLearning'
 import type { EarlyLearningGame } from './earlyLearningCatalogue'
 import { teddyStage } from './earlyLearningTeddy'
+import { readTeddyCare } from './earlyLearningTeddyCareDomain'
 
 const room = 'teddy'
 const initial = (game: EarlyLearningGame): Learning.Model => {
@@ -47,18 +48,66 @@ describe('Teddy’s House free play', () => {
     )
   })
 
-  it('acts out and replays any routine in the selected order', () => {
-    const brush = Scene.role('button', { name: t('earlyRoutineBrush') })
-    const bed = Scene.role('button', { name: t('earlyRoutineSleep') })
+  it('serves each bite, clears the plate and lets children refill it', () => {
+    const apple = Scene.role('button', { name: t('picnicBasketApple') })
+    const berry = Scene.role('button', { name: t('picnicBasketStrawberry') })
+    const waffle = Scene.role('button', { name: t('earlyTeddyWaffle') })
+    const refill = Scene.role('button', { name: t('earlyTeddyRefill') })
+    Scene.scene(scene, Scene.with(initial('teddyRoutine')),
+      Scene.expect(Scene.selector('.early-teddy-care-table')).toExist(),
+      Scene.click(waffle),
+      Scene.expect(waffle).not.toExist(),
+      Scene.expect(Scene.selector('.early-teddy-care-bite')).toExist(),
+      Scene.click(berry),
+      Scene.click(apple),
+      Scene.expect(refill).toExist(),
+      Scene.click(refill),
+      Scene.expect(apple).toExist(),
+      Scene.expect(berry).toExist(),
+      Scene.expect(waffle).toExist(),
+      Scene.Command.expectNone(),
+    )
+  })
+
+  it('lets children use the bath and bedtime interactions in either order', () => {
+    const bed = Scene.role('button', { name: t('earlyTeddyBedRoom') })
+    const bath = Scene.role('button', { name: t('earlyTeddyBathRoom') })
     Scene.scene(scene, Scene.with(initial('teddyRoutine')),
       Scene.click(bed),
-      Scene.expect(Scene.selector('.early-teddy-stage[data-zone="bed"]')).toExist(),
-      Scene.expect(Scene.role('status')).toHaveText(t('earlyRoutineSleep')),
-      Scene.click(brush),
-      Scene.expect(Scene.selector('.early-teddy-stage[data-zone="bath"]')).toExist(),
+      Scene.click(Scene.role('button', { name: t('earlyTeddyBlanket') })),
+      Scene.expect(Scene.selector('.early-teddy-care[data-tucked="true"]')).toExist(),
+      Scene.click(Scene.role('button', { name: t('earlyTeddyLamp') })),
+      Scene.expect(Scene.selector('.early-teddy-care[data-night="true"]')).toExist(),
+      Scene.click(Scene.selector('button[data-star="one"]')),
+      Scene.expect(Scene.selector('.early-teddy-care-star[aria-pressed="true"]')).toExist(),
+      Scene.click(Scene.selector('button[data-star="two"]')),
+      Scene.expect(Scene.selector('.early-teddy-care-stars line')).toExist(),
+      Scene.click(bath),
+      Scene.click(Scene.selector('button[data-stain="right"]')),
+      Scene.expect(Scene.selector('button[data-stain="right"]')).not.toExist(),
+      Scene.expect(Scene.selector('.early-teddy-care-splash[data-stain="right"]')).toExist(),
       Scene.click(bed),
-      Scene.expect(Scene.role('status')).toHaveText(t('earlyRoutineSleep')),
+      Scene.expect(Scene.selector('.early-teddy-care[data-tucked="true"][data-night="true"]')).toExist(),
       Scene.Command.expectNone(),
+    )
+  })
+
+  it('remembers clean spots across rooms and eating makes the matching spot grubby again', () => {
+    const round = 0
+    const picked = (step: number, choice: string) => Story.message(Learning.Picked({ room, round, step, choice }))
+    Story.story(scene.update, Story.with(initial('teddyRoutine')),
+      picked(0, 'soap:left'),
+      Story.model(model => expect(model.teddy.step).toBe(0)),
+      picked(0, 'wash'),
+      picked(1, 'soap:left'),
+      picked(2, 'soap:right'),
+      picked(3, 'breakfast'),
+      picked(4, 'apple'),
+      picked(5, 'wash'),
+      Story.model(model => expect(readTeddyCare(model.teddy.history)).toMatchObject({
+        room: 'wash', clean: ['right'], fed: ['apple'],
+      })),
+      Story.Command.expectNone(),
     )
   })
 

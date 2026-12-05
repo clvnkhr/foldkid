@@ -16,7 +16,7 @@ const setup = (room: EarlyLearningRoom, game: EarlyLearningGame) => {
       const trial = Learning.trialFor(current.game, current.turn)
       const payload = { room, round: current.round }
       return woodlandStage({
-        ...current, trial, won: current.step === trial.answer.length, language: 'en', muted: true,
+        ...current, trial, won: trial.achieved?.(current.history) ?? current.step === trial.answer.length, language: 'en', muted: true,
         label: picture => picture.label ? t(picture.label) : String(picture.symbol),
         pick: choice => Learning.Picked({ ...payload, step: current.step, choice }), ready: Learning.Ready(payload),
       })
@@ -60,12 +60,13 @@ describe('Woodland Hideout and Picture Studio', () => {
     )
   })
 
-  it('reveals the animal in the spotlight after matching its silhouette', () => {
+  it('adds the spotted animal to the journal', () => {
     const { initial, scene } = setup('woodland', 'shadowSafari')
     Scene.scene(scene, Scene.with(initial),
-      Scene.expect(Scene.role('img', { name: t('earlySafariShadow') })).toExist(),
-      Scene.click(Scene.role('button', { name: t('earlyAnimalElephant') })),
       Scene.expect(Scene.role('img', { name: t('earlyAnimalElephant') })).toExist(),
+      Scene.Mount.resolve({ name: 'earlyLearningFlashlight' }, Learning.SoundPlayed()),
+      Scene.click(Scene.role('button', { name: t('earlyAnimalElephant') })),
+      Scene.expect(Scene.selector('.woodland-night-animal[data-found="true"]')).toExist(),
       Scene.Command.expectNone(),
     )
   })
@@ -74,9 +75,10 @@ describe('Woodland Hideout and Picture Studio', () => {
     const { initial, scene } = setup('studio', 'spinToMatch')
     const dial = Scene.role('button', { name: t('earlySpinTurn') })
     Scene.scene(scene, Scene.with(initial),
-      Scene.expect(Scene.role('status')).toHaveText(t('earlySpinLeft')),
-      Scene.click(dial), Scene.expect(dial).toBeDisabled(),
       Scene.expect(Scene.role('status')).toHaveText(t('earlySpinUp')),
+      Scene.Mount.resolve({ name: 'earlyLearningTurntable' }, Learning.SoundPlayed()),
+      Scene.click(dial), Scene.expect(dial).toBeDisabled(),
+      Scene.expect(Scene.role('status')).toHaveText(t('earlySpinRight')),
       Scene.Command.expectNone(),
     )
   })

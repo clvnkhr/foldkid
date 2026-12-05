@@ -1,0 +1,275 @@
+.reading-lessons-nav {
+  padding: calc(.45rem + var(--safe-top)) max(.75rem, env(safe-area-inset-right, 0px)) .35rem max(.75rem, env(safe-area-inset-left, 0px));
+  background: #23505a;
+}
+
+.dark .reading-lessons-nav { background: #142f37; }
+
+.reading-lessons-nav .back-btn {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: .45rem .8rem;
+  line-height: 1.2;
+}
+
+.reading-lessons-page {
+  min-height: 100dvh;
+  justify-content: flex-start;
+  padding: calc(4rem + var(--safe-top)) clamp(.5rem, 2vw, 1.5rem) max(1.2rem, var(--safe-bottom));
+  background: linear-gradient(170deg, #23505a, #3d6668 44rem, #294d55 78rem);
+  color: #fff6e8;
+}
+
+.dark .reading-lessons-page { background: linear-gradient(170deg, #142f37, #24454a 58rem, #182f39); }
+
+.reading-lessons-reader { width: min(100%, 52rem); }
+
+.reading-lessons-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .2rem .8rem;
+  justify-content: space-between;
+  padding: .2rem .25rem .65rem;
+}
+
+.reading-lessons-heading h1 { font-size: clamp(1.5rem, 4.6vw, 2.4rem); line-height: 1.12; }
+.reading-lessons-attribution { display: inline-block; margin: .6rem .25rem 0; color: #fce4b2; text-underline-offset: .2em; font-size: .95rem; }
+
+.reading-lessons-sources { display: flex; flex-wrap: wrap; gap: .2rem; }
+
+.reading-lessons-source {
+  min-height: 2.75rem;
+  padding: .35rem .68rem;
+  border: 1px solid transparent;
+  border-radius: .6rem;
+  background: transparent;
+  color: #fff6e8;
+  font: inherit;
+  font-size: .95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.reading-lessons-source[aria-pressed='true'] { background: #edf5eb; color: #203f44; }
+.reading-lessons-source[aria-pressed='false'] { text-decoration: underline; text-underline-offset: .2em; }
+
+.reading-lessons-toolbar {
+  position: sticky;
+  top: calc(3.5rem + var(--safe-top));
+  z-index: 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) repeat(3, auto);
+  gap: clamp(.3rem, 1.6vw, .65rem);
+  padding: .38rem;
+  border: 1px solid #ffffff48;
+  border-radius: .8rem;
+  background: #edf5eb;
+  color: #203f44;
+  box-shadow: 0 .3rem .8rem #102d383b;
+}
+
+.dark .reading-lessons-toolbar { background: #24474d; color: #f4f1dc; }
+.reading-lessons-toolbar[data-source='offline'] { grid-template-columns: auto minmax(0, 1fr) repeat(2, auto); }
+
+.reading-lessons-control, .reading-lessons-select, .reading-lessons-retry {
+  min-height: 2.75rem;
+  border: 1px solid #7f9b9a80;
+  border-radius: .55rem;
+  background: #fff;
+  color: #203f44;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.dark :is(.reading-lessons-control, .reading-lessons-select, .reading-lessons-retry) { background: #142f37; color: #fff6e8; }
+
+.reading-lessons-select { min-width: 0; padding: .3rem .4rem; font: inherit; font-size: 1rem; font-weight: 700; }
+
+.reading-lessons-control {
+  display: grid;
+  place-items: center;
+  min-width: 2.75rem;
+  padding: 0 .45rem;
+}
+
+.reading-lessons-control svg { display: block; width: 1.32rem; height: 1.32rem; pointer-events: none; }
+.reading-lessons-control:disabled { opacity: .48; cursor: default; }
+.reading-lessons-control[aria-pressed='true'] { background: #27675b; color: #fff; }
+.reading-lessons-page :is(a, button, select):focus-visible { outline: 3px solid #db9a43; outline-offset: 2px; }
+
+.reading-lessons-content { position: relative; margin-top: .7rem; }
+.reading-lessons-status { margin: 1.8rem .5rem .8rem; font-weight: 700; }
+
+.reading-lessons-status[data-state='ready'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.reading-lessons-retry { margin-inline: .5rem; padding: .35rem .85rem; }
+
+.reading-lessons-scroll {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border-radius: .5rem;
+}
+
+.reading-lessons-pages { display: grid; gap: .7rem; width: 100%; }
+.reading-lessons-pages[data-zoomed='true'] { width: max(140%, 37rem); }
+
+.reading-lessons-sheet {
+  position: relative;
+  min-width: 0;
+  border-radius: .3rem;
+  overflow: hidden;
+  background: white;
+  cursor: crosshair;
+}
+
+.reading-lessons-sheet canvas { display: block; width: 100%; height: auto; }
+
+.reading-lessons-pointer {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 1.65rem;
+  height: 1.65rem;
+  border: 2px solid #ac3927;
+  border-radius: 50%;
+  background: #ffc04040;
+  box-shadow: 0 0 0 2px #fff7;
+  pointer-events: none;
+}
+
+.reading-practice-sheet {
+  --practice-ink: #203f44;
+  --practice-paper: #fffbf2;
+  --practice-sounds: #e8f3e9;
+  --practice-rule: #e8dccc;
+  --practice-accent: #396a60;
+  --practice-point: #f5d990;
+  --practice-point-ink: #3f3017;
+  --practice-font: clamp(1.65rem, 5vw, 2.5rem);
+  min-width: 0;
+  background: var(--practice-paper);
+  color: var(--practice-ink);
+  border-radius: .85rem;
+  box-shadow: 0 .35rem .85rem #112e3855;
+  overflow: hidden;
+}
+
+.dark .reading-practice-sheet {
+  --practice-ink: #fff5e5;
+  --practice-paper: #243a40;
+  --practice-sounds: #2e504e;
+  --practice-rule: #506267;
+  --practice-accent: #b9e1cb;
+}
+
+.reading-practice-sheet[data-zoomed='true'] { --practice-font: clamp(2.15rem, 7vw, 3.25rem); }
+
+.reading-practice-sheet section { padding: clamp(.62rem, 2vw, 1.1rem) clamp(.7rem, 3vw, 1.4rem); }
+.reading-practice-sheet section + section { border-top: 1px solid var(--practice-rule); }
+
+.reading-practice-guide { border-bottom: 1px solid var(--practice-rule); }
+
+.reading-practice-guide-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: .35rem clamp(.7rem, 3vw, 1.4rem);
+  border: 0;
+  background: transparent;
+  color: var(--practice-accent);
+  font: inherit;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+
+.reading-practice-guide-toggle:focus-visible { outline-offset: -3px; }
+.reading-practice-guide-toggle svg { width: 1.15rem; height: 1.15rem; flex: none; pointer-events: none; }
+.reading-practice-guide-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+
+.reading-practice-guide-notes {
+  padding: .15rem clamp(.7rem, 3vw, 1.4rem) .75rem;
+  padding-inline-start: calc(clamp(.7rem, 3vw, 1.4rem) + 1.3rem);
+  line-height: 1.4;
+}
+
+.reading-practice-guide-notes li + li { margin-block-start: .28rem; }
+
+.reading-practice-label {
+  color: var(--practice-accent);
+  font-size: .93rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin-bottom: .2rem;
+}
+
+.reading-practice-sounds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .35rem;
+  background: var(--practice-sounds);
+}
+
+.reading-practice-sounds-body { min-width: 0; flex: 1; }
+.reading-practice-mixed { flex: 1 0 100%; border-top: 1px solid var(--practice-rule); padding-top: .45rem; }
+.reading-practice-book { display: block; width: clamp(2.85rem, 12%, 5.6rem); height: auto; flex: none; pointer-events: none; }
+.reading-practice-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .13rem .29rem; }
+.reading-practice-lines .reading-practice-row + .reading-practice-row { margin-top: .33rem; }
+
+.reading-practice-model {
+  margin-bottom: .7rem;
+  padding: .4rem .55rem;
+  border: 1px solid var(--practice-rule);
+  border-radius: .55rem;
+  background: var(--practice-sounds);
+}
+
+.reading-practice-blend { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
+.reading-practice-blend-arrow { width: 1.65rem; height: 1.15rem; color: var(--practice-accent); flex: none; pointer-events: none; }
+
+.reading-practice-token {
+  position: relative;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: .13rem .28rem .19rem;
+  border: 0;
+  border-radius: .44rem;
+  background: transparent;
+  color: inherit;
+  font-family: 'Comic Neue', system-ui, sans-serif;
+  font-size: var(--practice-font);
+  font-weight: 700;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.reading-practice-sounds .reading-practice-token { color: var(--practice-accent); }
+.reading-practice-words .reading-practice-row { column-gap: clamp(.5rem, 2vw, .95rem); }
+.reading-practice-heart .reading-practice-token { font-size: max(1.36rem, calc(var(--practice-font) * .8)); }
+.reading-practice-token[aria-pressed='true'] { background: var(--practice-point); color: var(--practice-point-ink); }
+
+.reading-practice-mark {
+  position: absolute;
+  bottom: .07rem;
+  inset-inline: .3rem;
+  width: calc(100% - .6rem);
+  height: .3rem;
+  pointer-events: none;
+}

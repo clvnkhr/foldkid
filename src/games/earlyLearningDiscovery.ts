@@ -85,13 +85,16 @@ const optionCount = (wins: number): number => wins >= 3 ? 3 : 2
 
 const shadowSafari = (round: number, wins: number): LearningTrial => {
   const set = safariSets[roundIndex(round, safariSets.length)]!
-  const animal = animals[set[0]]
+  const neighbors = [...safariSets[(round + 4) % safariSets.length]!, ...safariSets[(round + 7) % safariSets.length]!]
+  const sightings = [...new Set<Animal>([...set, ...neighbors])].slice(0, wins < 2 ? 3 : 5)
+  const answer = sightings.slice(0, wins < 2 ? 1 : 2)
   return {
-    prompt: 'earlySafariPrompt',
-    scene: [{ ...animal, label: 'earlySafariShadow', style: 'shadow', size: 'large' }],
-    choices: choiceOrder(set.slice(0, optionCount(wins)), round, 37).map(id => ({ id, picture: animals[id] })),
-    answer: [set[0]],
-    successScene: [{ ...animal, size: 'large' }],
+    prompt: 'earlySafariTorch',
+    scene: answer.map(id => ({ ...animals[id], style: 'shadow' })),
+    choices: choiceOrder(sightings, round, 37).map(id => ({ id, picture: animals[id] })),
+    answer,
+    unordered: true,
+    celebrationMs: 2100,
   }
 }
 

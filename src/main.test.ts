@@ -160,7 +160,7 @@ describe('landing catalogue migration', () => {
     expect(commands).toHaveLength(0)
   })
 
-  it.each([17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27])('appends all missing games to a complete historical catalogue of %s games', count => {
+  it.each([17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 33, 34])('appends all missing games to a complete historical catalogue of %s games', count => {
     const order = Array.from({ length: count }, (_, index) => index).reverse()
     const hidden = Array.from({ length: count }, (_, index) => index === 2)
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: order, landingHiddenGames: hidden }))
@@ -178,7 +178,7 @@ describe('landing catalogue migration', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
 
     const [loaded] = Main.init()
-    expect(loaded.landingOrder).toEqual([32, 27, 12, 28, 29, 30, 31, ...original.slice(0, 27).filter(index => index !== 12)])
+    expect(loaded.landingOrder).toEqual([32, 27, 12, 28, 29, 30, 31, ...original.slice(0, 27).filter(index => index !== 12), 33, 34])
     expect(loaded.landingHiddenGames).toEqual(loaded.landingOrder.map((_, index) => index === 2 || index === 27))
 
     localStorage.clear()
@@ -191,7 +191,7 @@ describe('landing catalogue migration', () => {
     const order = Array.from({ length: 37 }, (_, index) => index).reverse()
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: order, landingHiddenGames: order.map(() => false) }))
     const [loaded] = Main.init()
-    expect(loaded.landingOrder).toEqual([30, 29, 28, 27, ...order.slice(10), 31, 32])
+    expect(loaded.landingOrder).toEqual([30, 29, 28, 27, ...order.slice(10), 31, 32, 33, 34])
     expect(loaded.landingHiddenGames.every(hidden => !hidden)).toBe(true)
   })
 

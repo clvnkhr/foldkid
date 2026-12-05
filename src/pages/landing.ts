@@ -1,4 +1,4 @@
-import { ClickedEarlyLearning, ClickedRandomGame, ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedCharacterLab } from '../message'
+import { ClickedEarlyLearning, ClickedRandomGame, ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedCharacterLab, ClickedStorybook, ClickedReadingLessons } from '../message'
 import { html } from 'foldkit/html'
 
 import { ClickedAudioTest, ClickedBsl, ClickedBubbles, ClickedBubbles3d, ClickedHandwriting, ClickedChineseHandwriting, ClickedDotShapes, ClickedShapeMatch, ClickedPicnicBasket, ClickedCounter, ClickedDraw, ClickedFindIt, ClickedGrowingNumbers, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedPhonemeGarden, ClickedRps, ClickedShapeWorkshop, ClickedSpeakerCalculator, ClickedTalkingClock, ClickedTalkingKeyboard, ClickedWhackamole, ClickedPattern, LandingDragEnded, LandingDragStarted, LandingDroppedOn } from '../message'
@@ -35,6 +35,8 @@ type NavigationMessage = ReturnType<typeof ClickedCounter>
   | ReturnType<typeof ClickedChineseHandwriting>
   | ReturnType<typeof ClickedCharacterLab>
   | ReturnType<typeof ClickedEarlyLearning>
+  | ReturnType<typeof ClickedStorybook>
+  | ReturnType<typeof ClickedReadingLessons>
 type Message = NavigationMessage
   | ReturnType<typeof ClickedRandomGame>
   | ReturnType<typeof LandingDragStarted>
@@ -80,6 +82,8 @@ export const LANDING_GAMES: readonly LandingGame[] = [
     msg: () => ClickedEarlyLearning({ room }),
     title: earlyLearningRooms[room].title, emoji: earlyLearningRooms[room].emoji, room,
   })),
+  { msg: ClickedStorybook, title: 'storyBookTitle', emoji: '📚' },
+  { msg: ClickedReadingLessons, title: 'readingLessonsTitle', emoji: '📖' },
 ]
 
 export const LANDING_GAME_COUNT = LANDING_GAMES.length

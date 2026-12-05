@@ -1,6 +1,8 @@
 import { html } from 'foldkit/html'
 import { normalizeLanguage, t, tf, type StringKey } from '../i18n'
 import type { Message } from './earlyLearning'
+import { learningGesture } from './earlyLearningGesture'
+import { dialDirection } from './earlyLearningMore'
 import type { EarlyLearningStageProps } from './earlyLearningStage'
 import type { LearningPicture } from './earlyLearningTypes'
 import { isWoodlandSprite, studioFruit, woodlandLandscape, woodlandSprite } from './earlyLearningWoodlandArt'
@@ -90,23 +92,50 @@ const homeStage = (props: EarlyLearningStageProps) => {
   ])
 }
 
+const nightSpots = [[18, 43], [66, 34], [52, 73], [83, 70], [19, 76]] as const
+
 const shadowStage = (props: EarlyLearningStageProps) => {
   const h = html<Message>()
-  const { trial, won, wrong, label, pick } = props
-  const subject = (won ? trial.successScene?.[0] : undefined) ?? trial.scene[0]!
-  return h.div([h.Class('woodland-shadow-stage'), h.Attribute('data-won', String(won))], [
-    h.div([h.Class('woodland-torch'), h.AriaHidden(true)], []),
-    h.div([h.Class('woodland-shadow-light'), h.Attribute('role', 'img'), h.Attribute('aria-label', label(subject)),
-      h.Attribute('data-early-drop', ''),
-    ], [h.span([h.Class('woodland-shadow-animal'), h.AriaHidden(true)], [String(subject.symbol)])]),
-    h.div([h.Class('woodland-photo-tray')], trial.choices.map(({ id, picture }, index) => h.button([
-      h.Class('woodland-photo'), h.Key(id), h.Attribute('type', 'button'), h.Attribute('aria-label', label(picture)),
-      h.Attribute('data-early-drag', id), h.Attribute('data-retry', String(id === wrong)),
-      h.Attribute('data-multitouch-revision', buttonRevision(props)),
-      h.Style({ '--woodland-photo-tip': `${(index % 3 - 1) * 8}deg` }), h.Disabled(won), h.OnClick(pick(id)),
-    ], [
-      h.span([h.AriaHidden(true)], [String(picture.symbol)]), ...feedbackMark(id === wrong, won && id === trial.answer[0]),
-    ]))),
+  const { trial, won, wrong, label, pick, history, language } = props
+  const nearAnimals = (element: HTMLElement, point: { x: number; y: number }, radius: number) =>
+    [...element.querySelectorAll<HTMLElement>('[data-night-animal]')].map(animal => {
+      const rect = animal.getBoundingClientRect()
+      return { animal, distance: Math.hypot(rect.x + rect.width / 2 - point.x, rect.y + rect.height / 2 - point.y) }
+    }).filter(({ distance }) => distance <= radius).sort((a, b) => a.distance - b.distance)
+  const flashlight = learningGesture<Message>({
+    followMouse: true,
+    paint: (element, { x, y }) => {
+      const frame = element.getBoundingClientRect()
+      element.style.setProperty('--light-x', `${x - frame.left}px`)
+      element.style.setProperty('--light-y', `${y - frame.top}px`)
+      for (const animal of element.querySelectorAll('[data-lit]')) animal.removeAttribute('data-lit')
+      for (const { animal } of nearAnimals(element, { x, y }, Math.min(89, frame.width / 4))) {
+        animal.setAttribute('data-lit', '')
+      }
+    },
+    release: (element, point, step) => {
+      const closest = nearAnimals(element, point, Math.min(46, element.clientWidth / 8))
+        .find(({ animal }) => !animal.matches(':disabled'))?.animal.dataset.nightAnimal
+      return closest ? pick(closest, step) : undefined
+    },
+  })
+  return h.div([h.Class('woodland-night'), h.OnMount({ name: 'earlyLearningFlashlight', f: flashlight })], [
+    woodlandLandscape(),
+    h.div([h.Class('woodland-night-beam'), h.AriaHidden(true)], []),
+    h.div([h.Class('woodland-night-journal'), h.Role('group'), h.AriaLabel(t('earlySafariJournal', language))],
+      trial.answer.map((id, index) => h.span([
+        h.Key(id), h.Role('img'), h.AriaLabel(label(trial.scene[index]!)), h.Attribute('data-seen', String(history.includes(id))),
+      ], [h.span([h.AriaHidden(true)], [String(trial.scene[index]!.symbol)])]))),
+    ...trial.choices.map(({ id, picture }, index) => {
+      const [x, y] = nightSpots[index]!
+      const found = history.includes(id)
+      return h.button([
+        h.Class('woodland-night-animal'), h.Type('button'), h.Key(id), h.AriaLabel(label(picture)),
+        h.Attribute('data-night-animal', id), h.Attribute('data-found', String(found)), h.Attribute('data-retry', String(wrong === id)),
+        h.Style({ '--animal-x': `${x}%`, '--animal-y': `${y}%` }), h.Disabled(found || won), h.OnClick(pick(id)),
+      ], [h.span([h.AriaHidden(true)], [String(picture.symbol)]), ...feedbackMark(false, found)])
+    }),
+    h.span([h.Class('woodland-night-torch'), h.AriaHidden(true)], ['🔦']),
   ])
 }
 
@@ -125,26 +154,45 @@ const directionArrow = (rotation: number) => {
 
 const turntableStage = (props: EarlyLearningStageProps) => {
   const h = html<Message>()
-  const { trial, step, won, label, pick, language } = props
-  const [target, start] = trial.scene
-  const [_, current] = trial.stepScenes?.[step] ?? trial.scene
-  const rotation = (start?.rotation ?? 0) + step * 90
+  const { trial, won, label, pick, language, history } = props
+  const [target, start, linkedTarget, linkedStart] = trial.scene
+  const origin = (start?.rotation ?? 0) / 90
+  const current = dialDirection(history, origin)
+  const currentPicture = trial.choices.find(choice => choice.id === String(current))?.picture
+  const angle = (element: HTMLElement, { x, y }: { x: number; y: number }): number => {
+    const rect = element.getBoundingClientRect()
+    return (Math.atan2(y - rect.top - rect.height / 2, x - rect.left - rect.width / 2) * 180 / Math.PI + 450) % 360
+  }
+  const turn = learningGesture<Message>({
+    paint: (element, point) => {
+      element.setAttribute('data-dial-moving', '')
+      element.style.setProperty('--studio-drag-angle', `${angle(element, point)}deg`)
+    },
+    clear: element => {
+      element.removeAttribute('data-dial-moving')
+      element.style.removeProperty('--studio-drag-angle')
+    },
+    release: (element, point, step) => pick(String(Math.round(angle(element, point) / 90) % 4), step),
+  })
   return h.div([h.Class('picture-studio'), h.Attribute('data-studio', 'spin'), h.Attribute('data-won', String(won))], [
     h.span([h.Class('picture-studio-confetti'), h.AriaHidden(true)], ['✦']),
     h.div([h.Class('picture-studio-disks')], [
-      h.div([h.Class('picture-studio-reference'), h.Attribute('role', 'img'),
-        h.Attribute('aria-label', target ? label(target) : ''),
-      ], [directionArrow(target?.rotation ?? 0)]),
+      h.div([h.Class('picture-studio-reference'), h.Role('img'), h.AriaLabel(target ? label(target) : '')],
+        [directionArrow(target?.rotation ?? 0)]),
       h.span([h.Class('picture-studio-equals'), h.AriaHidden(true)], [won ? '✓' : '=']),
       h.button([
-        h.Class('picture-studio-dial'), h.Attribute('type', 'button'), h.Attribute('aria-label', t('earlySpinTurn', language)),
+        h.Class('picture-studio-dial'), h.Type('button'), h.AriaLabel(t('earlySpinTurn', language)),
         h.Attribute('data-multitouch-revision', buttonRevision(props)), h.Disabled(won), h.OnClick(pick('turn')),
-      ], [
-        directionArrow(rotation),
-        h.span([h.Class('picture-studio-handle'), h.AriaHidden(true)], ['↻']),
-      ]),
+        h.OnMount({ name: 'earlyLearningTurntable', f: turn }),
+      ], [directionArrow(current * 90), h.span([h.Class('picture-studio-handle'), h.AriaHidden(true)], ['↻'])]),
     ]),
-    h.span([h.Class('early-learning-accessible'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite')], [current ? label(current) : '']),
+    ...(linkedTarget && linkedStart ? [h.div([h.Class('picture-studio-linked'), h.AriaHidden(true)], [
+      h.span([], [directionArrow(linkedTarget.rotation ?? 0)]),
+      h.span([], ['⚙']),
+      h.span([], [directionArrow((linkedStart.rotation ?? 0) - (current - origin) * 90)]),
+    ])] : []),
+    h.span([h.Class('early-learning-accessible'), h.Role('status'), h.AriaLive('polite')],
+      [currentPicture ? label(currentPicture) : '']),
   ])
 }
 

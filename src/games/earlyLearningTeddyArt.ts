@@ -2,7 +2,7 @@ import type { html } from 'foldkit/html'
 import type { Message } from './earlyLearning'
 
 type Art = ReturnType<typeof html<Message>>
-type Feeling = 'happy' | 'sad' | 'angry' | 'surprised' | 'sleepy'
+type Feeling = 'happy' | 'sad' | 'angry' | 'surprised' | 'sleepy' | 'curious'
 
 const eyes = {
   happy: 'M72 70q5-8 10 0m36 0q5-8 10 0',
@@ -10,6 +10,7 @@ const eyes = {
   angry: 'M75 68v3m50-3v3',
   surprised: 'M75 66v3m50-3v3',
   sleepy: 'M72 69q5 6 10 0m36 0q5 6 10 0',
+  curious: 'M75 68v4m50-4v4',
 } satisfies Record<Feeling, string>
 
 const mouth = {
@@ -18,6 +19,7 @@ const mouth = {
   angry: 'M94 99q8-4 14-1',
   surprised: 'M95 98a5 6 0 1 0 10 0 5 6 0 1 0-10 0',
   sleepy: 'M95 96q5 4 10 0',
+  curious: 'M91 96q9 5 18 0',
 } satisfies Record<Feeling, string>
 
 const circle = (h: Art, x: number, y: number, radius: number, fill: string) =>
@@ -44,7 +46,10 @@ const face = (h: Art, feeling: Feeling, puppet = false) => {
     line(h, 'M115 39q10 2 18 10M55 76l2 6m-2-13v2', '#d18865', 1.25),
     shape(h, 'M74 92c0-11 11-18 26-18s26 7 26 18c0 10-11 16-26 16s-26-6-26-16Z', '#ffe1bc'),
     circle(h, 64, 84, 6, '#ef927f'), circle(h, 136, 84, 6, '#ef927f'),
-    line(h, eyes[feeling], '#553938', feeling === 'happy' || feeling === 'sleepy' ? 3.3 : 6),
+    h.g([h.Class('early-teddy-eyes')], [
+      line(h, eyes[feeling], '#553938', feeling === 'happy' || feeling === 'sleepy' ? 3.3 : 6),
+      ...(feeling === 'curious' ? [circle(h, 76, 68, 1.3, '#fff0dc'), circle(h, 126, 68, 1.3, '#fff0dc')] : []),
+    ]),
     ...(feeling === 'surprised' ? [line(h, 'M70 58q6-5 11 0m38 0q6-5 11 0', '#89544c', 2)] : []),
     ...(feeling === 'sad' ? [shape(h, 'M130 72q9 10 6 14c-2 4-8 2-8-2 0-3 2-7 2-12Z', '#79cfe1'),
       line(h, 'M70 60l10-4m40 0 10 4', '#89544c', 2)] : []),
@@ -108,7 +113,7 @@ const outfitPosition: Readonly<Record<string, string>> = {
 
 export const garment = (h: Art, item: string) => h.svg(decoration(h, '0 0 100 100'), apparel(h, item))
 
-const feelingOf = (value: string): Feeling => value === 'sad' || value === 'angry' || value === 'surprised' || value === 'sleepy'
+const feelingOf = (value: string): Feeling => value === 'sad' || value === 'angry' || value === 'surprised' || value === 'sleepy' || value === 'curious'
   ? value : 'happy'
 
 export const teddyPuppet = (h: Art, expression: string) => h.svg(decoration(h, '36 12 128 117'), [
@@ -160,46 +165,10 @@ export const teddyBin = (h: Art, kind: string) => {
   ])
 }
 
-export const teddyFurniture = (h: Art, zone: string) => {
-  const furnishing = () => {
-    switch (zone) {
-      case 'bath': return [
-        shape(h, 'M32 32h38l-5 48H39Z', '#c7dfd8'),
-        shape(h, 'M9 22h83q-5 27-23 28H34Q15 49 9 22Z', '#90bcb8'),
-        shape(h, 'M5 23q0-6 45-6t45 6q0 7-45 7T5 23Z', '#e2eee2'),
-        line(h, 'M49 21V11q0-7 7-7t7 7', '#789ca2', 5),
-        shape(h, 'M62 15q6 8 2 11t-5-1q-1-3 3-10Z', '#93cdda'),
-      ]
-      case 'bed': return [
-        shape(h, 'M6 18q0-12 19-12t19 12v41H6Zm0 38h89v16H6Z', '#93655f'),
-        line(h, 'M12 65v13m77-13v13', '#865854', 7),
-        shape(h, 'M10 42q0-9 11-9h55q14 0 17 11l3 14H10Z', '#f4d0b6'),
-        shape(h, 'M41 42q14-11 39-6 13 3 15 13v13H41Z', '#ad91bd'),
-        line(h, 'M51 45v11m10-13v13m10-14v13m10-10v10', '#d0b4d3'),
-      ]
-      case 'kitchen': return [
-        line(h, 'M23 48l-7 25m61-25 7 25', '#91634e', 7),
-        shape(h, 'M6 48q0-6 44-6t44 6q0 7-44 7T6 48Z', '#b88162'),
-        shape(h, 'M26 30h45q-5 16-22 16T26 30Z', '#80a9a2'),
-        shape(h, 'M26 30q0-6 23-6t22 6q0 6-22 6t-23-6Z', '#eac18a'),
-        line(h, 'M40 17q-7-5 0-10m12 10q-7-5 0-10', '#fff2be', 2.5),
-      ]
-      case 'closet':
-      case 'door': return [
-        shape(h, 'M20 14q0-9 30-9t30 9v59H20Z', '#aa7663'),
-        shape(h, 'M25 15q0-7 25-7t25 7v53H25Z', '#d39775'),
-        line(h, 'M50 10v56m-20-42h14m13 0h13m-40 27h14m13 0h13', '#efb68d'),
-        circle(h, 45, 42, 2, '#fff1c3'), circle(h, 55, 42, 2, '#fff1c3'),
-        line(h, 'M17 73h66', '#8c5e56', 5),
-      ]
-      default: return [
-        shape(h, 'M8 31h84v42q-42 7-84 0Z', '#ba8167'),
-        shape(h, 'M6 27h88v15q-44 6-88 0Z', '#e7ab81'),
-        line(h, 'M17 50q32 6 66 0m-66 9q32 6 66 0m-66 9q32 6 66 0', '#d89b7b'),
-        shape(h, 'M42 39h16v15q-8 4-16 0Z', '#ecc58c'),
-        circle(h, 50, 48, 2.2, '#83584e'),
-      ]
-    }
-  }
-  return h.svg(decoration(h, '0 0 100 82'), furnishing())
-}
+export const teddyFurniture = (h: Art) => h.svg(decoration(h, '0 0 100 82'), [
+  shape(h, 'M8 31h84v42q-42 7-84 0Z', '#ba8167'),
+  shape(h, 'M6 27h88v15q-44 6-88 0Z', '#e7ab81'),
+  line(h, 'M17 50q32 6 66 0m-66 9q32 6 66 0m-66 9q32 6 66 0', '#d89b7b'),
+  shape(h, 'M42 39h16v15q-8 4-16 0Z', '#ecc58c'),
+  circle(h, 50, 48, 2.2, '#83584e'),
+])

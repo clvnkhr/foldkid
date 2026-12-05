@@ -16,7 +16,7 @@ export const earlyLearningRooms = {
   pond: { title: 'earlyRoomPond', emoji: '🪷', games: ['fireflyCount', 'lilyPadNumbers', 'snackPlates', 'fillFrame', 'sameAmount'] },
   workshop: { title: 'earlyRoomWorkshop', emoji: '🚂', games: ['towerBuilders', 'bridgeBuilder', 'patternTrain'] },
   woodland: { title: 'earlyRoomWoodland', emoji: '🐰', games: ['whereBunny', 'animalHomes', 'shadowSafari'] },
-  teddy: { title: 'earlyRoomTeddy', emoji: '🧸', games: ['dressWeather', 'teddyRoutine', 'cleanUpCrew', 'feelingsFaces'] },
+  teddy: { title: 'earlyRoomTeddy', emoji: '🧸', games: ['teddyRoutine', 'dressWeather', 'cleanUpCrew', 'feelingsFaces'] },
   studio: { title: 'earlyRoomStudio', emoji: '🍉', games: ['puzzleHalves', 'spinToMatch'] },
   pairs: { title: 'earlyRoomPairs', emoji: '🎪', games: ['goTogether', 'oppositePairs', 'oddOneOut'] },
 } as const satisfies Record<EarlyLearningRoom, {

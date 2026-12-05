@@ -2,6 +2,7 @@ export const growingNumbersV2Translations = {
   en: {
     growingGardenMode: 'Garden', growingGardenTools: 'Garden tools', growingGardenPlant: 'Plant',
     growingGardenHarvest: 'Harvest', growingGardenAmount: 'Number to plant or harvest', growingGardenBeds: 'Garden beds',
+    growingNumbersRestart: 'Restart',
     growingGardenClear: 'Clear the garden', growingGardenSunflowers: 'sunflowers', growingGardenStrawberries: 'strawberries',
     growingGardenCarrots: 'carrots', growingGardenMushrooms: 'mushrooms',
     growingGardenTotal: (total: string) => `${total} plants in the garden. Hear the total.`,
@@ -11,6 +12,7 @@ export const growingNumbersV2Translations = {
   zh: {
     growingGardenMode: '花园', growingGardenTools: '园艺工具', growingGardenPlant: '种植',
     growingGardenHarvest: '收获', growingGardenAmount: '种植或收获的数量', growingGardenBeds: '花圃',
+    growingNumbersRestart: '重新开始',
     growingGardenClear: '清空花园', growingGardenSunflowers: '向日葵', growingGardenStrawberries: '草莓',
     growingGardenCarrots: '胡萝卜', growingGardenMushrooms: '蘑菇',
     growingGardenTotal: (total: string) => `花园里共有 ${total} 个。听总数。`,
@@ -20,6 +22,7 @@ export const growingNumbersV2Translations = {
   fr: {
     growingGardenMode: 'Jardin', growingGardenTools: 'Outils du jardin', growingGardenPlant: 'Planter',
     growingGardenHarvest: 'Récolter', growingGardenAmount: 'Nombre à planter ou à récolter', growingGardenBeds: 'Parcelles du jardin',
+    growingNumbersRestart: 'Recommencer',
     growingGardenClear: 'Vider le jardin', growingGardenSunflowers: 'tournesols', growingGardenStrawberries: 'fraises',
     growingGardenCarrots: 'carottes', growingGardenMushrooms: 'champignons',
     growingGardenTotal: (total: string) => `${total} plantes dans le jardin. Écouter le total.`,
@@ -29,6 +32,7 @@ export const growingNumbersV2Translations = {
   de: {
     growingGardenMode: 'Garten', growingGardenTools: 'Gartengeräte', growingGardenPlant: 'Pflanzen',
     growingGardenHarvest: 'Ernten', growingGardenAmount: 'Anzahl zum Pflanzen oder Ernten', growingGardenBeds: 'Gartenbeete',
+    growingNumbersRestart: 'Neu starten',
     growingGardenClear: 'Garten leeren', growingGardenSunflowers: 'Sonnenblumen', growingGardenStrawberries: 'Erdbeeren',
     growingGardenCarrots: 'Karotten', growingGardenMushrooms: 'Pilze',
     growingGardenTotal: (total: string) => `${total} Pflanzen im Garten. Gesamtzahl anhören.`,
@@ -38,6 +42,7 @@ export const growingNumbersV2Translations = {
   fa: {
     growingGardenMode: 'باغچه', growingGardenTools: 'ابزار باغبانی', growingGardenPlant: 'کاشتن',
     growingGardenHarvest: 'برداشت', growingGardenAmount: 'تعداد برای کاشت یا برداشت', growingGardenBeds: 'کرت‌های باغچه',
+    growingNumbersRestart: 'شروع دوباره',
     growingGardenClear: 'خالی کردن باغچه', growingGardenSunflowers: 'آفتابگردان', growingGardenStrawberries: 'توت‌فرنگی',
     growingGardenCarrots: 'هویج', growingGardenMushrooms: 'قارچ',
     growingGardenTotal: (total: string) => `در باغچه ${total} گیاه هست. تعداد کل را بشنو.`,
@@ -47,6 +52,7 @@ export const growingNumbersV2Translations = {
   ms: {
     growingGardenMode: 'Kebun', growingGardenTools: 'Alat berkebun', growingGardenPlant: 'Tanam',
     growingGardenHarvest: 'Tuai', growingGardenAmount: 'Bilangan untuk ditanam atau dituai', growingGardenBeds: 'Petak kebun',
+    growingNumbersRestart: 'Mula semula',
     growingGardenClear: 'Kosongkan kebun', growingGardenSunflowers: 'bunga matahari', growingGardenStrawberries: 'strawberi',
     growingGardenCarrots: 'lobak merah', growingGardenMushrooms: 'cendawan',
     growingGardenTotal: (total: string) => `${total} pokok di kebun. Dengar jumlahnya.`,
@@ -56,6 +62,7 @@ export const growingNumbersV2Translations = {
   'zh-HK': {
     growingGardenMode: '花園', growingGardenTools: '園藝工具', growingGardenPlant: '種植',
     growingGardenHarvest: '收成', growingGardenAmount: '種植或收成嘅數量', growingGardenBeds: '花圃',
+    growingNumbersRestart: '重新開始',
     growingGardenClear: '清空花園', growingGardenSunflowers: '向日葵', growingGardenStrawberries: '士多啤梨',
     growingGardenCarrots: '甘筍', growingGardenMushrooms: '蘑菇',
     growingGardenTotal: (total: string) => `花園入面總共有 ${total} 個。聽總數。`,
@@ -65,6 +72,7 @@ export const growingNumbersV2Translations = {
   ja: {
     growingGardenMode: 'おにわ', growingGardenTools: 'おにわのどうぐ', growingGardenPlant: 'うえる',
     growingGardenHarvest: 'とる', growingGardenAmount: 'うえたり とったりするかず', growingGardenBeds: 'はたけ',
+    growingNumbersRestart: 'はじめから',
     growingGardenClear: 'おにわをからにする', growingGardenSunflowers: 'ひまわり', growingGardenStrawberries: 'いちご',
     growingGardenCarrots: 'にんじん', growingGardenMushrooms: 'きのこ',
     growingGardenTotal: (total: string) => `おにわにぜんぶで ${total} こ。かずをきく。`,

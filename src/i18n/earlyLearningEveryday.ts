@@ -1,6 +1,6 @@
 const en = {
   earlyDressWeather: 'Dress for Weather',
-  earlyTeddyRoutine: 'Teddy’s Routine',
+  earlyTeddyRoutine: 'Teddy’s Day',
   earlyFeelingsFaces: 'Feelings Faces',
   earlyTeddy: 'Teddy bear',
   earlyWeatherSun: 'Sunny',
@@ -233,7 +233,7 @@ export const earlyLearningEverydayTranslations = {
   },
   ms: {
     earlyDressWeather: 'Pakaian Ikut Cuaca',
-    earlyTeddyRoutine: 'Rutin Si Beruang',
+    earlyTeddyRoutine: 'Hari Teddy',
     earlyFeelingsFaces: 'Wajah dan Perasaan',
     earlyTeddy: 'Beruang mainan',
     earlyWeatherSun: 'Cerah',

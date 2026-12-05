@@ -33,10 +33,6 @@
   --teddy-trim: #9d736e;
 }
 
-.early-teddy-stage[data-zone='bath'] { --teddy-rug: #84b6c2; }
-.early-teddy-stage[data-zone='bed'] { --teddy-rug: #aa91b8; }
-.early-teddy-stage[data-zone='kitchen'] { --teddy-rug: #d49679; }
-
 .early-teddy-floor {
   position: absolute;
   inset: 60% 0 0;
@@ -82,22 +78,6 @@
 
 .early-teddy-rain { animation: early-teddy-rainfall .65s linear infinite; }
 .early-teddy-snow { animation: early-teddy-snowfall 2.8s ease-in-out infinite alternate; }
-
-.early-teddy-picture {
-  position: absolute;
-  inset: 12% 10% auto auto;
-  display: grid;
-  place-items: center;
-  width: clamp(2.5rem, 10%, 4.1rem);
-  aspect-ratio: 1;
-  border: .26rem solid #c38966;
-  border-radius: .9rem .9rem 1.1rem 1.1rem;
-  background: #f6d9a1;
-  box-shadow: 0 .18rem .3rem #61324b33;
-  color: #bf7666;
-  font-size: clamp(1.25rem, 5vw, 2rem);
-  transform: rotate(5deg);
-}
 
 .early-teddy-sideboard {
   position: absolute;
@@ -145,10 +125,9 @@
 .early-teddy-plush svg { width: 100%; height: 100%; overflow: visible; }
 .early-teddy-plush { transform-origin: 50% 85%; animation: early-teddy-breathe 3.4s ease-in-out infinite; }
 .early-teddy-worn { animation: early-teddy-dress .42s ease-out both; }
-.early-teddy-stage[data-activity='dress'] .early-teddy-bear { left: 37%; width: clamp(9rem, 57%, 18rem); }
-.early-teddy-stage[data-activity='feelings'] .early-teddy-bear { inset-block: 12% 28%; width: clamp(8.15rem, 43%, 16rem); }
+.early-teddy-stage[data-activity='dress'] .early-teddy-bear { left: 35%; width: clamp(9rem, 62%, 21rem); inset-block: 12% 12%; }
+.early-teddy-stage[data-activity='feelings'] .early-teddy-bear { inset-block: 8% 25%; width: clamp(10rem, 58%, 18rem); }
 .early-teddy-stage[data-activity='cleanup'] .early-teddy-bear { inset-block: 12% 40%; width: clamp(7.8rem, 37%, 14rem); }
-.early-teddy-stage[data-activity='routine'] .early-teddy-bear { inset-block-end: 24%; }
 
 .early-teddy-stage button {
   position: relative;
@@ -167,10 +146,13 @@
 
 .early-teddy-stage button:focus-visible { outline: .18rem solid var(--teddy-ink); outline-offset: .2rem; }
 .early-teddy-stage button > * { pointer-events: none; }
-.early-teddy-stage button.early-teddy-window,
-.early-teddy-stage button.early-teddy-picture { position: absolute; }
-.early-teddy-stage button.early-teddy-window { border: .38rem solid var(--teddy-trim); background: #99c6ca; }
-.early-teddy-stage button.early-teddy-picture { border: .26rem solid #c38966; background: #f6d9a1; }
+.early-teddy-stage button.early-teddy-window {
+  position: absolute;
+  z-index: 2;
+  top: 7%;
+  border: .38rem solid var(--teddy-trim);
+  background: #99c6ca;
+}
 .early-teddy-window-turn {
   position: absolute;
   bottom: -.75rem;
@@ -229,10 +211,7 @@
   text-shadow: 0 1px #754348;
 }
 
-.early-teddy-stage[data-activity='routine'] .early-teddy-picture,
-.early-teddy-stage[data-activity='dress'] .early-teddy-picture { display: none; }
-
-.early-teddy-props, .early-teddy-puppets, .early-teddy-bins {
+.early-teddy-puppets, .early-teddy-bins {
   position: absolute;
   z-index: 3;
   inset: auto 7% 7%;
@@ -242,38 +221,6 @@
   gap: .35rem;
 }
 
-.early-teddy-stage .early-teddy-prop {
-  width: clamp(2.75rem, 16%, 5rem);
-  min-width: 2.75rem;
-  aspect-ratio: 1.25;
-  border-radius: 48% 45% .65rem .65rem;
-  background: linear-gradient(165deg, #ffdfa1, #e8ad84);
-  box-shadow: 0 .22rem #8f5e55, 0 .42rem .7rem #50323d48;
-  font-size: clamp(1.55rem, 6.3vw, 3.3rem);
-}
-
-.early-teddy-prop[aria-pressed='true'] { outline: .18rem solid #fbecd1; }
-.early-teddy-action {
-  position: absolute;
-  top: 50%;
-  right: .15rem;
-  font-size: clamp(1.65rem, 7vw, 3.15rem);
-  animation: early-teddy-arrive .42s ease-out both;
-  filter: drop-shadow(0 2px 3px #58345148);
-}
-
-.early-teddy-action[data-action='brush'] { top: 41%; right: 26%; animation: early-teddy-brush .86s ease-in-out 2; }
-.early-teddy-action[data-action='sleep'] { top: 66%; right: 9%; }
-.early-teddy-action[data-action='read'] { top: 56%; right: 31%; }
-.early-teddy-action-effect {
-  position: absolute;
-  inset: auto auto 64% 74%;
-  color: #ad507c;
-  font-size: .85em;
-  animation: early-teddy-float 1.2s ease-out 2;
-}
-.early-teddy-stage[data-action='sleep'] .early-teddy-plush { transform: rotate(-12deg) translate(-5%, 6%); }
-.early-teddy-stage[data-action='sleep'] .early-teddy-sideboard { left: auto; right: 8%; }
 .early-teddy-actor[data-mood]:not([data-mood='']) { animation: early-teddy-cheer .52s ease-out both; }
 .early-teddy-heart {
   position: absolute;
@@ -336,15 +283,15 @@
 .early-teddy-floor-items {
   position: absolute;
   z-index: 2;
-  inset: auto 3% 25%;
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  align-items: center;
-  justify-items: center;
+  inset: 59% 3% 18%;
   pointer-events: none;
 }
 .early-teddy-floor-items:has([data-early-moving]) { z-index: 4; }
 .early-teddy-stage .early-teddy-loose {
+  position: absolute;
+  left: var(--toy-x);
+  top: var(--toy-y);
+  transform: translate(-50%, -50%);
   min-width: 2.7rem;
   min-height: 2.7rem;
   border-radius: 38%;
@@ -367,17 +314,36 @@
 @keyframes early-teddy-rainfall { 100% { translate: -6% 14%; } }
 @keyframes early-teddy-snowfall { 100% { translate: 5% 16%; } }
 @keyframes early-teddy-float { from { opacity: 0; translate: 0 45%; } 45% { opacity: 1; } to { translate: 0 -45%; } }
-@keyframes early-teddy-brush { 25%, 75% { translate: -.2rem 0; rotate: -14deg; } 50% { translate: .2rem 0; rotate: 7deg; } }
-
 @media (max-width: 510px) {
   .early-teddy-wardrobe { width: 38%; }
-  .early-teddy-props { inset-inline: 4%; }
-}
-@media (max-width: 310px) {
-  .early-teddy-floor-items { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .early-teddy-rain, .early-teddy-snow, .early-teddy-plush, .early-teddy-actor[data-mood]:not([data-mood='']),
-  .early-teddy-worn, .early-teddy-stage .early-teddy-action, .early-teddy-action-effect, .early-teddy-heart,
+  .early-teddy-worn, .early-teddy-heart, .early-teddy-weather-play,
   .early-teddy-bin-keeps span, .early-teddy-stage .early-teddy-loose { animation: none; }
 }
+
+.early-teddy-stage button.early-teddy-hug {
+  position: absolute;
+  inset: auto auto 21% 50%;
+  translate: -50% 0;
+  border-radius: 50%;
+  color: #85424f;
+  background: #ffe1ba;
+  box-shadow: 0 .14rem #b87466;
+  font-size: 1.45rem;
+}
+.early-teddy-weather-play {
+  position: absolute;
+  inset: 29% 42% 19% 7%;
+  border-radius: 40%;
+  background: repeating-linear-gradient(113deg, transparent 0 1rem, #6a9cb04c 1.08rem 1.13rem, transparent 1.21rem 1.8rem);
+  animation: early-teddy-rainfall .65s linear infinite;
+  pointer-events: none;
+}
+.early-teddy-weather-play[data-weather='snow'] {
+  background: radial-gradient(circle, #fff9f5bd 0 .09rem, transparent .15rem) 0 0 / 1.2rem 1.2rem;
+  animation-name: early-teddy-snowfall;
+}
+.early-teddy-weather-play[data-umbrella='true'] { clip-path: polygon(0 0,100% 0,100% 100%,85% 100%,83% 27%,25% 27%,21% 100%,0 100%); }
+@media (prefers-reduced-motion: reduce) { .early-teddy-weather-play[data-weather] { animation: none; } }

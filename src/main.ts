@@ -1,6 +1,6 @@
 import { ClickedRandomGame, LandingRandomChosen, ClickedCharacterLab } from './message'
-import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot } from './message'
-import { PageColorMixing, PageSequenceWords, PageTarot, PageCharacterLab } from './route'
+import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedStorybook, ClickedReadingLessons } from './message'
+import { PageColorMixing, PageSequenceWords, PageTarot, PageCharacterLab, PageStorybook, PageReadingLessons } from './route'
 import * as ColorMixing from './games/colorMixing'
 import * as SequenceWords from './games/sequenceWords'
 import * as Tarot from './games/tarot'
@@ -38,6 +38,8 @@ import * as TalkingKeyboard from './games/talkingKeyboard'
 import * as TalkingClock from './games/talkingClock'
 import * as GrowingNumbers from './games/growingNumbers'
 import * as ShapeWorkshop from './games/shapeWorkshop'
+import * as Storybook from './games/storybook'
+import * as ReadingLessons from './games/readingLessons'
 import { LANDING_GAME_COUNT, LANDING_GAMES, view as landingView } from './pages/landing'
 import { isLegacyActivityCatalogue, mergeActivityOrder, mergeActivityVisibility } from './pages/landingEarlyLearningMigration'
 import { view as audioTestView } from './pages/audiotest'
@@ -285,6 +287,8 @@ export const Model = S.Struct({
   talkingClock: TalkingClock.Model,
   growingNumbers: GrowingNumbers.Model,
   shapeWorkshop: ShapeWorkshop.Model,
+  storybook: Storybook.Model,
+  readingLessons: ReadingLessons.Model,
   settingsPanelWidth: S.Number,
   isDraggingSettings: S.Boolean,
   settingsDragStartMouseX: S.Number,
@@ -400,6 +404,10 @@ export const Message = S.Union([
   ClickedTalkingClock,
   ClickedGrowingNumbers,
   ClickedShapeWorkshop,
+  ClickedStorybook,
+  Storybook.Message,
+  ClickedReadingLessons,
+  ReadingLessons.Message,
   GrowingNumbers.Message,
   ShapeWorkshop.TapPiece,
   ShapeWorkshop.PieceFlightFinished,
@@ -652,6 +660,8 @@ export const init = (): readonly [Model, ReadonlyArray<Command.Command<Message>>
       talkingClock: TalkingClock.init(),
       growingNumbers: GrowingNumbers.init,
       shapeWorkshop: ShapeWorkshop.init,
+      storybook: Storybook.init,
+      readingLessons: ReadingLessons.init,
       settingsPanelWidth: 150,
       isDraggingSettings: false,
       settingsDragStartMouseX: 0,
@@ -757,6 +767,20 @@ const updateEarlyLearning = (
     rate: model.speechRate, pitch: model.speechPitch,
   })
   return [earlyLearning === model.earlyLearning ? model : { ...model, earlyLearning }, commands]
+}
+
+const updateStorybook = (model: Model, message: Storybook.Message): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (model.page._tag !== 'PageStorybook' || model.showSettings) return [model, []]
+  const [storybook, commands] = Storybook.update(model.storybook, message, model.language, model.muted, {
+    rate: model.speechRate, pitch: model.speechPitch,
+  })
+  return [storybook === model.storybook ? model : { ...model, storybook }, commands]
+}
+
+const updateReadingLessons = (model: Model, message: ReadingLessons.Message): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (model.page._tag !== 'PageReadingLessons' || (model.showSettings && message._tag !== 'ReadingLessonsSettled')) return [model, []]
+  const [readingLessons, commands] = ReadingLessons.update(model.readingLessons, message)
+  return [readingLessons === model.readingLessons ? model : { ...model, readingLessons }, commands]
 }
 
 const updatePicnicBasket = (
@@ -1232,12 +1256,29 @@ const _update = (
       ClickedTalkingClock: () => [{ ...model, page: PageTalkingClock() }, []],
       ClickedGrowingNumbers: () => [{ ...model, page: PageGrowingNumbers() }, []],
       ClickedShapeWorkshop: () => [{ ...model, page: PageShapeWorkshop() }, []],
+      ClickedStorybook: () => [{ ...model, page: PageStorybook() }, []],
+      StorybookOpened: msg => updateStorybook(model, msg),
+      StorybookClosed: msg => updateStorybook(model, msg),
+      StorybookTurned: msg => updateStorybook(model, msg),
+      StorybookReadAgain: msg => updateStorybook(model, msg),
+      StorybookSpeechHandled: msg => updateStorybook(model, msg),
+      ClickedReadingLessons: () => model.page._tag === 'PageReadingLessons' ? [model, []] : [{
+        ...model, page: PageReadingLessons(), readingLessons: ReadingLessons.enter(model.readingLessons),
+      }, []],
+      ReadingLessonsSelected: msg => updateReadingLessons(model, msg),
+      ReadingLessonsCollectionSelected: msg => updateReadingLessons(model, msg),
+      ReadingLessonsPointed: msg => updateReadingLessons(model, msg),
+      ReadingLessonsRetried: msg => updateReadingLessons(model, msg),
+      ReadingLessonsZoomToggled: msg => updateReadingLessons(model, msg),
+      ReadingLessonsGuideToggled: msg => updateReadingLessons(model, msg),
+      ReadingLessonsSettled: msg => updateReadingLessons(model, msg),
       GrowingNumbersChooseGrowth: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersFinishGrowth: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersNextPuzzle: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersPreviousPuzzle: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersSetMode: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersRevealNext: (msg) => updateGrowingNumbers(model, msg),
+      GrowingNumbersRestart: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersSequenceScrolled: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersSoundPlayed: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersSetGardenAmount: msg => updateGrowingNumbers(model, msg),
@@ -1526,8 +1567,17 @@ export const update = (
   const interruptedPicnic = model.page._tag === 'PagePicnicBasket' && (interruptedMatching.page._tag !== 'PagePicnicBasket' || matchingContextChanged)
     ? { ...interruptedMatching, picnicBasket: PicnicBasket.interrupt(interruptedMatching.picnicBasket) }
     : interruptedMatching
+  const leftStorybook = model.page._tag === 'PageStorybook' && interruptedPicnic.page._tag !== 'PageStorybook'
+  const storybookInterrupted = model.page._tag === 'PageStorybook' && (
+    leftStorybook || matchingContextChanged || (!model.showSettings && interruptedPicnic.showSettings)
+  )
   const activeGamesInterrupted = {
     ...interruptedPicnic,
+    storybook: storybookInterrupted ? {
+      ...interruptedPicnic.storybook,
+      shelfBook: leftStorybook ? null : interruptedPicnic.storybook.shelfBook,
+      revision: model.storybook.revision + 1,
+    } : interruptedPicnic.storybook,
     earlyLearning: model.page._tag === 'PageEarlyLearning' &&
       (interruptedPicnic.page._tag !== 'PageEarlyLearning' || interruptedPicnic.page.room !== model.page.room ||
         (!model.showSettings && interruptedPicnic.showSettings))
@@ -1541,7 +1591,7 @@ export const update = (
     model.page._tag === 'PageCounter' && activeGamesInterrupted.page._tag !== 'PageCounter'
       ? { ...activeGamesInterrupted, counter: { ...activeGamesInterrupted.counter, presses: [], holding: false, pressedButton: null, pointerDownTime: 0 } }
       : activeGamesInterrupted,
-    commands,
+    storybookInterrupted && model.storybook.book && !model.muted ? [...commands, Storybook.stopNarration()] : commands,
   ] as const
   // A changed speech context invalidates old effects. Restart pending entropy
   // requests as well, so an interrupted first round cannot stay loading forever.
@@ -1601,6 +1651,8 @@ const pageTitle = (model: Model): string =>
       PageTalkingClock: () => t('pageTitleTalkingClock', model.language),
       PageGrowingNumbers: () => t('pageTitleGrowingNumbers', model.language),
       PageShapeWorkshop: () => t('pageTitleShapeWorkshop', model.language),
+      PageStorybook: () => t('pageTitleStorybook', model.language),
+      PageReadingLessons: () => t('pageTitleReadingLessons', model.language),
     }),
   )
 
@@ -1647,7 +1699,8 @@ export const view = (model: Model): Document => {
       [
           !isLanding
             ? h.div(
-              [h.Class('nav-bar')],
+              [h.Class('nav-bar' + (model.page._tag === 'PageStorybook' ? ' storybook-nav'
+                : model.page._tag === 'PageReadingLessons' ? ' reading-lessons-nav' : ''))],
               [
                 h.button(
                   [h.OnClick(ClickedLanding()), h.Class('back-btn')],
@@ -2206,6 +2259,8 @@ export const view = (model: Model): Document => {
               PageShapeMatch: () => ShapeMatch.view(model.shapeMatch, model.language),
               PagePicnicBasket: () => PicnicBasket.view(model.picnicBasket, model.language),
               PageEarlyLearning: ({ room }) => EarlyLearning.view(model.earlyLearning, room, model.language, model.muted, model.showSettings),
+              PageStorybook: () => Storybook.view(model.storybook, model.language, model.muted),
+              PageReadingLessons: () => ReadingLessons.view(model.readingLessons, model.language),
               PageColorMixing: () => ColorMixing.view(model.colorMixing, model.language),
               PageSequenceWords: () => SequenceWords.view(model.sequenceWords, model.language),
               PageTarot: () => Tarot.view(model.tarot, model.language),

@@ -1,19 +1,21 @@
 import { html } from 'foldkit/html'
 import { normalizeLanguage, t, tf } from '../i18n'
 import type { Message } from './earlyLearning'
+import { pondScaleLocations, type ScaleZone } from './earlyLearningPondDomain'
+import { pondLantern } from './earlyLearningPondLantern'
 import type { EarlyLearningStageProps } from './earlyLearningStage'
 
 const fireflyPaths = [[24, 30], [73, 26], [50, 47], [17, 59], [83, 56], [38, 72], [65, 72]] as const
 const lilyPath = [[15, 68], [37, 40], [62, 65], [84, 39], [84, 83], [13, 25], [57, 17]] as const
-const honeyRows = [[0, 1], [2, 3, 4], [5, 6]] as const
+const honeyCenters = [[37, 36], [63, 36], [24, 55], [50, 55], [76, 55], [37, 74], [63, 74]] as const
 
 export const pondStage = (props: EarlyLearningStageProps) => {
   const h = html<Message>()
   const { game, round, step, trial, history, won, wrong, language, pick } = props
   const number = new Intl.NumberFormat(normalizeLanguage(language))
   const used = new Set(history)
-  const actions = (id: string, name: string, finished = false) => [
-    h.Key(id), h.Attribute('type', 'button'), h.Attribute('aria-label', name),
+  const actions = (id: string, name: string, finished = false, key = id) => [
+    h.Key(key), h.Attribute('type', 'button'), h.Attribute('aria-label', name),
     h.Attribute('data-multitouch-revision', `${game}-${round}-${trial.unordered ? 'free' : step}`),
     h.Attribute('data-wrong', String(wrong === id)), h.Disabled(finished || won), h.OnClick(pick(id)),
   ]
@@ -39,22 +41,36 @@ export const pondStage = (props: EarlyLearningStageProps) => {
   const strawberry = (id: string, draggable = false) => h.span([
     h.Class('early-pond-strawberry'), h.Key(id), h.AriaHidden(true),
     ...(draggable ? [h.Attribute('data-early-drag', 'strawberry')] : []),
-  ], [])
-  const ladybirds = (quantity: number) => Array.from({ length: quantity }, (_, index) => h.span([
-    h.Class('early-pond-ladybird'), h.Key(String(index)), h.AriaHidden(true),
-  ], []))
+  ], [h.svg([h.ViewBox('0 0 42 45'), h.AriaHidden(true), h.Attribute('focusable', 'false')], [
+    h.path([h.D('M4 18Q3 10 13 10Q21 4 29 10Q39 10 38 22Q31 38 22 43Q12 40 4 24Z'), h.Fill('#df4d67'), h.Stroke('#a72d53'), h.StrokeWidth('2')], []),
+    h.path([h.D('M8 13Q10 8 17 8L20 2L24 9Q31 5 35 11L28 16L21 12L14 17Z'), h.Fill('#4d8657')], []),
+    h.path([h.D('M12 21l1 2m7-1 1 2m8-4 1 2m-14 7 1 2m8-3 1 2m-5 5 1 2'),
+      h.Stroke('#ffd8aa'), h.StrokeWidth('2.7'), h.StrokeLinecap('round')], []),
+  ])])
+  const trace = (coordinates: readonly (readonly [number, number])[]) => h.svg([
+    h.Class('early-pond-trace'), h.ViewBox('0 0 100 100'), h.Attribute('preserveAspectRatio', 'none'),
+    h.AriaHidden(true), h.Attribute('focusable', 'false'),
+  ], [h.polyline([
+    h.Attribute('points', coordinates.map(([x, y]) => `${x},${y}`).join(' ')),
+    h.Fill('none'), h.Stroke('currentColor'), h.StrokeWidth('2'), h.StrokeLinecap('round'),
+    h.Attribute('stroke-dasharray', '2 5'), h.Attribute('vector-effect', 'non-scaling-stroke'),
+  ], [])])
 
   const contents = () => {
     switch (game) {
       case 'fireflyCount':
         return [
           reeds(), count(step, trial.answer.length),
+          h.div([h.Class('early-pond-lantern'), h.AriaHidden(true), h.Attribute('data-pond-lantern', ''),
+            h.Attribute('data-pond-limit', String(trial.answer.length)),
+          ], history.map(id => h.span([h.Key(id)], []))),
           ...trial.choices.map(({ id, picture }, index) => {
             const [x, y] = fireflyPaths[index]!
             const lit = used.has(id)
             return h.button([
               ...actions(id, props.label(picture), lit), h.Class('early-pond-firefly'),
-              position(round % 2 === 0 ? x : 100 - x, y), h.Attribute('aria-pressed', String(lit)),
+              h.Style({ '--pond-x': `${round % 2 === 0 ? x : 100 - x}%`, '--pond-y': `${y}%`, '--pond-fly-delay': `${-.36 * index}s` }),
+              h.Attribute('aria-pressed', String(lit)), h.Attribute('data-pond-fly', id),
             ], [h.span([h.Class('early-pond-firefly-light'), h.AriaHidden(true)], [])])
           }),
         ]
@@ -79,53 +95,107 @@ export const pondStage = (props: EarlyLearningStageProps) => {
       }
       case 'fillFrame': {
         const prefilled = trial.scene[0]?.filled ?? 0
+        const cellPoint = (id: string): readonly [number, number] => {
+          const [x, y] = honeyCenters[Number(id)]!
+          return [x, y + (trial.choices.length === 5 ? 7 : 0)]
+        }
+        const perch = [83, 17] as const
+        const flight = [perch, ...history.map(cellPoint)]
+        const [beeX, beeY] = flight.at(-1)!
         return [
           count(prefilled + step, trial.choices.length),
-          h.span([h.Class('early-pond-bee'), h.AriaHidden(true)], []),
-          h.div([h.Class('early-pond-honeycomb')], honeyRows.map((row, index) => h.div([
-            h.Class('early-pond-honeyrow'), h.Key(String(index)),
-          ], row.filter(cell => cell < trial.choices.length).map(cell => {
-            const { id, picture } = trial.choices[cell]!
+          trace(flight),
+          h.div([h.Class('early-pond-bee'), h.Role('img'), h.AriaLabel(t('earlyPondBee', language)),
+            position(beeX, beeY), h.Attribute('data-early-drag', 'bee')], [
+            h.svg([h.ViewBox('0 0 62 55'), h.AriaHidden(true), h.Attribute('focusable', 'false')], [
+              h.path([h.D('M26 27Q5 18 10 7Q21 1 29 22Q35 1 45 5Q52 16 34 27Z'), h.Fill('#fff7d6'), h.Stroke('#a9836b'), h.StrokeWidth('2')], []),
+              h.path([h.D('M5 35L14 32L13 39ZM11 35Q12 22 31 21Q48 20 51 35Q46 50 31 49Q12 49 11 35Z'),
+                h.Fill('#f7c056'), h.Stroke('#69463f'), h.StrokeWidth('2')], []),
+              h.path([h.D('M21 23Q14 32 21 45M31 22Q23 33 31 48'), h.Fill('none'), h.Stroke('#69463f'), h.StrokeWidth('5')], []),
+              h.path([h.D('M44 23L48 15M48 24L54 19'), h.Stroke('#69463f'), h.StrokeWidth('2'), h.StrokeLinecap('round')], []),
+              h.circle([h.Cx('44'), h.Cy('32'), h.R('2'), h.Fill('#4e3550')], []),
+              h.circle([h.Cx('49'), h.Cy('34'), h.R('1.6'), h.Fill('#4e3550')], []),
+            ]),
+          ]),
+          ...trial.choices.map(({ id, picture }) => {
+            const [x, y] = cellPoint(id)
             const filled = !trial.answer.includes(id) || used.has(id)
             return h.button([
-              ...actions(id, props.label(picture), filled), h.Class('early-pond-cell'),
-              h.Attribute('aria-pressed', String(filled)),
+              ...actions(id, props.label(picture), filled), h.Class('early-pond-cell'), position(x, y),
+              h.Attribute('aria-pressed', String(filled)), h.Attribute('data-early-drop', id),
             ], [h.span([h.AriaHidden(true)], [])])
-          })))),
+          }),
         ]
       }
       case 'lilyPadNumbers': {
-        const frogPad = trial.choices.findIndex(choice => choice.id === history.at(-1))
-        const [frogX, frogY] = lilyPath[frogPad] ?? [11, 86]
+        const dock = [11, 86] as const
+        const route = [dock, ...history.map(id => lilyPath[trial.choices.findIndex(choice => choice.id === id)]!)]
+        const [frogX, frogY] = route.at(-1)!
         return [
-          reeds(),
+          reeds(), trace(route),
           ...trial.choices.map(({ id, picture }, index) => {
             const [x, y] = lilyPath[index]!
             const visited = used.has(id)
             return h.button([
               ...actions(id, props.label(picture), visited), h.Class('early-pond-pad'), position(x, y),
               h.Attribute('aria-pressed', String(visited)),
+              h.Attribute('data-early-drop', id),
               h.Attribute('data-next', String(id === trial.answer[step] && ((round === 0 && step === 0) || wrong !== null))),
-            ], [h.span([h.AriaHidden(true)], [number.format(Number(picture.symbol))])])
+            ], [
+              h.span([h.AriaHidden(true)], [number.format(Number(picture.symbol))]),
+              ...(id === history.at(-1) ? [h.span([h.Key(String(step)), h.Class('early-pond-splash'), h.AriaHidden(true)], [])] : []),
+            ])
           }),
-          h.span([h.Class('early-pond-frog'), h.AriaHidden(true), position(frogX, frogY)], [
-            h.span([h.Class('early-pond-frog-body'), h.Key(String(step))], []),
+          h.div([h.Class('early-pond-frog'), h.Role('img'), h.AriaLabel(t('earlyAnimalFrog', language)),
+            position(frogX, frogY), h.Attribute('data-early-drag', 'frog')], [
+            h.svg([
+              h.Class('early-pond-frog-body'), h.Key(String(step)), h.ViewBox('0 0 58 47'),
+              h.Attribute('data-hopping', String(step > 0)), h.AriaHidden(true), h.Attribute('focusable', 'false'),
+            ], [
+              h.path([h.D('M6 38Q1 25 11 21Q8 2 19 3Q25 2 29 18Q33 2 39 3Q50 2 47 21Q58 25 52 38Q29 47 6 38Z'),
+                h.Fill('#9acb75'), h.Stroke('#326c54'), h.StrokeWidth('2.5')], []),
+              h.path([h.D('M13 33Q29 40 45 33Q40 43 29 43Q18 43 13 33Z'), h.Fill('#e7eea7')], []),
+              h.path([h.D('M13 30Q29 39 45 30'), h.Fill('none'), h.Stroke('#35705a'), h.StrokeWidth('2'), h.StrokeLinecap('round')], []),
+              ...[18, 40].flatMap(x => [
+                h.circle([h.Cx(String(x)), h.Cy('13'), h.R('6'), h.Fill('#fff6cb')], []),
+                h.circle([h.Cx(String(x)), h.Cy('14'), h.R('3.2'), h.Fill('#243b3c')], []),
+              ]),
+            ]),
           ]),
         ]
       }
       case 'sameAmount': {
-        const target = trial.scene[0]?.count ?? 1
-        const current = (trial.scene[1]?.count ?? 0) + step
+        const locations = pondScaleLocations(trial, history)
+        const idsIn = (zone: ScaleZone) => locations.flatMap((location, id) => location === zone ? [id] : [])
+        const left = idsIn('left')
+        const right = idsIn('right')
+        const balance = Math.max(-12, Math.min(12, (right.length - left.length) * 4))
+        const insects = (zone: ScaleZone) => idsIn(zone).map(id => {
+          const other = zone === 'tray' ? left.length <= right.length ? 'left' : 'right' : zone === 'left' ? 'right' : 'left'
+          return h.button([
+            ...actions(`${id}:${other}`, t('earlyPondMoveLadybird', language), false, String(id)),
+            h.Class('early-pond-ladybird'), h.Attribute('data-early-drag', String(id)),
+          ], [h.svg([h.ViewBox('0 0 41 45'), h.AriaHidden(true), h.Attribute('focusable', 'false')], [
+            h.path([h.D('M13 14L8 8M28 14L33 8M8 20L2 18M33 20L39 18M6 31L1 35M35 31L40 35'),
+              h.Stroke('#4c3346'), h.StrokeWidth('2.6'), h.StrokeLinecap('round')], []),
+            h.circle([h.Cx('20.5'), h.Cy('12'), h.R('9'), h.Fill('#49364c')], []),
+            h.ellipse([h.Cx('20.5'), h.Cy('27'), h.Attribute('rx', '16'), h.Attribute('ry', '15'),
+              h.Fill('#ef7d63'), h.Stroke('#783e4b'), h.StrokeWidth('2')], []),
+            h.path([h.D('M20.5 13v27M12 19a3 3 0 1 0 0 6 3 3 0 0 0 0-6M29 19a3 3 0 1 0 0 6 3 3 0 0 0 0-6M14 30a3 3 0 1 0 0 6 3 3 0 0 0 0-6M27 30a3 3 0 1 0 0 6 3 3 0 0 0 0-6'),
+              h.Fill('#703547'), h.Stroke('#703547'), h.StrokeWidth('1.5')], []),
+          ])])
+        })
+        const pan = (zone: 'left' | 'right', count: number) => h.div([
+          h.Class('early-pond-leaf'), h.Attribute('data-side', zone), h.Attribute('data-early-drop-pair', zone),
+          h.Role('group'), h.AriaLabel(tf('earlyLearningPictureCount', language, number.format(count), t('earlyPondLadybird', language))),
+        ], [h.span([h.Class('early-pond-leaf-count'), h.AriaHidden(true)], [number.format(count)]), ...insects(zone)])
         return [
-          h.div([h.Class('early-pond-leaves')], [
-            h.div([h.Class('early-pond-leaf'), h.Attribute('role', 'img'),
-              h.Attribute('aria-label', tf('earlyLearningPictureCount', language, number.format(target), t('earlyPondLadybird', language))),
-            ], [h.span([h.Class('early-pond-leaf-count'), h.AriaHidden(true)], [number.format(target)]), ...ladybirds(target)]),
-            h.span([h.Class('early-pond-equals'), h.AriaHidden(true)], [won ? '=' : '↔']),
-            h.button([
-              ...actions('ladybird', t('earlyPondAddLadybird', language)), h.Class('early-pond-leaf early-pond-leaf-target'),
-            ], [h.span([h.Class('early-pond-leaf-count'), h.AriaHidden(true)], [number.format(current)]), ...ladybirds(current),
-              ...(!won ? [h.span([h.Class('early-pond-leaf-add'), h.AriaHidden(true)], ['+'])] : [])]),
+          h.div([h.Class('early-pond-balance')], [
+            h.div([h.Class('early-pond-scale'), h.Style({ '--pond-lean': `${balance}deg`, '--pond-lean-height': `${balance * 1.3}px` })], [
+              pan('left', left.length), pan('right', right.length),
+            ]),
+            h.div([h.Class('early-pond-scale-tray'), h.Attribute('data-early-drop-pair', 'tray'),
+              h.Role('group'), h.AriaLabel(t('earlyPondTray', language))], insects('tray')),
           ]),
         ]
       }
@@ -134,5 +204,8 @@ export const pondStage = (props: EarlyLearningStageProps) => {
     }
   }
 
-  return h.div([h.Class('early-pond'), h.Attribute('data-pond-scene', game), h.Attribute('dir', 'ltr')], contents())
+  return h.div([
+    h.Class('early-pond'), h.Attribute('data-pond-scene', game), h.Attribute('dir', 'ltr'),
+    ...(game === 'fireflyCount' ? [h.OnMount({ name: 'pondLantern', f: pondLantern(pick) })] : []),
+  ], contents())
 }

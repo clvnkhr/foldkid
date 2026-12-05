@@ -16,6 +16,8 @@ import * as DotShapes from './games/dotShapes'
 import * as ShapeMatch from './games/shapeMatch'
 import * as PicnicBasket from './games/picnicBasket'
 import * as EarlyLearning from './games/earlyLearning'
+import * as Storybook from './games/storybook'
+import * as ReadingLessons from './games/readingLessons'
 import { HANDWRITING_LETTERS, HANDWRITING_NUMBERS, HANDWRITING_WORDS } from './games/handwritingPaths'
 import { BUBBLE3D_SHAPES } from './games/bubbles3dShapes'
 import * as Counter from './games/counter'
@@ -326,6 +328,8 @@ describe('codebase invariants', () => {
       ['Shape Match', ShapeMatch.Model, ShapeMatch.init()],
       ['Picnic Basket', PicnicBasket.Model, PicnicBasket.init()],
       ['Early Learning', EarlyLearning.Model, EarlyLearning.init()],
+      ['Storybook', Storybook.Model, Storybook.init],
+      ['Reading Lessons', ReadingLessons.Model, ReadingLessons.init],
       ['ColorMixing', ColorMixing.Model, ColorMixing.init()],
       ['SequenceWords', SequenceWords.Model, SequenceWords.init()],
       ['Tarot', Tarot.Model, Tarot.init()],
@@ -415,6 +419,12 @@ describe('codebase invariants', () => {
       ['Growing Numbers crop', Main.Message, { _tag: 'GrowingNumbersTendCrop', crop: 'unknown' }],
       ['Growing Numbers planting amount', Main.Message, { _tag: 'GrowingNumbersSetGardenAmount', amount: 4 }],
       ['Shape Workshop piece', ShapeWorkshop.Message, { _tag: 'ShapeWorkshopTapPiece', index: '0' }],
+      ['Storybook selection', Main.Message, { _tag: 'StorybookOpened', book: 'unknown', revision: 0 }],
+      ['Storybook turn', Main.Message, { _tag: 'StorybookTurned', direction: 'next', revision: 0.5 }],
+      ['Reading Lesson index', Main.Message, { _tag: 'ReadingLessonsSelected', lesson: '1', revision: 0 }],
+      ['Reading Lesson collection', Main.Message, { _tag: 'ReadingLessonsCollectionSelected', collection: 'unknown', revision: 0 }],
+      ['Reading Lesson pointing target', Main.Message, { _tag: 'ReadingLessonsPointed', row: 0, word: '1', revision: 0 }],
+      ['Reading Lesson outcome', Main.Message, { _tag: 'ReadingLessonsSettled', outcome: 'unknown', revision: 0 }],
       ['Main nested FindIt message', Main.Message, { _tag: 'FindItSetEmojiPackEnabled', key: 'space', value: true }],
     ] as const
 

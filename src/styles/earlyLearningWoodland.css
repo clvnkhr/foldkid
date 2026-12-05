@@ -60,7 +60,7 @@
 .woodland-field[data-woodland='bunny'] { container-type: inline-size; }
 .woodland-spots { position: absolute; inset: 0; }
 
-.woodland-spot, .woodland-habitat, .woodland-photo {
+.woodland-spot, .woodland-habitat, .woodland-night-animal {
   position: relative;
   display: grid;
   place-items: center;
@@ -74,8 +74,8 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.woodland-spot:disabled, .woodland-habitat:disabled, .woodland-photo:disabled { cursor: default; }
-.woodland-spot:focus-visible, .woodland-habitat:focus-visible, .woodland-photo:focus-visible {
+.woodland-spot:disabled, .woodland-habitat:disabled, .woodland-night-animal:disabled { cursor: default; }
+.woodland-spot:focus-visible, .woodland-habitat:focus-visible, .woodland-night-animal:focus-visible {
   outline: 3px solid #ffe9a3;
   outline-offset: 3px;
 }
@@ -228,103 +228,84 @@
 
 [data-retry='true'] > .woodland-action-mark { background: #ffe5b0; color: #875143; }
 
-.woodland-shadow-stage {
+.woodland-night {
   position: relative;
   isolation: isolate;
-  display: grid;
-  grid-template-rows: minmax(8.9rem, 1fr) auto;
-  justify-items: center;
-  gap: .55rem;
-  min-height: clamp(16rem, 42dvh, 24rem);
-  padding: clamp(.65rem, 2vw, 1.2rem);
   overflow: hidden;
-  border-radius: clamp(1rem, 4vw, 1.65rem);
-  border: 1px solid #665b73;
-  background:
-    radial-gradient(ellipse at 50% 120%, #565285 0%, transparent 68%),
-    radial-gradient(circle at 8% 26%, #ffeeaf40 0 1px, transparent 2px),
-    radial-gradient(circle at 85% 17%, #fff3c673 0 1px, transparent 2px),
-    radial-gradient(circle at 88% 43%, #fff3c675 0 1px, transparent 2px),
-    #262b4b;
+  height: clamp(18rem, 51dvh, 27rem);
+  border-radius: inherit;
+  background: #172941;
+  --woodland-sky: #263449;
+  --woodland-ridge: #263c4a;
+  --woodland-trees: #153939;
+  --woodland-meadow: #254744;
+  --woodland-path: #4a494c;
+  --woodland-sun: #95a9aa;
+  --woodland-cloud: #45556a;
+  --woodland-grasses: #203d38;
+  touch-action: none;
+  cursor: crosshair;
 }
-
-.woodland-shadow-light {
-  position: relative;
-  z-index: 1;
-  align-self: center;
+.woodland-night button { touch-action: none; }
+.woodland-night-beam {
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  background: radial-gradient(circle at var(--light-x, 50%) var(--light-y, 45%), #ffeda8bb 0 5%, #fbdf8a67 15%, #09152272 34%, #071323d0 67%);
+}
+.woodland-night-journal {
+  position: absolute;
+  display: flex;
+  gap: .3rem;
+  inset: .55rem auto auto .68rem;
+  padding: .25rem;
+  border-radius: .65rem;
+  background: #fff1c7;
+  box-shadow: 0 .17rem #a68766;
+}
+.woodland-night-journal > span {
   display: grid;
   place-items: center;
-  width: min(77%, 14rem);
-  min-height: clamp(8.35rem, 21dvh, 11.5rem);
+  width: 2.4rem;
+  aspect-ratio: 1;
+  border-radius: .42rem;
+  border: 1px dashed #9c815f;
+  font-size: 1.5rem;
+}
+.woodland-night-journal [data-seen='false'] > span { filter: brightness(0); opacity: .75; }
+.woodland-night-journal [data-seen='true'] { background: #ffe1a0; border-style: solid; }
+.woodland-night-animal {
+  position: absolute;
+  inset: var(--animal-y) auto auto var(--animal-x);
+  transform: translate(-50%, -50%);
+  width: clamp(3.5rem, 19vw, 6rem);
+  aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(ellipse, #fff7ca 0 39%, #f8d991 63%, #eec88c18 73%, transparent 74%);
-  box-shadow: 0 0 2.1rem #ffe5a537;
-  transition: box-shadow 280ms ease-out;
+  background: transparent;
+  color: #fff;
+  font-size: clamp(2.1rem, 9vw, 4rem);
 }
-
-.woodland-shadow-animal {
-  display: block;
-  font-size: clamp(4.7rem, 19vmin, 7.7rem);
-  line-height: 1;
-  filter: brightness(0) opacity(.87);
-  transition: filter 340ms ease-out, transform 340ms cubic-bezier(.2,.8,.3,1.35);
-}
-
-.woodland-shadow-stage[data-won='true'] .woodland-shadow-animal { filter: drop-shadow(0 .3rem .12rem #a6774d63); transform: scale(1.09); }
-.woodland-shadow-stage[data-won='true'] .woodland-shadow-light { box-shadow: 0 0 2.6rem #fff2b497; }
-
-.woodland-torch {
-  position: absolute;
-  top: 56%;
-  left: -1.3rem;
-  width: clamp(4.2rem, 13vw, 7rem);
-  height: 2rem;
-  border-radius: 40% 16% 25% 40%;
-  background: linear-gradient(#b8b4d2 0 17%, #575583 18% 66%, #343b62 68%);
-  transform: rotate(-24deg);
-}
-
-.woodland-torch::before {
+.woodland-night-animal::before {
   content: '';
   position: absolute;
-  inset: -.21rem -.25rem -.25rem auto;
-  width: .75rem;
-  border-radius: .15rem 38% 38% .15rem;
-  background: #ffe4a0;
-  box-shadow: 0 0 .6rem #ffd98d;
+  inset: 47% 42% auto;
+  height: .2rem;
+  background: radial-gradient(circle at 22%, #ffe2ad 0 25%, transparent 30%), radial-gradient(circle at 78%, #ffe2ad 0 25%, transparent 30%);
+  opacity: .68;
 }
-
-.woodland-torch::after {
-  content: '';
+.woodland-night-animal > span:first-child { opacity: 0; transition: opacity .14s ease; }
+.woodland-night-animal:is([data-lit], [data-found='true'], :focus-visible) > span:first-child { opacity: 1; }
+.woodland-night-animal:is([data-lit], [data-found='true'], :focus-visible)::before { opacity: 0; }
+.woodland-night-animal[data-found='true'] { background: radial-gradient(#ffeba181, transparent 66%); }
+.woodland-night-animal[data-found='true'] > span:first-child { animation: woodland-rustle 270ms ease-out; }
+.woodland-night-animal[data-retry='true'] > span:first-child { animation: woodland-rustle .3s ease-in-out; }
+.woodland-night-torch {
   position: absolute;
-  z-index: -1;
-  left: calc(100% - .25rem);
-  top: -2.32rem;
-  width: clamp(9rem, 37vw, 20rem);
-  height: 6.8rem;
-  clip-path: polygon(0 36%, 100% 0, 100% 100%, 0 64%);
-  background: linear-gradient(90deg, #ffdc89a2, #ffe8ad6b 62%, #fff1bc1c);
+  inset: auto auto .25rem .5rem;
+  font-size: 2.3rem;
+  rotate: 28deg;
   pointer-events: none;
 }
-
-.woodland-photo-tray { display: flex; gap: clamp(.7rem, 4.5vw, 2rem); padding: .12rem .45rem .45rem; }
-.woodland-photo {
-  width: clamp(3.65rem, 17vw, 6rem);
-  aspect-ratio: .94;
-  border: .22rem solid #fff3d5;
-  border-bottom-width: .64rem;
-  border-radius: .34rem;
-  background: #aeb9dc;
-  color: #2b3b59;
-  box-shadow: 0 .16rem .21rem #15182c7b;
-  font-size: clamp(2rem, 9vw, 3.8rem);
-  transform: rotate(var(--woodland-photo-tip));
-  touch-action: none;
-}
-
-.woodland-photo:nth-child(2n) { background: #c1e0cb; }
-.woodland-photo:nth-child(3n) { background: #ffd2af; }
-.woodland-photo[data-retry='true'] > span:first-child { animation: woodland-rustle 300ms ease-in-out; }
 
 @keyframes woodland-rustle {
   0%, 100% { transform: rotate(0); }
@@ -333,10 +314,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .woodland-landmark, .woodland-bunny, .woodland-roaming-animal, .woodland-shadow-animal, .woodland-shadow-light { transition: none; }
+  .woodland-landmark, .woodland-bunny, .woodland-roaming-animal, .woodland-night-animal > span:first-child { transition: none; }
   .woodland-spot[data-retry='true'] .woodland-landmark,
   .woodland-habitat[data-retry='true'] > span:first-child,
-  .woodland-photo[data-retry='true'] > span:first-child,
+  .woodland-night-animal:is([data-retry='true'], [data-found='true']) > span:first-child,
   .woodland-bunny, .woodland-bunny[data-hopping='true'],
   .woodland-search-progress span[data-found='true'] svg { animation: none; }
 }

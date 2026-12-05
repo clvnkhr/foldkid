@@ -54,16 +54,48 @@ const hopBetweenPads = (round: number, wins: number): LearningTrial => {
   return { prompt: 'earlyPondHopPrompt', scene: [], choices, answer: ordered.map(String), spokenCounts: ordered }
 }
 
+export const pondScaleZones = ['left', 'right', 'tray'] as const
+export type ScaleZone = typeof pondScaleZones[number]
+
+export const pondScaleLocations = (trial: LearningTrial, history: readonly string[]): readonly ScaleZone[] => {
+  const total = trial.scene[0]?.count ?? 0
+  const left = trial.scene[1]?.count ?? 0
+  const right = trial.scene[2]?.count ?? 0
+  return Array.from({ length: total }, (_, id) => {
+    const position = history.find(entry => entry.startsWith(`${id}:`))?.split(':')[1]
+    return pondScaleZones.find(zone => zone === position) ?? (id < left ? 'left' : id < left + right ? 'right' : 'tray')
+  })
+}
+
 const balanceLeaves = (round: number, wins: number): LearningTrial => {
-  const quantity = 2 + round % (wins < 3 ? 2 : 4)
-  const start = wins < 2 ? 0 : round % 2
-  const answer = Array.from({ length: quantity - start }, () => 'ladybird')
-  return {
-    prompt: 'earlyPondBalancePrompt',
-    scene: [{ symbol: '🐞', count: quantity }, { symbol: '🐞', count: start }],
-    choices: [{ id: 'ladybird', picture: { symbol: '🐞', label: 'earlyPondLadybird' } }],
-    answer, spokenCounts: sequence(answer.length, start + 1),
+  const half = 2 + round % (wins < 3 ? 2 : 4)
+  const left = wins < 2 ? half - 1 : half + 1
+  const right = wins < 2 ? 0 : half - (wins > 4 ? 1 : 2)
+  const positions = sequence(half * 2).flatMap(id => pondScaleZones.map(zone => ({
+    id: `${id}:${zone}`, picture: { symbol: '🐞', label: 'earlyPondLadybird' as const },
+  })))
+  const initialScene = [
+    { symbol: '🐞', count: half * 2 }, { symbol: '🐞', count: left }, { symbol: '🐞', count: right },
+  ]
+  const step = (history: readonly string[], choice: string): readonly string[] => {
+    const [id, zone] = choice.split(':')
+    const index = Number(id)
+    if (!id || !Number.isInteger(index) || index < 0 || index >= half * 2 ||
+      !pondScaleZones.some(location => location === zone) || pondScaleLocations(trial, history)[index] === zone) return history
+    return [...history.filter(entry => !entry.startsWith(`${id}:`)), choice]
   }
+  const trial: LearningTrial = {
+    prompt: 'earlyPondBalancePrompt', scene: initialScene, choices: positions, unordered: true,
+    answer: sequence(half * 2).filter(id => id < half ? id >= left : id < left || id >= left + right)
+      .map(id => `${id}:${id < half ? 'left' : 'right'}`),
+    freePlay: step,
+    achieved: history => {
+      const locations = pondScaleLocations(trial, history)
+      return locations.filter(zone => zone === 'left').length === half && !locations.includes('tray')
+    },
+    celebrationMs: 2350,
+  }
+  return trial
 }
 
 export const pondTrials = {

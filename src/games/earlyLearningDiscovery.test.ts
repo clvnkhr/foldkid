@@ -4,13 +4,13 @@ import { earlyLearningDiscoveryTranslations } from '../i18n/earlyLearningDiscove
 
 describe('early discovery games', () => {
   const { shadowSafari, animalHomes, whereBunny } = discoveryTrials
-  it.each(Object.entries({ shadowSafari, animalHomes }))('%s adds a third choice after three wins and varies the answer position', (_, makeTrial) => {
+  it('adds a third habitat after three wins and varies the answer position', () => {
     for (const wins of [0, 3]) {
       const choiceCount = wins === 0 ? 2 : 3
       const positions = new Set<number>()
       const answers = new Set<string>()
       for (let round = 0; round < 48; round++) {
-        const { choices, answer } = makeTrial(round, wins)
+        const { choices, answer } = animalHomes(round, wins)
         expect(choices).toHaveLength(choiceCount)
         expect(new Set(choices.map(choice => choice.id)).size).toBe(choiceCount)
         expect(new Set(choices.map(choice => choice.picture.symbol)).size).toBe(choiceCount)
@@ -25,12 +25,17 @@ describe('early discovery games', () => {
     }
   })
 
-  it('uses the same outline for the shadow and its matching animal', () => {
+  it('hides several animals and adds a second sighting to the journal as play progresses', () => {
+    expect(shadowSafari(0, 0).choices).toHaveLength(3)
+    expect(shadowSafari(0, 0).answer).toHaveLength(1)
     for (let round = 0; round < 22; round++) {
-      const trial = discoveryTrials.shadowSafari(round, 3)
-      const correct = trial.choices.find(choice => choice.id === trial.answer[0])!
-      expect(trial.scene).toEqual([{ ...correct.picture, label: 'earlySafariShadow', style: 'shadow', size: 'large' }])
-      expect(trial.successScene).toEqual([{ ...correct.picture, size: 'large' }])
+      const trial = shadowSafari(round, 3)
+      expect(trial.choices).toHaveLength(5)
+      expect(trial.answer).toHaveLength(2)
+      expect(trial.unordered).toBe(true)
+      expect(trial.scene).toEqual(trial.answer.map(id => ({
+        ...trial.choices.find(choice => choice.id === id)!.picture, style: 'shadow',
+      })))
     }
   })
 

@@ -77,7 +77,12 @@ const promptFor = (trial: LearningTrial, preview: boolean, language: string): st
   t(preview ? trial.preview?.prompt ?? trial.prompt : trial.prompt, language)
 
 const isComplete = (current: Round, trial: LearningTrial): boolean =>
-  !trial.freePlay && current.step === trial.answer.length
+  trial.freePlay ? trial.achieved?.(current.history) ?? false : current.step === trial.answer.length
+
+const celebrate: Command.Command<Message> = {
+  name: 'EarlyLearningCelebrate',
+  effect: chime(SoundPlayed()).effect.pipe(Effect.catchCause(() => Effect.succeed(SoundPlayed()))),
+}
 
 export const update = (model: Model, message: Message, language: string, muted: boolean, speech: SpeechOptions):
   readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
@@ -92,7 +97,8 @@ export const update = (model: Model, message: Message, language: string, muted: 
   ]
   const enter = (game: EarlyLearningGame): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
     const wins = complete ? { ...current.wins, [current.game]: current.turn + 1 } : current.wins
-    const playScenes = trial.freePlay ? { ...current.playScenes, [current.game]: current.history } : current.playScenes
+    const playScenes = trial.freePlay && !trial.achieved
+      ? { ...current.playScenes, [current.game]: current.history } : current.playScenes
     const next = start(game, round + 1, wins, playScenes)
     return [{ ...model, [room]: next }, sayPrompt(next)]
   }
@@ -106,7 +112,8 @@ export const update = (model: Model, message: Message, language: string, muted: 
         if (trial.freePlay) {
           const history = trial.freePlay(current.history, choice)
           if (history === current.history) return [model, []]
-          return [{ ...model, [room]: { ...current, history, step: current.step + 1 } }, []]
+          return [{ ...model, [room]: { ...current, history, step: current.step + 1 } },
+            !muted && trial.achieved?.(history) ? [celebrate] : []]
         }
         const quota = trial.unordered === 'any' ? 1 : trial.answer.filter(answer => answer === choice).length
         if (trial.unordered && quota > 0 && current.history.filter(answer => answer === choice).length >= quota) return [model, []]
@@ -119,10 +126,7 @@ export const update = (model: Model, message: Message, language: string, muted: 
         const commands: Array<Command.Command<Message>> = []
         if (!muted && count !== undefined) commands.push(say('EarlyLearningSpeakCount',
           new Intl.NumberFormat(normalizeLanguage(language)).format(count), language, speech))
-        if (!muted && nextStep === trial.answer.length) commands.push({
-          name: 'EarlyLearningCelebrate',
-          effect: chime(SoundPlayed()).effect.pipe(Effect.catchCause(() => Effect.succeed(SoundPlayed()))),
-        })
+        if (!muted && nextStep === trial.answer.length) commands.push(celebrate)
         return [{ ...model, [room]: { ...current, step: nextStep, history: [...current.history, choice], wrong: null } }, commands]
       },
       EarlyLearningReady: () => {
@@ -169,8 +173,8 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
   const roomInfo = earlyLearningRooms[room]
   const payload = { round, room }
   const props: EarlyLearningStageProps = {
-    game, round: turn, step, preview, won, wrong, trial, language, muted, history, label,
-    pick: choice => Picked({ ...payload, step, choice }), ready: Ready(payload),
+    game, round: turn, step, preview, won, wrong, trial, language, muted, paused, history, label,
+    pick: (choice, currentStep = step) => Picked({ ...payload, step: currentStep, choice }), ready: Ready(payload),
   }
   return h.div([h.Class('page early-learning-page'), h.Key(room), h.Attribute('data-early-room', room)], [
     h.div([h.Class('early-learning-room')], [
@@ -201,7 +205,7 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
         ...(won ? [h.div([
           h.Class('early-learning-cheer'), h.Key(paused ? 'paused' : 'celebrate'), h.AriaHidden(true),
           ...(!paused ? [h.OnMount({ name: 'earlyLearningNextActivity', f: () => Stream.fromEffect(
-            Effect.sleep('1.65 seconds').pipe(Effect.as(Next(payload))),
+            Effect.sleep(trial.celebrationMs ?? 1650).pipe(Effect.as(Next(payload))),
           ) })] : []),
         ], ['✧', '✓', '✧'].map(star => h.span([], [star])))] : []),
       ]),

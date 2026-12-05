@@ -14,5 +14,7 @@ export const mergeActivityOrder = (order: readonly number[]): readonly number[] 
 
 export const mergeActivityVisibility = (hidden: readonly boolean[], index: number): boolean | undefined =>
   isLegacyActivityCatalogue(hidden.length) && index >= firstActivityIndex
-    ? legacyRoomIndices.every((roomIndex, position) => roomIndex !== index || hidden[firstActivityIndex + position] === true)
+    ? index < firstActivityIndex + EarlyLearningRoom.literals.length
+      ? legacyRoomIndices.every((roomIndex, position) => roomIndex !== index || hidden[firstActivityIndex + position] === true)
+      : undefined
     : hidden[index]

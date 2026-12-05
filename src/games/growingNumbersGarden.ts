@@ -42,8 +42,11 @@ type GardenCommand = Command.Command<ReturnType<typeof SoundPlayed>>
 export const gardenTotal = ({ beds }: GardenModel): number =>
   Crop.literals.reduce((total, crop) => total + beds[crop], 0)
 
-export const cropGroups = (count: number) =>
-  [100, 10, 1].flatMap(size => Array.from({ length: Math.floor(count / size) % 10 }, (_, index) => ({ size, index })))
+export const bedGrid = (count: number) => {
+  const columns = Math.min(Math.max(1, count), Math.max(1, Math.ceil(Math.sqrt(count * 2.2))))
+  const rows = Math.ceil(count / columns)
+  return { columns, rows, tail: count % columns }
+}
 
 const numberIn = (language: string): Intl.NumberFormat => new Intl.NumberFormat(normalizeLanguage(language))
 
@@ -104,10 +107,6 @@ export const viewGarden = (model: GardenModel, language: string, muted: boolean)
           `${fmt.format(latest.before)} ${latest.delta < 0 ? '−' : '+'} ${fmt.format(Math.abs(latest.delta))} = ${fmt.format(total)}`,
         ]) : null,
       ]),
-      h.button([
-        h.Class('growing-numbers-garden-clear'), h.Type('button'), h.AriaLabel(t('growingGardenClear', language)),
-        h.Disabled(total === 0), h.OnClick(ClearGarden()),
-      ], [icon('↺')]),
     ]),
     h.div([h.Class('growing-numbers-garden-settings')], [
       h.div([h.Class('growing-numbers-garden-tools'), h.Attribute('role', 'group'), h.AriaLabel(t('growingGardenTools', language))],
@@ -124,6 +123,8 @@ export const viewGarden = (model: GardenModel, language: string, muted: boolean)
       Crop.literals.map(crop => {
         const plant = crops[crop]
         const count = model.beds[crop]
+        const { columns, rows, tail } = bedGrid(count)
+        const pattern = `growing-numbers-bed-${crop}-dots`
         const actionLabel = tf(harvesting ? 'growingGardenHarvestBed' : 'growingGardenPlantBed', language, t(plant.label, language), fmt.format(count))
         const feedback = latest?.crop === crop ? latest : null
         return h.button([
@@ -131,14 +132,22 @@ export const viewGarden = (model: GardenModel, language: string, muted: boolean)
           h.AriaLabel(actionLabel), h.Disabled(harvesting ? count === 0 : count >= BED_LIMIT), h.OnClick(TendCrop({ crop })),
         ], [
           h.span([h.Class('growing-numbers-bed-header'), h.AriaHidden(true)], [
-            h.span([], [plant.icon]),
+            h.span([], [count === 0 || count > 48 ? plant.icon : '']),
             h.span([h.Class('growing-numbers-bed-count'), h.Attribute('dir', 'ltr')], [fmt.format(count)]),
           ]),
-          h.span([h.Class('growing-numbers-bed-plants'), h.AriaHidden(true)],
-            count > 0 ? cropGroups(count).map(({ size, index }) => h.span([
-              h.Class('growing-numbers-plant'), h.Key(`${size}-${index}`), h.DataAttribute('group', String(size)),
-            ], size === 1 ? [plant.icon] : [plant.icon, h.b([], [fmt.format(size)])]))
-              : [h.span([h.Class('growing-numbers-empty-seed')], [harvesting ? '•' : '+'])]),
+          h.span([h.Class('growing-numbers-bed-plants'), h.AriaHidden(true),
+            h.Style({ '--bed-columns': String(columns), '--bed-rows': String(Math.max(1, rows)) }),
+          ], count > 48 ? [h.svg([
+            h.ViewBox(`0 0 ${columns} ${rows}`), h.Attribute('focusable', 'false'), h.AriaHidden(true),
+          ], [
+            h.defs([], [h.pattern([h.Id(pattern), h.Width('1'), h.Height('1'), h.Attribute('patternUnits', 'userSpaceOnUse')], [
+              h.circle([h.Cx('.5'), h.Cy('.5'), h.R('.36'), h.Fill('var(--bed-tone)')], []),
+            ])]),
+            h.rect([h.Width(String(columns)), h.Height(String(rows - Number(tail > 0))), h.Fill(`url(#${pattern})`)], []),
+            ...(tail > 0 ? [h.rect([h.Y(String(rows - 1)), h.Width(String(tail)), h.Height('1'), h.Fill(`url(#${pattern})`)], [])] : []),
+          ])] : count > 0 ? Array.from({ length: count }, (_, index) => h.span([
+            h.Class('growing-numbers-plant'), h.Key(String(index)),
+          ], [plant.icon])) : [h.span([h.Class('growing-numbers-empty-seed')], [harvesting ? '•' : '+'])]),
           feedback ? h.span([
             h.Class('growing-numbers-bed-spark'), h.Key(`spark-${feedback.before}-${feedback.delta}`), h.AriaHidden(true),
           ], [feedback.delta > 0 ? '✦' : '🧺']) : null,

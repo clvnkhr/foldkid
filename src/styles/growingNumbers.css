@@ -16,6 +16,8 @@
 .growing-numbers-target--flying { border-color: #a16207; }
 .growing-numbers-target--complete { border-style: solid; border-color: #16a34a; }
 .growing-numbers-figure { width: 100%; height: 100%; min-height: 2rem; overflow: visible; }
+.growing-numbers-figure[data-spread] { container-type: size; }
+.growing-numbers-figure[data-spread] circle { r: min(calc(41cqw / var(--dot-cols)), calc(41cqh / var(--dot-rows))); }
 .growing-numbers-dot { fill: #667eea; stroke: #3730a3; stroke-width: 1.5; }
 .growing-numbers-dot--old { fill: #94a3b8; stroke: #475569; }
 .growing-numbers-dot--ghost { fill: transparent; stroke: #7c3aed; stroke-width: 2; stroke-dasharray: 3 2; }
@@ -94,13 +96,12 @@
 .growing-numbers-garden-summary {
   min-width: 0;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: .35rem;
 }
 
-.growing-numbers-garden .growing-numbers-garden-total,
-.growing-numbers-garden .growing-numbers-garden-clear {
+.growing-numbers-garden .growing-numbers-garden-total {
   display: flex;
   justify-content: center;
   align-items: center;
@@ -214,36 +215,22 @@
 }
 
 .growing-numbers-bed-plants {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-content: center;
-  align-items: center;
-  align-self: center;
-  gap: .2rem;
+  display: grid;
+  grid-template: repeat(var(--bed-rows), 1fr) / repeat(var(--bed-columns), 1fr);
+  place-items: center;
+  align-self: stretch;
+  container-type: size;
   min-height: 2.65rem;
   pointer-events: none;
 }
 
 .growing-numbers-plant {
-  font-size: clamp(1rem, 4.6vw, 1.65rem);
+  font-size: min(2.35rem, calc(88cqw / var(--bed-columns)), calc(88cqh / var(--bed-rows)));
   animation: growing-number-sprout .32s ease-out both;
   transform-origin: center bottom;
 }
 
-.growing-numbers-plant[data-group='10'],
-.growing-numbers-plant[data-group='100'] {
-  display: inline-flex;
-  align-items: center;
-  gap: .11rem;
-  padding: .13rem .18rem;
-  border: 1px solid var(--garden-line);
-  border-radius: .4rem;
-  background: var(--garden-ui);
-  font-size: clamp(.64rem, 2.8vw, .92rem);
-}
-
-.growing-numbers-plant[data-group='100'] { border-width: 2px; }
+.growing-numbers-bed-plants svg { grid-area: 1 / 1 / -1 / -1; width: 100%; height: 100%; }
 
 .growing-numbers-empty-seed {
   width: 1.72rem;

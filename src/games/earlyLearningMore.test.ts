@@ -13,15 +13,15 @@ describe('extra picture games', () => {
     }
   })
 
-  it('turns the interactive arrow a quarter turn per tap until it matches', () => {
+  it('lets a turn settle in any direction and finishes only on the reference direction', () => {
     for (let round = 0; round < 12; round++) {
       const trial = moreTrials.spinToMatch(round, round)
-      const directions = trial.stepScenes!.map(([target, moving]) => ({
-        target: target!.rotation!, moving: moving!.rotation!,
-      }))
-      expect(directions.slice(0, -1).every(({ target, moving }) => target !== moving)).toBe(true)
-      expect(directions.at(-1)?.moving).toBe(directions.at(-1)?.target)
-      expect(directions.slice(1).every((step, index) => step.moving === (directions[index]!.moving + 90) % 360)).toBe(true)
+      const target = trial.answer[0]!
+      const other = String((Number(target) + 1) % 4)
+      expect(trial.achieved?.([])).toBe(false)
+      expect(trial.achieved?.(trial.freePlay!([], other))).toBe(false)
+      expect(trial.achieved?.(trial.freePlay!([], target))).toBe(true)
+      expect(trial.scene).toHaveLength(round < 2 ? 2 : 4)
     }
   })
 

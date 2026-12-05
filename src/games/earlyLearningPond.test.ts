@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pondTrials } from './earlyLearningPondDomain'
+import { pondScaleLocations, pondTrials } from './earlyLearningPondDomain'
 
 describe('Number Pond activities', () => {
   it.each(Object.entries(pondTrials))('keeps %s playable through 40 turns', (_name, makeTrial) => {
@@ -9,7 +9,12 @@ describe('Number Pond activities', () => {
       expect(choices.size).toBe(trial.choices.length)
       expect(trial.answer.length).toBeGreaterThan(0)
       expect(trial.answer.every(choice => choices.has(choice))).toBe(true)
-      expect(trial.spokenCounts).toHaveLength(trial.answer.length)
+      if (trial.freePlay) {
+        const finish = trial.answer.reduce(trial.freePlay, [] as readonly string[])
+        expect(trial.achieved?.(finish)).toBe(true)
+      } else {
+        expect(trial.spokenCounts).toHaveLength(trial.answer.length)
+      }
       expect(new Set(trial.answer).size).toBeLessThanOrEqual(trial.choices.length)
     }
   })
@@ -46,10 +51,20 @@ describe('Number Pond activities', () => {
     expect(trial.spokenCounts).toEqual([1, 2, 4, 5, 6, 7])
   })
 
-  it('fills one leaf until it has exactly as many ladybirds as the other', () => {
-    const trial = pondTrials.sameAmount(3, 3)
-    expect(trial.scene.map(picture => picture.count)).toEqual([5, 1])
-    expect(trial.answer).toEqual(['ladybird', 'ladybird', 'ladybird', 'ladybird'])
-    expect(trial.spokenCounts).toEqual([2, 3, 4, 5])
+  it('lets any ladybird cross the scale and wait in the tray again before balancing', () => {
+    const trial = pondTrials.sameAmount(0, 0)
+    const move = trial.freePlay!
+    const initial = [] as const
+    expect(pondScaleLocations(trial, initial)).toEqual(['left', 'tray', 'tray', 'tray'])
+    expect(move(initial, '0:left')).toBe(initial)
+    expect(move(initial, '99:left')).toBe(initial)
+    const crowded = ['1:left', '2:left', '3:left'].reduce(move, initial as readonly string[])
+    expect(trial.achieved?.(crowded)).toBe(false)
+    const moved = move(crowded, '3:tray')
+    expect(pondScaleLocations(trial, moved)).toEqual(['left', 'left', 'left', 'tray'])
+    expect(moved).toHaveLength(3)
+    const balanced = ['2:right', '3:right'].reduce(move, moved)
+    expect(pondScaleLocations(trial, balanced)).toEqual(['left', 'left', 'right', 'right'])
+    expect(trial.achieved?.(balanced)).toBe(true)
   })
 })

@@ -1,5 +1,6 @@
 const keys = [
-  'earlyWorkshopStack', 'earlyWorkshopTowers', 'earlyWorkshopFoundation', 'earlyWorkshopBridge', 'earlyWorkshopTrain',
+  'earlyWorkshopStack', 'earlyWorkshopFoundation', 'earlyWorkshopBridge', 'earlyWorkshopTrain',
+  'earlyWorkshopMoveBeam', 'earlyWorkshopKnock', 'earlyWorkshopReset', 'earlyWorkshopDrive', 'earlyWorkshopCross',
 ] as const
 
 type Phrases<Keys extends readonly string[]> = { readonly [Index in keyof Keys]: string }
@@ -7,12 +8,12 @@ const dictionary = (values: Phrases<typeof keys>): Record<typeof keys[number], s
   Object.fromEntries(keys.map((key, index) => [key, values[index]])) as Record<typeof keys[number], string>
 
 export const earlyLearningWorkshopTranslations = {
-  en: dictionary(['Drag the blocks onto the platform. Build as high as the picture.', 'Build both towers. Match the blue and orange blocks to their platforms.', 'Tower platform', 'Drag the planks into the gaps to help the turtle cross.', 'Drag wagons into the gaps to finish the pattern.']),
-  zh: dictionary(['把积木拖到平台上，搭到图里的高度。', '把蓝色和橙色积木拖到对应的平台上，搭好两座塔。', '搭塔平台', '把木板拖到空处，让乌龟过桥。', '把车厢拖到空位，补全规律。']),
-  fr: dictionary(['Fais glisser les blocs sur la plateforme pour atteindre la hauteur du dessin.', 'Construis les deux tours. Place les blocs bleus et orange sur les plateformes assorties.', 'Plateforme de la tour', 'Glisse les planches dans les trous pour aider la tortue à traverser.', 'Glisse les wagons dans les trous pour compléter le motif.']),
-  de: dictionary(['Zieh die Steine auf die Plattform. Bau so hoch wie auf dem Bild.', 'Bau beide Türme. Zieh die blauen und orangefarbenen Steine auf die passenden Plattformen.', 'Turmplattform', 'Zieh die Bretter in die Lücken, damit die Schildkröte rüberkommt.', 'Zieh die Wagen in die Lücken, um das Muster zu ergänzen.']),
-  fa: dictionary(['بلوک‌ها را روی سکو بکش تا برج به بلندی تصویر شود.', 'هر دو برج را بساز. بلوک‌های آبی و نارنجی را روی سکوی همرنگ بکش.', 'سکوی برج', 'تخته‌ها را به جاهای خالی بکش تا لاک‌پشت رد شود.', 'واگن‌ها را به جاهای خالی بکش تا الگو کامل شود.']),
-  ms: dictionary(['Seret blok ke platform. Bina setinggi dalam gambar.', 'Bina kedua-dua menara. Seret blok biru dan jingga ke platform sepadan.', 'Platform menara', 'Seret papan ke ruang kosong supaya kura-kura boleh menyeberang.', 'Seret gerabak ke ruang kosong untuk melengkapkan corak.']),
-  'zh-HK': dictionary(['將積木拖上平台，砌到同幅圖一樣高。', '將藍色同橙色積木拖到同色平台，砌好兩座塔。', '砌塔平台', '將木板拖去空位，等小烏龜過橋。', '將車廂拖去空位，補返個規律。']),
-  ja: dictionary(['つみきをだいにうごかして、えとおなじたかさにしよう。', 'あおとオレンジのつみきを、おなじいろのだいにつんで、ふたつのタワーをつくろう。', 'タワーのだい', 'すきまにいたをうごかして、カメさんをわたらせよう。', 'あいているところにしゃりょうをうごかして、ならびかたをそろえよう。']),
+  en: dictionary(['Drop the blocks anywhere in the yard. Stack them high or knock them down.', 'Building yard', 'Drag the planks into the gaps to help the turtle cross.', 'Build the train, then drive it to deliver its parcels.', 'Move this block', 'Knock down the building', 'Sweep away the blocks', 'Drive to the next station', 'Guide the turtle across']),
+  zh: dictionary(['把积木拖到工地上。可以搭高，也可以推倒。', '搭建区', '把木板拖到空处，让乌龟过桥。', '接好火车，再开到车站送包裹。', '移动这块积木', '推倒积木', '清理积木', '开到下一站', '带乌龟过桥']),
+  fr: dictionary(['Dépose les blocs où tu veux. Empile-les ou fais-les tomber.', 'Chantier de construction', 'Glisse les planches dans les trous pour aider la tortue à traverser.', 'Monte le train puis conduis-le pour livrer ses colis.', 'Déplacer ce bloc', 'Faire tomber la construction', 'Ranger les blocs', 'Conduire jusqu’à la gare suivante', 'Fais traverser la tortue']),
+  de: dictionary(['Zieh die Steine auf den Bauplatz. Staple sie hoch oder wirf sie um.', 'Bauplatz', 'Zieh die Bretter in die Lücken, damit die Schildkröte rüberkommt.', 'Bau den Zug und fahr los, um Pakete abzuliefern.', 'Diesen Baustein verschieben', 'Das Bauwerk umwerfen', 'Die Bausteine wegräumen', 'Zum nächsten Bahnhof fahren', 'Die Schildkröte über die Brücke bringen']),
+  fa: dictionary(['بلوک‌ها را هر جای کارگاه بگذار. روی هم بچین یا خرابشان کن.', 'کارگاه ساخت‌وساز', 'تخته‌ها را به جاهای خالی بکش تا لاک‌پشت رد شود.', 'قطار را بساز و با آن بسته‌ها را تحویل بده.', 'این بلوک را جابه‌جا کن', 'ساختمان را خراب کن', 'بلوک‌ها را جمع کن', 'به ایستگاه بعدی برو', 'لاک‌پشت را از پل رد کن']),
+  ms: dictionary(['Letak blok di mana-mana di tapak. Susun tinggi atau robohkan.', 'Tapak binaan', 'Seret papan ke ruang kosong supaya kura-kura boleh menyeberang.', 'Bina kereta api, kemudian pandu untuk menghantar bungkusan.', 'Alihkan blok ini', 'Robohkan binaan', 'Kemas blok', 'Pandu ke stesen seterusnya', 'Bawa kura-kura menyeberang']),
+  'zh-HK': dictionary(['將積木拖去工地。可以砌高，又可以推冧。', '砌積木區', '將木板拖去空位，等小烏龜過橋。', '駁好火車，再開去車站送包裹。', '移呢舊積木', '推冧積木', '執好積木', '開去下一站', '帶烏龜過橋']),
+  ja: dictionary(['すきなところにつみきをおこう。たかくつんだり、くずしたりできるよ。', 'つみきのひろば', 'すきまにいたをうごかして、カメさんをわたらせよう。', 'れっしゃをつくって、えきにはいたつにいこう。', 'このつみきをうごかす', 'つみきをくずす', 'つみきをかたづける', 'つぎのえきへいく', 'カメさんをはしのむこうへ']),
 } as const

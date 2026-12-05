@@ -1,5 +1,6 @@
 import type { StringKey } from '../i18n'
 import type { LearningChoice, LearningTrial } from './earlyLearningTypes'
+import { teddyCareTrial } from './earlyLearningTeddyCareDomain'
 
 const choice = (id: string, symbol: string, label: StringKey): LearningChoice => ({ id, picture: { symbol, label } })
 
@@ -23,11 +24,6 @@ const wardrobeState = (history: readonly string[], selection: string): readonly 
   const fitsBody = selection === 'coat' || selection === 'dress'
   return [...history.filter(id => !(fitsBody && (id === 'coat' || id === 'dress'))), selection]
 }
-
-export const pretendProps = [
-  choice('breakfast', '🥣', 'earlyRoutineBreakfast'), choice('brush', '🪥', 'earlyRoutineBrush'),
-  choice('wash', '🫧', 'earlyRoutineWash'), choice('read', '📖', 'earlyRoutineRead'), choice('sleep', '🛏️', 'earlyRoutineSleep'),
-]
 
 export const feelings = [
   choice('happy', '😊', 'earlyFeelingHappy'), choice('sad', '😢', 'earlyFeelingSad'),
@@ -76,7 +72,7 @@ export const teddyPlayTrials = {
   dressWeather: () => freePlay('earlyTeddyWardrobePlay', [
     ...wardrobeClothes, choice('weather', '🌦️', 'earlyTeddyChangeWeather'),
   ], wardrobeState),
-  teddyRoutine: () => freePlay('earlyTeddyDayPlay', pretendProps, (_history, action) => [action]),
+  teddyRoutine: teddyCareTrial,
   feelingsFaces: () => freePlay('earlyTeddyMirrorPlay', [
     ...feelings, choice('hug', '♥', 'earlyTeddyHug'),
   ], (_history, mood) => [mood]),

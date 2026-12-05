@@ -10,20 +10,30 @@ const directions = [
   { rotation: 180, label: 'earlySpinDown' }, { rotation: 270, label: 'earlySpinLeft' },
 ] as const
 
+const direction = (index: number) => directions[(index + 8) % directions.length]!
+
+export const dialDirection = (history: readonly string[], start: number): number =>
+  history[0] === undefined ? start : Number(history[0])
+
 const spinToMatch = (round: number, wins: number): LearningTrial => {
-  const target = round % directions.length
-  const turns = 1 + round % (wins < 3 ? 2 : 3)
-  const origin = (target + directions.length - turns) % directions.length
-  const arrow = (direction: number, tone: 0 | 1): LearningPicture =>
-    ({ symbol: '⬆️', size: 'large', tone, ...directions[direction]!, ...(tone === 1 ? { badge: '↻' } : {}) })
-  const stepScenes = Array.from({ length: turns + 1 }, (_, done) =>
-    [arrow(target, 0), arrow((origin + done) % directions.length, 1)])
+  const origin = round % directions.length
+  const target = (origin + 1 + Math.floor(round / 2) % 3) % directions.length
+  const linked = (2 + round) % directions.length
+  const arrow = (index: number): LearningPicture => ({ symbol: '⬆️', ...direction(index) })
+  const chosen = (history: readonly string[], action: string): readonly string[] => {
+    const current = dialDirection(history, origin)
+    const next = action === 'turn' ? (current + 1) % directions.length : Number(action)
+    return next === current ? history : [String(next)]
+  }
   return {
-    prompt: 'earlySpinPrompt',
-    scene: stepScenes[0]!,
-    choices: [{ id: 'turn', picture: { symbol: '↻', label: 'earlySpinTurn' } }],
-    answer: Array.from({ length: turns }, () => 'turn'),
-    stepScenes,
+    prompt: wins >= 2 ? 'earlyStudioLinked' : 'earlyStudioTurn',
+    scene: [arrow(target), arrow(origin), ...(wins >= 2 ? [arrow(linked - target + origin), arrow(linked)] : [])],
+    choices: [...directions.map((_, index) => ({ id: String(index), picture: arrow(index) })),
+      { id: 'turn', picture: { symbol: '↻', label: 'earlySpinTurn' } }],
+    answer: [String(target)],
+    freePlay: chosen,
+    achieved: history => dialDirection(history, origin) === target,
+    celebrationMs: 1900,
   }
 }
 
@@ -83,11 +93,15 @@ const oddOneOut = (round: number, wins: number): LearningTrial => {
   const [matching, odd] = oddSets[round % oddSets.length]!
   const items = [...matching.slice(0, wins < 2 ? 2 : 3), odd]
   return {
-    prompt: 'earlyOddOnePrompt',
+    prompt: 'earlyBalloonCarry',
     scene: [{ symbol: '🔎', size: 'large', label: 'earlyOddLens' }],
-    choices: rotateChoices(items.map((symbol, index) => ({ id: String(index), picture: { symbol } })), round),
-    answer: [String(items.length - 1)],
+    choices: [
+      ...rotateChoices(items.map((symbol, index) => ({ id: String(index), picture: { symbol } })), round),
+      { id: 'release', picture: { symbol: '🎈', label: 'earlyOddBalloon' } },
+    ],
+    answer: [String(items.length - 1), 'release'],
     successScene: [{ symbol: odd, badge: '✓', size: 'large' }],
+    celebrationMs: 1950,
   }
 }
 

@@ -22,7 +22,15 @@ export const findVoice = (lang: string): SpeechSynthesisVoice | undefined => {
   } catch { return undefined }
 }
 
-export const speakNow = (text: string, options?: SpeechOptions): void => {
+let speechOwner: symbol | undefined
+
+export const stopSpeech = (owner: symbol): void => {
+  if (speechOwner !== owner) return
+  speechOwner = undefined
+  try { getSpeechSynthesis()?.cancel() } catch { /* Speech is optional. */ }
+}
+
+export const speakNow = (text: string, options?: SpeechOptions, owner?: symbol): void => {
   const synth = getSpeechSynthesis()
   if (!synth || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
   try {
@@ -35,6 +43,7 @@ export const speakNow = (text: string, options?: SpeechOptions): void => {
     const voice = findVoice(utterance.lang)
     if (voice) utterance.voice = voice
     synth.speak(utterance)
+    speechOwner = owner
   } catch {
     // Speech is optional; some browsers expose the API but reject playback.
   }

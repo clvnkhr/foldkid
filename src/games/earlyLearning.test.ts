@@ -16,7 +16,7 @@ describe('early learning rooms', () => {
     expect(activities.sort()).toEqual([...EarlyLearningGame.literals].sort())
   })
 
-  it.each(EarlyLearningRoom.literals.filter(room => room !== 'teddy'))('opens %s and cycles through all its activities', room => {
+  it.each(EarlyLearningRoom.literals.filter(room => room !== 'teddy' && room !== 'workshop'))('opens %s and cycles through all its activities', room => {
     let model = { ...Main.init()[0], muted: true }
     const apply = (message: Main.Message) => {
       const [next, commands] = Main.update(model, message)
@@ -42,6 +42,20 @@ describe('early learning rooms', () => {
     apply(ClickedEarlyLearning({ room }))
     expect(model.earlyLearning[room]).toEqual({ ...progress, round: progress.round + 1 })
     for (const other of EarlyLearningRoom.literals.filter(id => id !== room)) expect(model.earlyLearning[other].round).toBe(0)
+  })
+
+  it('opens the workshop yard and lets a child choose the bridge while keeping their build', () => {
+    const model = { ...Main.init()[0], muted: true }
+    Story.story(Main.update, Story.with(model),
+      Story.message(ClickedEarlyLearning({ room: 'workshop' })),
+      Story.message(Learning.Picked({ room: 'workshop', round: 0, step: 0, choice: 'n0:4' })),
+      Story.message(Learning.Next({ room: 'workshop', round: 0 })),
+      Story.model(next => expect(next.earlyLearning.workshop.game).toBe('towerBuilders')),
+      Story.message(Learning.Switched({ room: 'workshop', round: 0, game: 'bridgeBuilder' })),
+      Story.message(Learning.Switched({ room: 'workshop', round: 1, game: 'towerBuilders' })),
+      Story.model(next => expect(next.earlyLearning.workshop.history.length).toBeGreaterThan(0)),
+      Story.Command.expectNone(),
+    )
   })
 
   it('accepts two different objects tapped at the same time without counting one twice', () => {
@@ -100,12 +114,13 @@ describe('early learning rooms', () => {
   it('keeps Teddy’s outfits when moving between make-believe activities', () => {
     const room = 'teddy'
     Story.story(quietUpdate, Story.with(Learning.init()),
-      Story.message(Learning.Picked({ room, round: 0, step: 0, choice: 'coat' })),
-      Story.message(Learning.Next({ room, round: 0 })),
+      Story.message(Learning.Switched({ room, round: 0, game: 'dressWeather' })),
+      Story.message(Learning.Picked({ room, round: 1, step: 0, choice: 'coat' })),
+      Story.message(Learning.Next({ room, round: 1 })),
       Story.model(model => expect(model.teddy).toMatchObject({ game: 'dressWeather', history: ['coat'] })),
-      Story.message(Learning.Switched({ room, round: 0, game: 'feelingsFaces' })),
-      Story.message(Learning.Picked({ room, round: 1, step: 0, choice: 'sad' })),
-      Story.message(Learning.Switched({ room, round: 1, game: 'dressWeather' })),
+      Story.message(Learning.Switched({ room, round: 1, game: 'feelingsFaces' })),
+      Story.message(Learning.Picked({ room, round: 2, step: 0, choice: 'sad' })),
+      Story.message(Learning.Switched({ room, round: 2, game: 'dressWeather' })),
       Story.model(model => expect(model.teddy).toMatchObject({ game: 'dressWeather', history: ['coat'], turn: 0 })),
       Story.Command.expectNone(),
     )
@@ -120,6 +135,7 @@ describe('early learning rooms', () => {
       Scene.Mount.resolve({ name: 'earlyLearningDrag' }, Learning.SoundPlayed()),
       Scene.click(spin),
       Scene.expect(Scene.role('group', { name: t(earlyLearningCatalogue.spinToMatch.title) })).toExist(),
+      Scene.Mount.resolve({ name: 'earlyLearningTurntable' }, Learning.SoundPlayed()),
       Scene.Command.expectNone(),
     )
   })

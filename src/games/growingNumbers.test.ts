@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 import { Scene, Story } from 'foldkit/test'
 
 import * as GrowingNumbers from './growingNumbers'
-import { cropGroups, gardenTotal } from './growingNumbersGarden'
+import { bedGrid, gardenTotal } from './growingNumbersGarden'
 import { t, tf } from '../i18n'
 import * as Speech from '../speech'
 
@@ -36,9 +36,12 @@ describe('Growing Numbers', () => {
     )
   })
 
-  it('groups a large bed into exact base-ten bundles and clamps oversized harvests', () => {
-    expect(cropGroups(237).map(group => group.size)).toEqual([100, 100, 10, 10, 10, 1, 1, 1, 1, 1, 1, 1])
-    expect(cropGroups(999)).toHaveLength(27)
+  it('lays plants out in wide beds and clamps oversized harvests', () => {
+    for (const count of [10, 237, 999]) {
+      const { columns, rows, tail } = bedGrid(count)
+      expect(columns).toBeGreaterThan(rows)
+      expect(columns * (rows - Number(tail > 0)) + tail).toBe(count)
+    }
     const seeded = { ...GrowingNumbers.init, garden: {
       ...GrowingNumbers.init.garden, beds: { ...GrowingNumbers.init.garden.beds, strawberry: 2 },
     } }
@@ -54,6 +57,35 @@ describe('Growing Numbers', () => {
       Story.model(model => expect(gardenTotal(model.garden)).toBe(0)),
       Story.Command.expectNone(),
     )
+  })
+
+  it('renders ten individual plants and clears them from the header restart button', () => {
+    const bed = Scene.role('button', { name: tf('growingGardenPlantBed', 'en', t('growingGardenSunflowers'), '0') })
+    Scene.scene({ update: GrowingNumbers.update, view: (model: GrowingNumbers.Model) => GrowingNumbers.view(model, 'en', true) },
+      Scene.with(GrowingNumbers.init),
+      Scene.click(Scene.role('button', { name: '+10' })),
+      Scene.click(bed),
+      Scene.expectAll(Scene.all.selector('.growing-numbers-plant')).toHaveCount(10),
+      Scene.click(Scene.role('button', { name: t('growingGardenClear') })),
+      Scene.expectAll(Scene.all.selector('.growing-numbers-plant')).toHaveCount(0),
+      Scene.Command.expectNone(),
+    )
+  })
+
+  it('restarts just the current series in Explore and ignores a cancelled Quiz flight', () => {
+    const initial = { ...GrowingNumbers.init, mode: 'explore' as const, puzzleIndex: 1, revealedTermCounts: [4, 5, 3, 2] }
+    Scene.scene({ update: GrowingNumbers.update, view: (model: GrowingNumbers.Model) => GrowingNumbers.view(model, 'en', true) },
+      Scene.with(initial),
+      Scene.click(Scene.role('button', { name: t('growingNumbersRestart') })),
+      Scene.expectAll(Scene.all.selector('.growing-numbers-term')).toHaveCount(1),
+      Scene.Command.expectNone(),
+    )
+    const [restarted] = GrowingNumbers.update(initial, GrowingNumbers.Restart())
+    expect(restarted.revealedTermCounts).toEqual([4, 1, 3, 2])
+    const quiz = { ...initial, mode: 'quiz' as const, status: 'correct' as const, animationPending: true, animationToken: 4 }
+    const [reset] = GrowingNumbers.update(quiz, GrowingNumbers.Restart())
+    expect(reset).toMatchObject({ animationPending: false, animationToken: 5, status: 'choosing' })
+    expect(GrowingNumbers.update(reset, GrowingNumbers.FinishGrowth({ puzzleIndex: 1, token: 4 }))).toEqual([reset, []])
   })
 
   it('speaks the live garden total with the selected language and voice settings', async () => {
@@ -419,6 +451,16 @@ describe('Growing Numbers', () => {
       Scene.expectAll(Scene.all.selector('.growing-numbers-term .growing-numbers-dot')).toHaveCount(100),
       Scene.expect(Scene.selector('.growing-numbers-term[data-term-index="99"][data-total="10000"]')).toExist(),
       Scene.expect(Scene.role('button', { name: t('growingNumbersRevealNext') })).toBeEnabled(),
+      Scene.Command.expectNone(),
+    )
+  })
+
+  it('wraps long counting rows and paints exactly the partial last row', () => {
+    const last = '.growing-numbers-term[data-total="49"]'
+    Scene.scene({ update: GrowingNumbers.update, view: GrowingNumbers.view },
+      Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, mode: 'explore', revealedTermCounts: [49, 1, 1, 1] }),
+      Scene.expect(Scene.selector(`${last} svg`)).toHaveAttr('viewBox', '0 0 200 100'),
+      Scene.expect(Scene.selector(`${last} rect[y="80"]`)).toHaveAttr('width', '180'),
       Scene.Command.expectNone(),
     )
   })

@@ -63,8 +63,8 @@
   --studio-rim: #7991bf;
   color: var(--studio-dial);
   padding: 0;
-  touch-action: manipulation;
-  cursor: pointer;
+  touch-action: none;
+  cursor: grab;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -77,9 +77,22 @@
   display: block;
   width: 76%;
   height: 76%;
-  transform: rotate(var(--studio-needle-angle));
+  transform: rotate(var(--studio-drag-angle, var(--studio-needle-angle)));
   transition: transform 250ms cubic-bezier(.24,.67,.37,1.18);
   filter: drop-shadow(0 .1em .05em #2d304b36);
+}
+.picture-studio-dial[data-dial-moving] { cursor: grabbing; }
+.picture-studio-dial[data-dial-moving] .picture-studio-needle { transition: none; }
+.picture-studio-linked { display: flex; align-items: center; gap: .65rem; color: var(--studio-paper); margin-top: .7rem; }
+.picture-studio-linked span:has(svg) {
+  width: clamp(2.8rem, 13vw, 4.2rem);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #eee4ba;
+  border: 3px dashed #ab8769;
+  color: #77529c;
 }
 
 .picture-studio-handle, .picture-studio-equals {

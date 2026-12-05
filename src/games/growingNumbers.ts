@@ -6,7 +6,7 @@ import { m } from 'foldkit/message'
 import { boing, chime } from '../audio'
 import { t, type StringKey } from '../i18n'
 import { speak, type SpeechOptions } from '../speech'
-import { GardenMessage, GardenModel, initialGarden, SoundPlayed, updateGarden, viewGarden } from './growingNumbersGarden'
+import { ClearGarden, GardenMessage, GardenModel, gardenTotal, initialGarden, SoundPlayed, updateGarden, viewGarden } from './growingNumbersGarden'
 
 export { ClearGarden, HearGardenTotal, SetGardenAmount, SetGardenTool, SoundPlayed, TendCrop } from './growingNumbersGarden'
 
@@ -450,8 +450,9 @@ export const NextPuzzle = m('GrowingNumbersNextPuzzle')
 export const PreviousPuzzle = m('GrowingNumbersPreviousPuzzle')
 export const SetMode = m('GrowingNumbersSetMode', { mode: GameMode })
 export const RevealNext = m('GrowingNumbersRevealNext')
+export const Restart = m('GrowingNumbersRestart')
 export const SequenceScrolled = m('GrowingNumbersSequenceScrolled', { puzzleIndex: S.Number, revealedTermCount: S.Number })
-export const Message = S.Union([ChooseGrowth, FinishGrowth, NextPuzzle, PreviousPuzzle, SetMode, RevealNext, SequenceScrolled, SoundPlayed, GardenMessage])
+export const Message = S.Union([ChooseGrowth, FinishGrowth, NextPuzzle, PreviousPuzzle, SetMode, RevealNext, Restart, SequenceScrolled, SoundPlayed, GardenMessage])
 export type Message = typeof Message.Type
 
 type SequenceScrolledMessage = typeof SequenceScrolled.Type
@@ -656,6 +657,14 @@ export const update = (
         ...(muted ? [] : [speak(spokenNumber(total, language), SoundPlayed(), { ...speech, lang: language })]),
       ]]
     }
+    case 'GrowingNumbersRestart': {
+      if (model.mode === 'garden') return [model, []]
+      const next = resetPuzzle(model, model.puzzleIndex)
+      if (model.mode === 'quiz') return [next, []]
+      const revealedTermCounts = [...next.revealedTermCounts]
+      revealedTermCounts[next.puzzleIndex] = 1
+      return [{ ...next, revealedTermCounts }, []]
+    }
     case 'GrowingNumbersSequenceScrolled': return [model, []]
     case 'GrowingNumbersSoundPlayed': return [model, []]
   }
@@ -668,11 +677,17 @@ export const view = (model: Model, language: string = 'en', muted: boolean = fal
       h.div([h.Class('growing-numbers-heading')], [
         h.h1([h.Class('title')], [translate('growingNumbersTitle', language)]),
         h.div([h.Class('growing-numbers-modes'), h.Attribute('role', 'group'), h.AriaLabel(translate('growingNumbersTitle', language))],
-          GameMode.literals.map(mode => h.button([
+          [...GameMode.literals.map(mode => h.button([
             h.Class(`growing-numbers-mode${model.mode === mode ? ' growing-numbers-mode--active' : ''}`),
             h.Type('button'), h.AriaLabel(t(modeDetails[mode].label, language)), h.AriaPressed(String(model.mode === mode)),
             h.OnClick(SetMode({ mode })),
-          ], [h.span([h.AriaHidden(true)], [modeDetails[mode].icon])]))),
+          ], [h.span([h.AriaHidden(true)], [modeDetails[mode].icon])])), h.button([
+            h.Class('growing-numbers-mode'), h.Type('button'),
+            h.AriaLabel(t(model.mode === 'garden' ? 'growingGardenClear' : 'growingNumbersRestart', language)),
+            h.OnClick(model.mode === 'garden' ? ClearGarden() : Restart()),
+            h.Disabled(model.mode === 'garden' ? gardenTotal(model.garden) === 0
+              : model.mode === 'explore' ? normalizedRevealedTermCount(model) === 1 : model.status === 'choosing'),
+          ], [h.span([h.AriaHidden(true)], ['↺'])])]),
       ]),
       ...content,
     ]),
@@ -691,15 +706,39 @@ export const view = (model: Model, language: string = 'en', muted: boolean = fal
     return { width: Math.max(bounds.width, next.width), height: Math.max(bounds.height, next.height) }
   }, { width: 1, height: 1 })
   const answerViewBox = `0 0 ${answerBounds.width * 20} ${answerBounds.height * 20}`
-  const circle = (cell: UnitCell, className: string, key: string, flightIndex?: number) => h.circle([
-    h.Key(key), h.Class(className), h.Cx(String(cell.x * 20 + 10)), h.Cy(String(cell.y * 20 + 10)), h.R('7'),
-    ...(flightIndex === undefined ? [] : [h.Style({ '--flight-delay': `${flightDelayFor(flightIndex)}ms` })]),
-  ], [])
-  const figure = (cells: readonly UnitCell[], className: string, viewBox: string) => h.svg([
-    h.Class('growing-numbers-figure'), h.ViewBox(viewBox), h.Attribute('aria-hidden', 'true'), h.Attribute('focusable', 'false'),
-  ], cells.map((cell, index) => circle(cell, className, `${cellKey(cell)}:${index}`)))
+  const plot = (viewBox: string, spread: boolean) => {
+    const [left = 0, top = 0, width = 20, height = 20] = viewBox.split(' ').map(Number)
+    return {
+      attrs: [h.Class('growing-numbers-figure'), h.AriaHidden(true), h.Attribute('focusable', 'false'),
+        ...(spread ? [h.Attribute('data-spread', ''), h.Style({ '--dot-cols': String(width / 20), '--dot-rows': String(height / 20) })] : [h.ViewBox(viewBox)])],
+      dot: (cell: UnitCell, className: string, key: string, flightIndex?: number) => {
+        const x = cell.x * 20 + 10
+        const y = cell.y * 20 + 10
+        return h.circle([
+          h.Key(key), h.Class(className), h.R('8'),
+          h.Cx(spread ? `${100 * (x - left) / width}%` : String(x)),
+          h.Cy(spread ? `${100 * (y - top) / height}%` : String(y)),
+          ...(flightIndex === undefined ? [] : [h.Style({ '--flight-delay': `${flightDelayFor(flightIndex)}ms` })]),
+        ], [])
+      },
+    }
+  }
+  const keepShape = puzzle.kind === 'squares'
+  const quizPlot = plot(sequenceViewBox, !keepShape)
+  const figure = (cells: readonly UnitCell[], className: string, viewBox: string) => {
+    const diagram = plot(viewBox, !keepShape)
+    return h.svg(diagram.attrs, cells.map((cell, index) => diagram.dot(cell, className, `${cellKey(cell)}:${index}`)))
+  }
   const sequenceFigure = (total: number, index: number) => {
-    const grid = sequenceGridForTotal(puzzle.kind, total)
+    const wraps = puzzle.kind === 'counting' || puzzle.kind === 'odds'
+    const columns = wraps ? Math.min(total, Math.ceil(Math.sqrt(2 * total))) : 0
+    if (wraps && total <= 48) {
+      const cells = Array.from({ length: total }, (_, position) => ({
+        x: position % columns, y: Math.floor(position / columns),
+      }))
+      return figure(cells, 'growing-numbers-dot', figureViewBox(cells))
+    }
+    const grid = wraps ? { columns, rows: Math.ceil(total / columns) } : sequenceGridForTotal(puzzle.kind, total)
     if (!grid) {
       const cells = cellsForTotal(puzzle.kind, total)
       return figure(cells, 'growing-numbers-dot', figureViewBox(cells))
@@ -707,6 +746,7 @@ export const view = (model: Model, language: string = 'en', muted: boolean = fal
     const patternId = `growing-numbers-grid-${model.puzzleIndex}-${index}`
     const width = grid.columns * 20
     const height = grid.rows * 20
+    const tail = wraps ? total % grid.columns : 0
     return h.svg([
       h.Class('growing-numbers-figure'), h.ViewBox(`0 0 ${width} ${height}`),
       h.Attribute('aria-hidden', 'true'), h.Attribute('focusable', 'false'),
@@ -715,9 +755,10 @@ export const view = (model: Model, language: string = 'en', muted: boolean = fal
         h.pattern([
           h.Id(patternId), h.X('0'), h.Y('0'), h.Width('20'), h.Height('20'),
           h.Attribute('patternUnits', 'userSpaceOnUse'),
-        ], [h.circle([h.Class('growing-numbers-dot'), h.Cx('10'), h.Cy('10'), h.R('7')], [])]),
+        ], [h.circle([h.Class('growing-numbers-dot'), h.Cx('10'), h.Cy('10'), h.R('8')], [])]),
       ]),
-      h.rect([h.X('0'), h.Y('0'), h.Width(String(width)), h.Height(String(height)), h.Fill(`url(#${patternId})`)], []),
+      h.rect([h.Width(String(width)), h.Height(String(height - (tail ? 20 : 0))), h.Fill(`url(#${patternId})`)], []),
+      ...(tail ? [h.rect([h.Y(String(height - 20)), h.Width(String(tail * 20)), h.Height('20'), h.Fill(`url(#${patternId})`)], [])] : []),
     ])
   }
   const quiz = model.mode === 'quiz'
@@ -738,7 +779,7 @@ export const view = (model: Model, language: string = 'en', muted: boolean = fal
         h.Attribute('dir', 'ltr'),
         h.DataAttribute('puzzle-index', String(puzzleIndex)),
         h.DataAttribute('revealed-term-count', String(revealedTermCount)),
-        h.Style({ '--growing-numbers-columns': String(puzzle.terms.length) }),
+        h.Style({ '--growing-numbers-columns': String(puzzle.terms.length) }), h.Key(`${puzzle.kind}-${model.mode}`),
       ], [
         ...(quiz
           ? [
@@ -751,9 +792,9 @@ export const view = (model: Model, language: string = 'en', muted: boolean = fal
                 h.Key(`${puzzle.kind}:${model.status}:${model.animationPending}`),
                 h.Attribute('aria-busy', flying ? 'true' : 'false'),
               ], [
-                h.svg([h.Class('growing-numbers-figure'), h.ViewBox(sequenceViewBox), h.Attribute('aria-hidden', 'true'), h.Attribute('focusable', 'false')], [
-                  ...priorCells.map((cell, index) => circle(cell, 'growing-numbers-dot growing-numbers-dot--old', `old:${cellKey(cell)}:${index}`)),
-                  ...newCells.map((cell, index) => circle(
+                h.svg(quizPlot.attrs, [
+                  ...priorCells.map((cell, index) => quizPlot.dot(cell, 'growing-numbers-dot growing-numbers-dot--old', `old:${cellKey(cell)}:${index}`)),
+                  ...newCells.map((cell, index) => quizPlot.dot(
                     cell,
                     flying
                       ? 'growing-numbers-dot growing-numbers-dot--arriving'
