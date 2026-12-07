@@ -1147,12 +1147,10 @@ const _update = (
       TarotShuffleFinished: msg => updateTarot(model, msg),
       TarotFeedbackFinished: msg => updateTarot(model, msg),
       ClickedEarlyLearning: ({ room }) => model.page._tag === 'PageEarlyLearning' && model.page.room === room
-        ? [model, []] : updateEarlyLearning({ ...model, page: PageEarlyLearning({ room }) },
-          EarlyLearning.Prompted({ room, round: model.earlyLearning[room].round })),
+        ? [model, []] : [{ ...model, page: PageEarlyLearning({ room }) }, []],
       EarlyLearningPicked: msg => updateEarlyLearning(model, msg),
       EarlyLearningReady: msg => updateEarlyLearning(model, msg),
       EarlyLearningNext: msg => updateEarlyLearning(model, msg),
-      EarlyLearningPrompted: msg => updateEarlyLearning(model, msg),
       EarlyLearningSwitched: msg => updateEarlyLearning(model, msg),
       EarlyLearningSoundPlayed: () => [model, []],
       ClickedPicnicBasket: () => model.page._tag === 'PagePicnicBasket'

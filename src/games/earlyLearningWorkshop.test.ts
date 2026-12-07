@@ -2,7 +2,7 @@ import { Story } from 'foldkit/test'
 import { describe, expect, it } from 'vitest'
 import * as Learning from './earlyLearning'
 import { workshopTrials } from './earlyLearningWorkshop'
-import { timberFor, timberTrial, timberWidth } from './earlyLearningWorkshopBuild'
+import { selectedTimber, timberFor, timberTrial, timberWidth } from './earlyLearningWorkshopBuild'
 
 const build = (...actions: string[]): readonly string[] => actions.reduce(timberTrial().freePlay!, [] as readonly string[])
 
@@ -20,14 +20,29 @@ describe('Build & Roll', () => {
     expect(moved.find(piece => piece.id === 0)).toMatchObject({ x: 7, y: 0 })
   })
 
-  it('keeps the pieces for the knockdown animation and starts a new build on the next drop', () => {
-    const timber = timberTrial().freePlay!
+  it('selects a stock size without placing it and consumes the selection after choosing a lane', () => {
+    const play = timberTrial().freePlay!
+    const selected = play([], 'stock:2')
+    expect(selectedTimber(selected)).toBe('2')
+    expect(timberFor(selected)).toEqual([])
+    const dropped = play(selected, 'n2:4')
+    expect(selectedTimber(dropped)).toBeUndefined()
+    expect(timberFor(dropped)).toEqual([{ id: 0, grain: 2, x: 3, y: 0 }])
+  })
+
+  it('keeps the pieces until the wrecking ball finishes and only scores a tall enough tower', () => {
+    const trial = timberTrial()
+    const timber = trial.freePlay!
     const before = build('n0:4', 'n0:4', 'n0:4')
     const knocked = timber(before, 'knock')
     expect(knocked[0]).toBe('spill')
     expect(timberFor(knocked)).toEqual(timberFor(before))
-    expect(timber(knocked, 'reset')).toEqual([])
-    expect(timberFor(timber(knocked, 'n2:1'))).toEqual([{ id: 0, grain: 2, x: 0, y: 0 }])
+    expect(timber(knocked, 'knock')).toBe(knocked)
+    expect(timber(knocked, 'n2:1')).toBe(knocked)
+    expect(trial.achieved!(knocked)).toBe(false)
+    expect(trial.achieved!(timber(knocked, 'wreck-finished'))).toBe(true)
+    expect(timber(before, 'wreck-finished')).toBe(before)
+    expect(timberTrial(1).failed!(timber(knocked, 'wreck-finished'))).toBe(true)
   })
 
   it('restores a construction when leaving the yard and ignores invalid drops', () => {
@@ -43,17 +58,45 @@ describe('Build & Roll', () => {
     )
   })
 
-  it('lets planks fill every bridge gap in either order before the turtle can cross', () => {
-    const first = workshopTrials.bridgeBuilder(0, 0)
-    const later = workshopTrials.bridgeBuilder(3, 3)
-    expect(first.answer).toHaveLength(3)
-    expect(later.answer).toHaveLength(6)
-    const place = later.freePlay!
+  it('retries after short builds and raises the flag only after completing the goal', () => {
+    const room = 'workshop'
+    const update = (model: Learning.Model, message: Learning.Message) => Learning.update(model, message, 'en', true, {})
+    const choose = (round: number, step: number, choice: string) => Story.message(Learning.Picked({ room, round, step, choice }))
+    Story.story(update, Story.with(Learning.init()),
+      choose(0, 0, 'n0:4'),
+      choose(0, 1, 'knock'),
+      Story.message(Learning.Next({ room, round: 0 })),
+      Story.model(model => expect(model.workshop.history[0]).toBe('spill')),
+      choose(0, 2, 'wreck-finished'),
+      Story.message(Learning.Next({ room, round: 0 })),
+      Story.model(model => expect(model.workshop).toMatchObject({ turn: 0, round: 1, history: [] })),
+      choose(1, 0, 'n0:4'),
+      choose(1, 1, 'n1:4'),
+      choose(1, 2, 'n2:4'),
+      choose(1, 3, 'knock'),
+      choose(0, 4, 'wreck-finished'),
+      Story.model(model => expect(model.workshop.history[0]).toBe('spill')),
+      choose(1, 4, 'wreck-finished'),
+      Story.message(Learning.Next({ room, round: 1 })),
+      Story.model(model => expect(model.workshop).toMatchObject({ turn: 1, round: 2, history: [] })),
+      Story.Command.expectNone(),
+    )
+  })
+
+  it('allows different bridges, rejects an overlap, and lets the turtle recover from a gap', () => {
+    const trial = workshopTrials.bridgeBuilder(0)
+    const place = trial.freePlay!
     const empty: readonly string[] = []
-    expect(place(empty, 'cross')).toBe(empty)
-    const deck = [...later.answer].reverse().reduce(place, empty)
-    expect(later.achieved!(deck)).toBe(false)
-    expect(place(deck, later.answer[0]!)).toBe(deck)
-    expect(later.achieved!(place(deck, 'cross'))).toBe(true)
+    expect(place(empty, 'cross')).toEqual(['splash'])
+    const start = place(empty, '0:2')
+    expect(place(start, '1:1')).toBe(start)
+    expect(trial.rejected?.(start, '1:1')).toBe(true)
+    expect(trial.achieved?.(['1:0', '0:2', 'cross'].reduce(place, empty))).toBe(true)
+    expect(trial.achieved?.(['0:2', 'cross', '2:0', '4:1', 'cross'].reduce(place, empty))).toBe(true)
+    expect(trial.achieved?.(['0:2', 'remove:0', '0:0', '3:3', 'cross'].reduce(place, empty))).toBe(true)
+    for (let turn = 0; turn < 20; turn++) {
+      const varied = workshopTrials.bridgeBuilder(turn)
+      expect(varied.achieved?.(varied.answer.reduce(varied.freePlay!, empty))).toBe(true)
+    }
   })
 })

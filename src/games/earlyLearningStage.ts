@@ -8,6 +8,7 @@ export interface EarlyLearningStageProps {
   readonly step: number
   readonly preview: boolean
   readonly won: boolean
+  readonly failed?: boolean
   readonly wrong: string | null
   readonly trial: LearningTrial
   readonly language: string

@@ -46,7 +46,7 @@ export const pondLantern = <Message>(pick: (id: string, step: number) => Message
         lantern.style.setProperty('--pond-lantern-x', `${dx}px`)
         lantern.style.setProperty('--pond-lantern-y', `${dy}px`)
         const next = { x: sweep.center.x + dx, y: sweep.center.y + dy }
-        const available = Number(lantern.dataset.pondLimit) - Number(stage.dataset.earlyStep)
+        const available = Number(lantern.dataset.pondLimit) - Number(lantern.dataset.pondCount ?? stage.dataset.earlyStep)
         for (const fly of host.querySelectorAll<HTMLElement>('[data-pond-fly]:not(:disabled)')) {
           if (sweep.hits.size >= available) break
           const id = fly.dataset.pondFly

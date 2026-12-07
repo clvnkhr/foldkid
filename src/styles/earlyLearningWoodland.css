@@ -151,6 +151,29 @@
 .woodland-search-progress span[data-found='false'] svg { opacity: .32; filter: grayscale(1); }
 .woodland-search-progress span[data-found='true'] svg { animation: woodland-bunny-stamp 360ms cubic-bezier(.2,.7,.2,1.4); }
 
+.woodland-chances {
+  position: absolute;
+  z-index: 7;
+  inset: .7rem .7rem auto auto;
+  display: flex;
+  gap: .15rem;
+  padding: .22rem;
+  border-radius: 1rem;
+  background: #324e40e8;
+  color: #ffdb80;
+  pointer-events: none;
+}
+.woodland-chances > span {
+  display: grid;
+  place-items: center;
+  width: 1.55rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ffffff2e;
+  font-size: 1.04rem;
+}
+.woodland-chances > span[data-spent='true'] { color: #e0dbca; background: #142f25; }
+
 @keyframes woodland-bunny-hide {
   0% { opacity: 0; transform: translate(calc(-50% + var(--woodland-run)), -160%) scale(.66); }
   8% { opacity: 1; }
@@ -173,7 +196,7 @@
   z-index: 2;
   display: grid;
   place-items: center;
-  left: 50%;
+  left: var(--woodland-animal-x);
   bottom: 53%;
   min-width: 4rem;
   height: 1.24em;
@@ -181,13 +204,22 @@
   line-height: 1;
   text-shadow: 0 .2rem .08rem #3a514a6a;
   transform: translateX(-50%);
+  border: 2px solid transparent;
+  border-radius: .8rem;
+  background: transparent;
+  padding: 0;
   user-select: none;
   -webkit-user-select: none;
   transition: left 480ms cubic-bezier(.25,.7,.2,1), bottom 480ms cubic-bezier(.4,.65,.2,1), scale 480ms ease-out;
 }
 
 .woodland-roaming-animal[data-early-drag] { cursor: grab; touch-action: none; }
-.woodland-field[data-won='true'] .woodland-roaming-animal { left: var(--woodland-home); bottom: 19%; scale: .7; pointer-events: none; }
+.woodland-roaming-animal:is([aria-pressed='true'], :focus-visible) {
+  border-color: #fff3bd;
+  background: #fff3bd66;
+  box-shadow: 0 .12rem .45rem #34544244;
+}
+.woodland-roaming-animal[data-homed='true'] { left: var(--woodland-home); bottom: 22%; scale: .66; pointer-events: none; }
 
 .woodland-habitat {
   --habitat-low: #6e9779;
@@ -209,6 +241,8 @@
 .woodland-habitat[data-habitat='ice'] { --habitat-low: #9bbdd9; --habitat-high: #e1f7ef; }
 .woodland-habitat > span:first-child { display: block; width: min(85%, 6rem); aspect-ratio: 1; }
 .woodland-habitat[data-retry='true'] > span:first-child { animation: woodland-rustle 330ms ease-in-out; }
+.woodland-habitat[aria-pressed='true'] { outline: 3px solid #fff1b9; outline-offset: 2px; }
+:is(.woodland-habitat, .woodland-roaming-animal)[data-ready='true'] { outline: 2px dashed #fff1b9; outline-offset: 2px; }
 
 .woodland-action-mark {
   position: absolute;
@@ -294,8 +328,8 @@
   opacity: .68;
 }
 .woodland-night-animal > span:first-child { opacity: 0; transition: opacity .14s ease; }
-.woodland-night-animal:is([data-lit], [data-found='true'], :focus-visible) > span:first-child { opacity: 1; }
-.woodland-night-animal:is([data-lit], [data-found='true'], :focus-visible)::before { opacity: 0; }
+.woodland-night-animal:is([data-lit], [data-seen='true']) > span:first-child { opacity: 1; }
+.woodland-night-animal:is([data-lit], [data-seen='true'])::before { opacity: 0; }
 .woodland-night-animal[data-found='true'] { background: radial-gradient(#ffeba181, transparent 66%); }
 .woodland-night-animal[data-found='true'] > span:first-child { animation: woodland-rustle 270ms ease-out; }
 .woodland-night-animal[data-retry='true'] > span:first-child { animation: woodland-rustle .3s ease-in-out; }

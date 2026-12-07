@@ -9,7 +9,7 @@ describe('extra picture games', () => {
       expect(trial.answer.length).toBeGreaterThan(0)
       expect(new Set(trial.choices.map(choice => choice.id)).size).toBe(trial.choices.length)
       for (const id of trial.answer) expect(trial.choices.some(choice => choice.id === id)).toBe(true)
-      expect(trial.choices.length).toBeLessThanOrEqual(12)
+      expect(trial.choices.filter(({ id }) => id.startsWith('select:')).length).toBeLessThanOrEqual(4)
     }
   })
 
@@ -20,7 +20,8 @@ describe('extra picture games', () => {
       const other = String((Number(target) + 1) % 4)
       expect(trial.achieved?.([])).toBe(false)
       expect(trial.achieved?.(trial.freePlay!([], other))).toBe(false)
-      expect(trial.achieved?.(trial.freePlay!([], target))).toBe(true)
+      expect(trial.failed?.([other, 'check'].reduce(trial.freePlay!, [] as readonly string[]))).toBe(true)
+      expect(trial.achieved?.(trial.answer.reduce(trial.freePlay!, [] as readonly string[]))).toBe(true)
       expect(trial.scene).toHaveLength(round < 2 ? 2 : 4)
     }
   })
@@ -31,7 +32,10 @@ describe('extra picture games', () => {
       const correct = trial.choices.find(choice => choice.id === trial.answer[0])!
       expect(trial.scene[0]).toMatchObject({ symbol: correct.picture.symbol, style: 'left-half' })
       expect(correct.picture.style).toBe('right-half')
-      expect(trial.successScene?.[0]?.symbol).toBe(correct.picture.symbol)
+      const empty: readonly string[] = []
+      expect(trial.achieved?.([...trial.answer].reverse().reduce(trial.freePlay!, empty))).toBe(true)
+      const misfits = trial.choices.filter(choice => /^\d+:0$/.test(choice.id) && !trial.answer.includes(choice.id)).slice(0, 2)
+      expect(trial.failed?.(misfits.map(choice => choice.id).reduce(trial.freePlay!, empty))).toBe(true)
     }
   })
 })

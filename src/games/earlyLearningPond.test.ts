@@ -19,21 +19,28 @@ describe('Number Pond activities', () => {
     }
   })
 
-  it('asks for a subset of fireflies and accepts any of them', () => {
+  it('accepts any combination of fireflies and permits releasing an extra one before checking the count', () => {
     const trial = pondTrials.fireflyCount(7, 7)
-    expect(trial.unordered).toBe('any')
-    expect(trial.answer.length).toBeLessThan(trial.choices.length)
-    expect(trial.spokenCounts?.at(-1)).toBe(trial.answer.length)
+    const goal = Number(trial.scene[0]?.symbol)
+    const play = trial.freePlay!
+    const caught = Array.from({ length: goal + 1 }, (_, index) => String(index + 1)).reduce(play, [] as readonly string[])
+    expect(trial.spokenCount?.(caught)).toBe(goal + 1)
+    expect(trial.failed?.(play(caught, 'seal'))).toBe(true)
+    expect(trial.achieved?.(play(play(caught, 'release:1'), 'seal'))).toBe(true)
   })
 
   it('moves on to multiple berries per plate with a count for each serving', () => {
     const trial = pondTrials.snackPlates(5, 5)
     expect(trial.unordered).toBe(true)
     expect(trial.scene[0]?.count).toBe(3)
-    expect(trial.answer).toHaveLength(trial.choices.length * 3)
-    for (const plate of trial.choices) {
+    const plates = Number(trial.scene[1]?.symbol)
+    expect(trial.answer).toHaveLength(plates * 3 + 1)
+    for (const plate of trial.choices.slice(0, plates)) {
       expect(trial.answer.filter(id => id === plate.id)).toHaveLength(3)
     }
+    const overfull = ['0', '0', '0', '0'].reduce(trial.freePlay!, [] as readonly string[])
+    expect(trial.failed?.(trial.freePlay!(overfull, 'serve'))).toBe(true)
+    expect(trial.spokenCount?.(trial.freePlay!(overfull, 'take:0'))).toBe(3)
   })
 
   it('counts prefilled honey as well as the cells the child fills', () => {
@@ -41,14 +48,18 @@ describe('Number Pond activities', () => {
     expect(trial.unordered).toBe(true)
     expect(trial.scene[0]?.filled).toBe(3)
     expect(trial.answer).toHaveLength(4)
-    expect(trial.spokenCounts).toEqual([4, 5, 6, 7])
+    expect(trial.spokenCount?.([trial.answer[0]!])).toBe(4)
+    const filled = trial.choices.filter(choice => !trial.answer.includes(choice.id)).slice(0, 2)
+    expect(trial.failed?.(filled.map(choice => choice.id).reduce(trial.freePlay!, [] as readonly string[]))).toBe(true)
   })
 
-  it('shuffles the pads and adds more numbers to order over time', () => {
+  it('shuffles the pads, allows both short and long hops, and penalizes overshooting', () => {
     const trial = pondTrials.lilyPadNumbers(5, 5)
     expect(trial.choices.map(choice => choice.id)).not.toEqual(trial.answer)
-    expect(trial.answer).toEqual(['1', '2', '4', '5', '6', '7'])
-    expect(trial.spokenCounts).toEqual([1, 2, 4, 5, 6, 7])
+    expect(trial.answer).toEqual(['1', '2', '3', '4', '5', '6'])
+    const play = trial.freePlay!
+    expect(trial.achieved?.(['2', '4', '6'].reduce(play, [] as readonly string[]))).toBe(true)
+    expect(trial.failed?.(['6', '5'].reduce(play, [] as readonly string[]))).toBe(true)
   })
 
   it('lets any ladybird cross the scale and wait in the tray again before balancing', () => {

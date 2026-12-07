@@ -1,7 +1,7 @@
 import { html } from 'foldkit/html'
 import { normalizeLanguage, t, tf } from '../i18n'
 import type { Message } from './earlyLearning'
-import { pondScaleLocations, type ScaleZone } from './earlyLearningPondDomain'
+import { pondMisses, pondMissLimit, pondPlaced, pondScaleLocations, type ScaleZone } from './earlyLearningPondDomain'
 import { pondLantern } from './earlyLearningPondLantern'
 import type { EarlyLearningStageProps } from './earlyLearningStage'
 
@@ -11,13 +11,14 @@ const honeyCenters = [[37, 36], [63, 36], [24, 55], [50, 55], [76, 55], [37, 74]
 
 export const pondStage = (props: EarlyLearningStageProps) => {
   const h = html<Message>()
-  const { game, round, step, trial, history, won, wrong, language, pick } = props
+  const { game, round, step, trial, history, won, failed, wrong, language, pick } = props
   const number = new Intl.NumberFormat(normalizeLanguage(language))
   const used = new Set(history)
   const actions = (id: string, name: string, finished = false, key = id) => [
     h.Key(key), h.Attribute('type', 'button'), h.Attribute('aria-label', name),
     h.Attribute('data-multitouch-revision', `${game}-${round}-${trial.unordered ? 'free' : step}`),
-    h.Attribute('data-wrong', String(wrong === id)), h.Disabled(finished || won), h.OnClick(pick(id)),
+    h.Attribute('data-wrong', String(wrong === id || history.at(-1) === `miss:${id}`)),
+    h.Disabled(finished || won || failed === true), h.OnClick(pick(id)),
   ]
   const position = (x: number, y: number) => h.Style({ '--pond-x': `${x}%`, '--pond-y': `${y}%` })
   const count = (current: number, total: number) => h.div([
@@ -55,16 +56,29 @@ export const pondStage = (props: EarlyLearningStageProps) => {
     h.Fill('none'), h.Stroke('currentColor'), h.StrokeWidth('2'), h.StrokeLinecap('round'),
     h.Attribute('stroke-dasharray', '2 5'), h.Attribute('vector-effect', 'non-scaling-stroke'),
   ], [])])
+  const misses = () => h.div([
+    h.Class('early-pond-misses'), h.Role('img'),
+    h.AriaLabel(tf('earlyLearningProgress', language, number.format(pondMissLimit - pondMisses(history)), number.format(pondMissLimit))),
+  ], [h.span([h.AriaHidden(true)], ['♥'.repeat(pondMissLimit - pondMisses(history)) + '♡'.repeat(pondMisses(history))])])
+  const check = (id: string) => h.button([
+    ...actions(id, t('earlyPondCheck', language)), h.Class('early-pond-check'),
+  ], [h.span([h.AriaHidden(true)], ['✓'])])
 
   const contents = () => {
     switch (game) {
-      case 'fireflyCount':
+      case 'fireflyCount': {
+        const caught = pondPlaced(history)
+        const flyChoices = trial.choices.slice(0, (trial.choices.length - 1) / 2)
         return [
-          reeds(), count(step, trial.answer.length),
+          reeds(), count(caught.length, Number(trial.scene[0]?.symbol)),
           h.div([h.Class('early-pond-lantern'), h.AriaHidden(true), h.Attribute('data-pond-lantern', ''),
-            h.Attribute('data-pond-limit', String(trial.answer.length)),
-          ], history.map(id => h.span([h.Key(id)], []))),
-          ...trial.choices.map(({ id, picture }, index) => {
+            h.Attribute('data-pond-limit', String(flyChoices.length)), h.Attribute('data-pond-count', String(caught.length)),
+          ], caught.map(id => h.span([h.Key(id)], []))),
+          h.button([
+            ...actions(`release:${caught.at(-1)}`, t('earlyPondRelease', language), !caught.length), h.Class('early-pond-release'),
+          ], [h.span([h.AriaHidden(true)], ['↶'])]),
+          check('seal'),
+          ...flyChoices.map(({ id, picture }, index) => {
             const [x, y] = fireflyPaths[index]!
             const lit = used.has(id)
             return h.button([
@@ -74,22 +88,34 @@ export const pondStage = (props: EarlyLearningStageProps) => {
             ], [h.span([h.Class('early-pond-firefly-light'), h.AriaHidden(true)], [])])
           }),
         ]
+      }
       case 'snackPlates': {
         const portions = trial.scene[0]?.count ?? 1
+        const plateCount = Number(trial.scene[1]?.symbol ?? 2)
+        const servedTotal = pondPlaced(history).length
+        const basket = plateCount * portions - servedTotal
         return [
-          count(step, trial.answer.length),
+          count(servedTotal, plateCount * portions),
           h.div([h.Class('early-pond-basket'), h.AriaHidden(true)],
-            Array.from({ length: Math.min(5, trial.answer.length - step) }, (_, index) => strawberry(String(step + index), true))),
-          h.div([h.Class('early-pond-plates')], trial.choices.map(({ id, picture }) => {
+            Array.from({ length: Math.min(5, basket) }, (_, index) => strawberry(String(servedTotal + index), true))),
+          check('serve'),
+          h.div([h.Class('early-pond-plates')], trial.choices.slice(0, plateCount).map(({ id, picture }) => {
             const served = history.filter(plate => plate === id).length
-            const full = served === portions
-            return h.button([
-              ...actions(id, tf('earlyLearningFilled', language, number.format(served), number.format(portions)), full),
-              h.Class('early-pond-plate'), h.Attribute('aria-pressed', String(full)), h.Attribute('data-early-drop', id),
-              h.AriaDescription(props.label(picture)),
-            ], Array.from({ length: portions }, (_, index) => index < served
-              ? strawberry(String(index))
-              : h.span([h.Key(String(index)), h.Class('early-pond-plate-mark'), h.AriaHidden(true)], ['·'])))
+            return h.div([h.Class('early-pond-setting'), h.Key(id)], [
+              h.button([
+                ...actions(id, tf('earlyLearningFilled', language, number.format(served), number.format(portions)), !basket),
+                h.Class('early-pond-plate'), h.Attribute('data-early-drop', id), h.Attribute('data-exact', String(served === portions)),
+                h.AriaDescription(props.label(picture)),
+              ], [
+                ...Array.from({ length: Math.max(portions, Math.min(3, served)) }, (_, index) => index < served
+                  ? strawberry(String(index))
+                  : h.span([h.Key(String(index)), h.Class('early-pond-plate-mark'), h.AriaHidden(true)], ['·'])),
+                ...(served > 3 ? [h.b([h.Class('early-pond-extra'), h.AriaHidden(true)], [number.format(served)])] : []),
+              ]),
+              h.button([
+                ...actions(`take:${id}`, t('earlyPondTakeBerry', language), !served), h.Class('early-pond-undo-berry'),
+              ], [h.span([h.AriaHidden(true)], ['↶'])]),
+            ])
           })),
         ]
       }
@@ -100,10 +126,11 @@ export const pondStage = (props: EarlyLearningStageProps) => {
           return [x, y + (trial.choices.length === 5 ? 7 : 0)]
         }
         const perch = [83, 17] as const
-        const flight = [perch, ...history.map(cellPoint)]
+        const collected = pondPlaced(history)
+        const flight = [perch, ...collected.map(cellPoint)]
         const [beeX, beeY] = flight.at(-1)!
         return [
-          count(prefilled + step, trial.choices.length),
+          count(prefilled + collected.length, trial.choices.length), misses(),
           trace(flight),
           h.div([h.Class('early-pond-bee'), h.Role('img'), h.AriaLabel(t('earlyPondBee', language)),
             position(beeX, beeY), h.Attribute('data-early-drag', 'bee')], [
@@ -121,7 +148,7 @@ export const pondStage = (props: EarlyLearningStageProps) => {
             const [x, y] = cellPoint(id)
             const filled = !trial.answer.includes(id) || used.has(id)
             return h.button([
-              ...actions(id, props.label(picture), filled), h.Class('early-pond-cell'), position(x, y),
+              ...actions(id, props.label(picture), used.has(id)), h.Class('early-pond-cell'), position(x, y),
               h.Attribute('aria-pressed', String(filled)), h.Attribute('data-early-drop', id),
             ], [h.span([h.AriaHidden(true)], [])])
           }),
@@ -129,10 +156,13 @@ export const pondStage = (props: EarlyLearningStageProps) => {
       }
       case 'lilyPadNumbers': {
         const dock = [11, 86] as const
-        const route = [dock, ...history.map(id => lilyPath[trial.choices.findIndex(choice => choice.id === id)]!)]
+        const visited = pondPlaced(history)
+        const route = [dock, ...visited.map(id => lilyPath[trial.choices.findIndex(choice => choice.id === id)]!)]
         const [frogX, frogY] = route.at(-1)!
+        const frogNumber = Number(visited.at(-1) ?? trial.scene[0]?.symbol)
+        const destination = Number(trial.scene[1]?.symbol)
         return [
-          reeds(), trace(route),
+          reeds(), trace(route), count(frogNumber, destination), misses(),
           ...trial.choices.map(({ id, picture }, index) => {
             const [x, y] = lilyPath[index]!
             const visited = used.has(id)
@@ -140,10 +170,12 @@ export const pondStage = (props: EarlyLearningStageProps) => {
               ...actions(id, props.label(picture), visited), h.Class('early-pond-pad'), position(x, y),
               h.Attribute('aria-pressed', String(visited)),
               h.Attribute('data-early-drop', id),
-              h.Attribute('data-next', String(id === trial.answer[step] && ((round === 0 && step === 0) || wrong !== null))),
+              h.Attribute('data-next', String(round < 2 && Number(id) > frogNumber && Number(id) <= frogNumber + 2)),
+              h.Attribute('data-goal', String(Number(id) === destination)),
             ], [
               h.span([h.AriaHidden(true)], [number.format(Number(picture.symbol))]),
-              ...(id === history.at(-1) ? [h.span([h.Key(String(step)), h.Class('early-pond-splash'), h.AriaHidden(true)], [])] : []),
+              ...(id === history.at(-1) || history.at(-1) === `miss:${id}`
+                ? [h.span([h.Key(String(step)), h.Class('early-pond-splash'), h.AriaHidden(true)], [])] : []),
             ])
           }),
           h.div([h.Class('early-pond-frog'), h.Role('img'), h.AriaLabel(t('earlyAnimalFrog', language)),

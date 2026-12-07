@@ -15,6 +15,7 @@ import { pondTrials } from './earlyLearningPondDomain'
 import { teddyStage } from './earlyLearningTeddy'
 import { teddyPlayTrials } from './earlyLearningTeddyPlay'
 import { woodlandStage } from './earlyLearningWoodland'
+import { studioStage } from './earlyLearningStudio'
 import { workshopStage, workshopTrials } from './earlyLearningWorkshop'
 import { pairsStage } from './earlyLearningPairs'
 import { emojiName } from './findit'
@@ -59,14 +60,13 @@ const roundPayload = { room: EarlyLearningRoom, round: S.Int }
 export const Picked = m('EarlyLearningPicked', { ...roundPayload, step: S.Int, choice: S.String })
 export const Ready = m('EarlyLearningReady', roundPayload)
 export const Next = m('EarlyLearningNext', roundPayload)
-export const Prompted = m('EarlyLearningPrompted', roundPayload)
 export const Switched = m('EarlyLearningSwitched', { ...roundPayload, game: EarlyLearningGame })
 export const SoundPlayed = m('EarlyLearningSoundPlayed')
-export const Message = S.Union([Picked, Ready, Next, Prompted, Switched, SoundPlayed])
+export const Message = S.Union([Picked, Ready, Next, Switched, SoundPlayed])
 export type Message = typeof Message.Type
 
-const say = (name: string, text: string, language: string, speech: SpeechOptions): Command.Command<Message> => ({
-  name,
+const speakCount = (text: string, language: string, speech: SpeechOptions): Command.Command<Message> => ({
+  name: 'EarlyLearningSpeakCount',
   effect: Effect.sync(() => speakNow(text, { ...speech, lang: language })).pipe(
     Effect.as(SoundPlayed()),
     Effect.catchCause(() => Effect.succeed(SoundPlayed())),
@@ -92,54 +92,52 @@ export const update = (model: Model, message: Message, language: string, muted: 
   if (!current || round !== current.round) return [model, []]
   const trial = trialFor(current.game, current.turn)
   const complete = isComplete(current, trial)
-  const sayPrompt = (next: Round): ReadonlyArray<Command.Command<Message>> => muted ? [] : [
-    say('EarlyLearningSpeakPrompt', promptFor(trialFor(next.game, next.turn), next.preview, language), language, speech),
-  ]
+  const failed = trial.failed?.(current.history) ?? false
+  const markWrong = (choice: string): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
+    current.wrong === choice ? [model, []] : [{ ...model, [room]: { ...current, wrong: choice } }, []]
+  const sayCount = (count: number) => speakCount(
+    new Intl.NumberFormat(normalizeLanguage(language)).format(count), language, speech)
   const enter = (game: EarlyLearningGame): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
     const wins = complete ? { ...current.wins, [current.game]: current.turn + 1 } : current.wins
-    const playScenes = trial.freePlay && !trial.achieved
-      ? { ...current.playScenes, [current.game]: current.history } : current.playScenes
+    const keepScene = trial.remember || (trial.freePlay && !trial.achieved)
+    const playScenes = keepScene
+      ? { ...current.playScenes, [current.game]: complete || failed ? [] : current.history } : current.playScenes
     const next = start(game, round + 1, wins, playScenes)
-    return [{ ...model, [room]: next }, sayPrompt(next)]
+    return [{ ...model, [room]: next }, []]
   }
   const variants: readonly EarlyLearningGame[] = earlyLearningRooms[room].games
   return M.value(message).pipe(
     M.withReturnType<readonly [Model, ReadonlyArray<Command.Command<Message>>]>(),
     M.tagsExhaustive({
       EarlyLearningPicked: ({ choice, step }) => {
-        if (current.preview || complete || !Number.isSafeInteger(step) || step < 0 || step > current.step ||
+        if (current.preview || complete || failed || !Number.isSafeInteger(step) || step < 0 || step > current.step ||
           (!trial.unordered && step !== current.step) || !trial.choices.some(option => option.id === choice)) return [model, []]
         if (trial.freePlay) {
           const history = trial.freePlay(current.history, choice)
-          if (history === current.history) return [model, []]
-          return [{ ...model, [room]: { ...current, history, step: current.step + 1 } },
-            !muted && trial.achieved?.(history) ? [celebrate] : []]
+          if (history === current.history) return trial.rejected?.(history, choice) ? markWrong(choice) : [model, []]
+          const commands: Array<Command.Command<Message>> = []
+          const count = trial.spokenCount?.(history)
+          if (!muted && count !== undefined) commands.push(sayCount(count))
+          if (!muted && trial.achieved?.(history)) commands.push(celebrate)
+          return [{ ...model, [room]: { ...current, history, step: current.step + 1, wrong: null } }, commands]
         }
         const quota = trial.unordered === 'any' ? 1 : trial.answer.filter(answer => answer === choice).length
         if (trial.unordered && quota > 0 && current.history.filter(answer => answer === choice).length >= quota) return [model, []]
         const correct = trial.unordered ? quota > 0 : choice === trial.answer[current.step]
-        if (!correct) {
-          return current.wrong === choice ? [model, []] : [{ ...model, [room]: { ...current, wrong: choice } }, []]
-        }
+        if (!correct) return markWrong(choice)
         const count = trial.spokenCounts?.[current.step]
         const nextStep = current.step + 1
         const commands: Array<Command.Command<Message>> = []
-        if (!muted && count !== undefined) commands.push(say('EarlyLearningSpeakCount',
-          new Intl.NumberFormat(normalizeLanguage(language)).format(count), language, speech))
+        if (!muted && count !== undefined) commands.push(sayCount(count))
         if (!muted && nextStep === trial.answer.length) commands.push(celebrate)
         return [{ ...model, [room]: { ...current, step: nextStep, history: [...current.history, choice], wrong: null } }, commands]
       },
       EarlyLearningReady: () => {
         if (!current.preview || !trial.preview) return [model, []]
-        const next = { ...current, preview: false }
-        return [{ ...model, [room]: next }, sayPrompt(next)]
+        return [{ ...model, [room]: { ...current, preview: false } }, []]
       },
-      EarlyLearningNext: () => {
-        if (!complete) return [model, []]
-        return enter(variants[(variants.indexOf(current.game) + 1) % variants.length]!)
-      },
-      EarlyLearningPrompted: () => [model, complete ? [] : sayPrompt(current)],
-      EarlyLearningSwitched: ({ game }) => (!complete && game === current.game) || !variants.includes(game)
+      EarlyLearningNext: () => complete || failed ? enter(current.game) : [model, []],
+      EarlyLearningSwitched: ({ game }) => (!complete && !failed && game === current.game) || !variants.includes(game)
         ? [model, []] : enter(game),
     }),
   )
@@ -150,7 +148,7 @@ const stages = {
   workshop: workshopStage,
   woodland: woodlandStage,
   teddy: teddyStage,
-  studio: woodlandStage,
+  studio: studioStage,
   pairs: pairsStage,
 } as const
 
@@ -160,6 +158,8 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
   const { game, round, turn, step, preview, wrong, history } = current
   const trial = trialFor(game, turn)
   const won = isComplete(current, trial)
+  const failed = trial.failed?.(history) ?? false
+  const finished = won || failed
   const previewDuration = trial.preview?.durationMs
   const number = new Intl.NumberFormat(normalizeLanguage(language))
   const label = (picture: LearningPicture): string => {
@@ -173,27 +173,20 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
   const roomInfo = earlyLearningRooms[room]
   const payload = { round, room }
   const props: EarlyLearningStageProps = {
-    game, round: turn, step, preview, won, wrong, trial, language, muted, paused, history, label,
+    game, round: turn, step, preview, won, failed, wrong, trial, language, muted, paused, history, label,
     pick: (choice, currentStep = step) => Picked({ ...payload, step: currentStep, choice }), ready: Ready(payload),
   }
   return h.div([h.Class('page early-learning-page'), h.Key(room), h.Attribute('data-early-room', room)], [
     h.div([h.Class('early-learning-room')], [
       h.header([h.Class('early-learning-header')], [
         h.h1([], [t(roomInfo.title, language)]),
-        ...(!muted ? [h.button([
-          h.Class('early-learning-hear'), h.Type('button'), h.AriaLabel(t('earlyLearningHear', language)),
-          h.OnClick(Prompted(payload)), h.Disabled(won),
-        ], [h.svg([h.ViewBox('0 0 24 24'), h.Fill('none'), h.Stroke('currentColor'), h.StrokeWidth('2'),
-          h.StrokeLinecap('round'), h.StrokeLinejoin('round'), h.AriaHidden(true), h.Attribute('focusable', 'false')], [
-          h.path([h.D('M3 10h4l5-4v12l-5-4H3zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12')], []),
-        ])])] : []),
       ]),
       h.p([h.Class('early-learning-accessible'), h.Id('early-learning-instruction')], [promptFor(trial, preview, language)]),
       h.div([
         h.Class('early-learning-stage'), h.Key(`${room}-${round}`), h.Dir('ltr'), h.Role('group'),
         h.AriaDescribedBy('early-learning-instruction'), h.AriaLabel(t(earlyLearningCatalogue[game].title, language)),
         h.Attribute('data-early-activity', game), h.Attribute('data-early-round', String(turn)),
-        h.Attribute('data-early-playing', String(!preview && !won && !paused)), h.Attribute('data-early-step', String(step)),
+        h.Attribute('data-early-playing', String(!preview && !finished && !paused)), h.Attribute('data-early-step', String(step)),
         h.OnMount({ name: 'earlyLearningDrag', f: learningDrag((choice, currentStep) => Picked({ ...payload, step: currentStep, choice })) }),
       ], [
         stages[room](props),
@@ -203,12 +196,13 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
           ) }),
         ], [])] : []),
         ...(won ? [h.div([
-          h.Class('early-learning-cheer'), h.Key(paused ? 'paused' : 'celebrate'), h.AriaHidden(true),
-          ...(!paused ? [h.OnMount({ name: 'earlyLearningNextActivity', f: () => Stream.fromEffect(
-            Effect.sleep(trial.celebrationMs ?? 1650).pipe(Effect.as(Next(payload))),
-          ) })] : []),
+          h.Class('early-learning-cheer'), h.Key('celebrate'), h.AriaHidden(true),
         ], ['✧', '✓', '✧'].map(star => h.span([], [star])))] : []),
       ]),
+      ...(finished ? [h.button([
+        h.Class('early-learning-replay'), h.Type('button'), h.OnClick(Next(payload)),
+        h.AriaLabel(t(won ? 'patternPlayAgain' : 'earlyLearningRetry', language)),
+      ], [h.span([h.AriaHidden(true)], [won ? '★ ↻' : '↻'])])] : []),
       h.div([h.Class('early-learning-activities'), h.Role('group'), h.AriaLabel(t('earlyRoomActivities', language))],
         roomInfo.games.map(variant => h.button([
           h.Class('early-learning-activity'), h.Key(variant), h.Type('button'),
@@ -216,7 +210,7 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
           h.Attribute('data-multitouch-revision', `${room}-${round}`), h.OnClick(Switched({ ...payload, game: variant })),
         ], [h.span([h.AriaHidden(true)], [earlyLearningCatalogue[variant].emoji])]))),
       h.p([h.Class('early-learning-accessible'), h.Role('status'), h.AriaLive('polite')], [
-        won ? t('earlyLearningSuccess', language) : wrong ? t('earlyLearningTryAgain', language) :
+        won ? t('earlyLearningSuccess', language) : failed ? t('earlyLearningRetry', language) : wrong ? t('earlyLearningTryAgain', language) :
           !trial.freePlay && trial.answer.length > 1 && step > 0 ? tf('earlyLearningProgress', language, number.format(step), number.format(trial.answer.length)) : '',
       ]),
     ]),

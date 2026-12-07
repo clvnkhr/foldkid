@@ -31,6 +31,14 @@ const strings = {
     'Where did Bunny hide?', '小兔躲在哪儿了？', 'Où Lapin s’est-il caché ?', 'Wo hat sich Häschen versteckt?',
     'خرگوش کجا قایم شد؟', 'Di mana Arnab bersembunyi?', '兔仔匿咗喺邊度？', 'うさぎはどこにかくれたかな？',
   ],
+  earlySearchChances: [
+    'Search chances left', '剩余寻找机会', 'Essais de recherche restants', 'Übrige Suchversuche',
+    'فرصت‌های باقی‌ماندهٔ جست‌وجو', 'Baki peluang mencari', '剩低嘅搜尋機會', 'さがせるのこりのかいすう',
+  ],
+  earlyMatchingChances: [
+    'Matching chances left', '剩余配对机会', 'Essais de correspondance restants', 'Übrige Zuordnungsversuche',
+    'فرصت‌های باقی‌ماندهٔ جور کردن', 'Baki peluang memadankan', '剩低嘅配對機會', 'ペアにできるのこりのかいすう',
+  ],
   earlyBunniesWatch: [
     'Watch the bunnies hide.', '看看小兔们都躲在哪儿。', 'Regarde où se cachent les lapins.', 'Schau, wo sich die Häschen verstecken.',
     'ببین خرگوش‌ها کجا قایم می‌شوند.', 'Lihat tempat arnab-arnab bersembunyi.', '睇吓啲兔仔匿喺邊度。', 'うさぎたちがどこにかくれるか見てね。',
@@ -71,6 +79,10 @@ const strings = {
   earlyAnimalHomePrompt: [
     'Where could this animal live?', '这只动物可以住在哪儿？', 'Où peut vivre cet animal ?', 'Wo kann dieses Tier leben?',
     'این جانور کجا می‌تواند زندگی کند؟', 'Di manakah haiwan ini boleh tinggal?', '呢隻動物可以住喺邊度？', 'このどうぶつはどこにすんでいるかな？',
+  ],
+  earlyAnimalHomesRoute: [
+    'Help every animal get home.', '送每只动物回家。', 'Aide chaque animal à rentrer chez lui.', 'Bring jedes Tier nach Hause.',
+    'به هر جانور کمک کن به خانه‌اش برگردد.', 'Bantu setiap haiwan pulang.', '幫每隻動物返屋企。', 'どうぶつをみんなおうちにかえそう。',
   ],
   earlyAnimalElephant: ['Elephant', '大象', 'Éléphant', 'Elefant', 'فیل', 'Gajah', '大象', 'ぞう'],
   earlyAnimalOctopus: ['Octopus', '章鱼', 'Pieuvre', 'Krake', 'هشت‌پا', 'Sotong kurita', '八爪魚', 'たこ'],

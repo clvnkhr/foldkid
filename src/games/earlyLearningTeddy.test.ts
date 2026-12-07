@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { Scene, Story } from 'foldkit/test'
 import { describe, expect, it } from 'vitest'
 import { t } from '../i18n'
@@ -5,8 +6,10 @@ import * as Learning from './earlyLearning'
 import type { EarlyLearningGame } from './earlyLearningCatalogue'
 import { teddyStage } from './earlyLearningTeddy'
 import { readTeddyCare } from './earlyLearningTeddyCareDomain'
+import { teddyGuests } from './earlyLearningTeddyPlay'
 
 const room = 'teddy'
+const payload = { room, round: 0 } as const
 const initial = (game: EarlyLearningGame): Learning.Model => {
   const model = Learning.init()
   return { ...model, teddy: { ...model.teddy, game } }
@@ -18,146 +21,169 @@ const scene = {
     const trial = Learning.trialFor(current.game, current.turn)
     const payload = { room, round: current.round } as const
     return teddyStage({
-      ...current, trial, won: false, language: 'en', muted: true,
+      ...current, round: current.turn, trial, won: Boolean(trial.achieved?.(current.history)), language: 'en', muted: true,
       label: picture => picture.label ? t(picture.label) : String(picture.symbol),
       pick: choice => Learning.Picked({ ...payload, step: current.step, choice }), ready: Learning.Ready(payload),
     })
   },
 }
 
-describe('Teddy’s House free play', () => {
-  it('lets the weather and outfit change independently, and remembers the other accessories', () => {
-    const glasses = Scene.role('button', { name: t('earlyWeatherSunglasses') })
-    const coat = Scene.role('button', { name: t('earlyWeatherCoat') })
-    const partyDress = Scene.role('button', { name: t('earlyTeddyPartyDress') })
-    const worn = (id: string) => Scene.selector(`[data-garment="${id}"]`)
+const choose = (step: number, choice: string) => Story.message(Learning.Picked({ ...payload, step, choice }))
+const button = (key: Parameters<typeof t>[0]) => Scene.role('button', { name: t(key) })
+const status = Scene.role('status')
+
+describe('Teddy’s House challenges', () => {
+  it('tries an outfit in the chosen weather and lets Teddy change before trying again', () => {
+    const outdoors = button('earlyTeddyGoOutside')
+    const wardrobe = (id: string) => Scene.selector(`[data-garment="${id}"]`)
     Scene.scene(scene, Scene.with(initial('dressWeather')),
-      Scene.click(Scene.role('button', { name: t('earlyTeddyChangeWeather') })),
+      Scene.click(button('earlyWeatherSunglasses')),
+      Scene.click(button('earlyTeddyChangeWeather')),
       Scene.expect(Scene.selector('.early-teddy-rain')).toExist(),
-      Scene.click(glasses),
-      Scene.click(coat),
-      Scene.expect(worn('sunglasses')).toExist(),
-      Scene.expect(worn('coat')).toExist(),
-      Scene.click(partyDress),
-      Scene.expect(worn('coat')).not.toExist(),
-      Scene.expect(worn('dress')).toExist(),
-      Scene.click(glasses),
-      Scene.expect(worn('dress')).toExist(),
-      Scene.expect(worn('sunglasses')).not.toExist(),
+      Scene.click(outdoors),
+      Scene.expect(status).toHaveText(t('earlyTeddyWet')),
+      Scene.expect(Scene.selector('.early-teddy-stage[data-outdoors="false"]')).toExist(),
+      Scene.click(button('earlyWeatherUmbrella')),
+      Scene.expect(wardrobe('sunglasses')).toExist(),
+      Scene.expect(wardrobe('umbrella')).toExist(),
+      Scene.click(outdoors),
+      Scene.expect(Scene.selector('.early-teddy-stage[data-outdoors="true"]')).toExist(),
+      Scene.expect(outdoors).toBeDisabled(),
       Scene.Command.expectNone(),
     )
   })
 
-  it('serves each bite, clears the plate and lets children refill it', () => {
-    const apple = Scene.role('button', { name: t('picnicBasketApple') })
-    const berry = Scene.role('button', { name: t('picnicBasketStrawberry') })
-    const waffle = Scene.role('button', { name: t('earlyTeddyWaffle') })
-    const refill = Scene.role('button', { name: t('earlyTeddyRefill') })
-    Scene.scene(scene, Scene.with(initial('teddyRoutine')),
-      Scene.expect(Scene.selector('.early-teddy-care-table')).toExist(),
-      Scene.click(waffle),
-      Scene.expect(waffle).not.toExist(),
-      Scene.expect(Scene.selector('.early-teddy-care-bite')).toExist(),
-      Scene.click(berry),
-      Scene.click(apple),
-      Scene.expect(refill).toExist(),
-      Scene.click(refill),
-      Scene.expect(apple).toExist(),
-      Scene.expect(berry).toExist(),
-      Scene.expect(waffle).toExist(),
-      Scene.Command.expectNone(),
+  it('checks both cold-weather layers and starts a fresh outfit after a win', () => {
+    Story.story(scene.update, Story.with(initial('dressWeather')),
+      choose(0, 'weather'),
+      choose(1, 'weather'),
+      choose(2, 'coat'),
+      choose(3, 'outdoors'),
+      Story.model(model => expect(model.teddy).toMatchObject({ wrong: 'outdoors', history: ['snow', 'coat'] })),
+      choose(3, 'scarf'),
+      choose(4, 'outdoors'),
+      choose(5, 'coat'),
+      Story.model(model => expect(model.teddy).toMatchObject({ wrong: null, history: ['snow', 'coat', 'scarf', 'outdoors'] })),
+      Story.message(Learning.Next(payload)),
+      Story.model(model => expect(model.teddy).toMatchObject({ game: 'dressWeather', round: 1, turn: 1, history: [] })),
+      Story.Command.expectNone(),
     )
   })
 
-  it('lets children use the bath and bedtime interactions in either order', () => {
-    const bed = Scene.role('button', { name: t('earlyTeddyBedRoom') })
-    const bath = Scene.role('button', { name: t('earlyTeddyBathRoom') })
+  it('shows Teddy’s unmet needs, allows room hopping, and keeps Teddy asleep on success', () => {
+    const doze = button('earlyTeddyTrySleep')
     Scene.scene(scene, Scene.with(initial('teddyRoutine')),
-      Scene.click(bed),
-      Scene.click(Scene.role('button', { name: t('earlyTeddyBlanket') })),
-      Scene.expect(Scene.selector('.early-teddy-care[data-tucked="true"]')).toExist(),
-      Scene.click(Scene.role('button', { name: t('earlyTeddyLamp') })),
-      Scene.expect(Scene.selector('.early-teddy-care[data-night="true"]')).toExist(),
+      Scene.click(button('earlyTeddyBedRoom')),
+      Scene.click(doze),
+      Scene.expect(status).toHaveText(t('earlyTeddyStillHungry')),
+      Scene.click(button('earlyTeddyBlanket')),
+      Scene.click(button('earlyTeddyLamp')),
       Scene.click(Scene.selector('button[data-star="one"]')),
-      Scene.expect(Scene.selector('.early-teddy-care-star[aria-pressed="true"]')).toExist(),
       Scene.click(Scene.selector('button[data-star="two"]')),
       Scene.expect(Scene.selector('.early-teddy-care-stars line')).toExist(),
-      Scene.click(bath),
+      Scene.click(button('earlyTeddyBreakfastRoom')),
+      Scene.click(button('earlyTeddyWaffle')),
+      Scene.click(button('picnicBasketStrawberry')),
+      Scene.expect(button('picnicBasketApple')).toBeDisabled(),
+      Scene.click(button('earlyTeddyBedRoom')),
+      Scene.click(doze),
+      Scene.expect(status).toHaveText(t('earlyTeddyStillDirty')),
+      Scene.click(button('earlyTeddyBathRoom')),
+      Scene.click(Scene.selector('button[data-stain="paw"]')),
       Scene.click(Scene.selector('button[data-stain="right"]')),
-      Scene.expect(Scene.selector('button[data-stain="right"]')).not.toExist(),
-      Scene.expect(Scene.selector('.early-teddy-care-splash[data-stain="right"]')).toExist(),
-      Scene.click(bed),
-      Scene.expect(Scene.selector('.early-teddy-care[data-tucked="true"][data-night="true"]')).toExist(),
+      Scene.click(button('earlyTeddySponge')),
+      Scene.expect(Scene.selector('.early-teddy-care-stain')).not.toExist(),
+      Scene.click(button('earlyTeddyBedRoom')),
+      Scene.click(doze),
+      Scene.expect(status).toHaveText(t('earlyTeddyAsleep')),
+      Scene.expect(Scene.selector('.early-teddy-care[data-asleep="true"]')).toExist(),
+      Scene.expect(doze).toBeDisabled(),
       Scene.Command.expectNone(),
     )
   })
 
-  it('remembers clean spots across rooms and eating makes the matching spot grubby again', () => {
-    const round = 0
-    const picked = (step: number, choice: string) => Story.message(Learning.Picked({ room, round, step, choice }))
+  it('cleans only real stains and lets a meal make Teddy dirty again', () => {
     Story.story(scene.update, Story.with(initial('teddyRoutine')),
-      picked(0, 'soap:left'),
-      Story.model(model => expect(model.teddy.step).toBe(0)),
-      picked(0, 'wash'),
-      picked(1, 'soap:left'),
-      picked(2, 'soap:right'),
-      picked(3, 'breakfast'),
-      picked(4, 'apple'),
-      picked(5, 'wash'),
-      Story.model(model => expect(readTeddyCare(model.teddy.history)).toMatchObject({
-        room: 'wash', clean: ['right'], fed: ['apple'],
+      choose(0, 'soap:left'),
+      choose(0, 'wash'),
+      choose(1, 'soap:right'),
+      choose(1, 'soap:left'),
+      Story.model(model => expect(readTeddyCare(model.teddy.history, 0).dirty).toEqual([])),
+      choose(2, 'breakfast'),
+      choose(3, 'apple'),
+      choose(3, 'apple'),
+      choose(3, 'strawberry'),
+      choose(5, 'wash'),
+      Story.model(model => expect(readTeddyCare(model.teddy.history, 0)).toMatchObject({
+        room: 'wash', dirty: ['left', 'right'], fed: ['apple', 'strawberry'],
       })),
       Story.Command.expectNone(),
     )
   })
 
-  it('places any loose object in a chosen basket and can spill it back on the floor', () => {
-    const train = Scene.role('button', { name: t('earlyTeddyTrain') })
-    const clothes = Scene.role('button', { name: t('earlyClothesBin') })
+  it('keeps a misplaced toy on the rug and accepts it when put in the toy basket', () => {
+    const train = button('earlyTeddyTrain')
+    const clothes = button('earlyClothesBin')
     Scene.scene(scene, Scene.with(initial('cleanUpCrew')),
-      Scene.expect(Scene.selector('.early-teddy-floor-items')).toHaveText('🧦🧩🥄🧤🚂☕'),
       Scene.click(train),
       Scene.click(clothes),
-      Scene.expect(Scene.selector('[data-early-drop-pair="clothes"] .early-teddy-bin-keeps')).toHaveText('🚂'),
-      Scene.expect(train).not.toExist(),
-      Scene.click(clothes),
+      Scene.expect(status).toHaveText(t('earlyTeddyWrongBasket')),
       Scene.expect(train).toExist(),
+      Scene.expect(Scene.selector('[data-early-drop-pair="clothes"][data-early-retry="true"]')).toExist(),
+      Scene.click(button('earlyToyBin')),
+      Scene.expect(Scene.selector('[data-early-drop-pair="toys"] .early-teddy-bin-keeps')).toHaveText('🚂'),
+      Scene.expect(train).not.toExist(),
       Scene.Command.expectNone(),
     )
   })
 
-  it('accepts arbitrary item-to-bin drops, ignores duplicate drags, and has no win transition', () => {
-    const payload = { room, round: 0 } as const
-    Story.story(scene.update, Story.with(initial('cleanUpCrew')),
-      Story.message(Learning.Picked({ ...payload, step: 0, choice: 'spoon:toys' })),
-      Story.message(Learning.Picked({ ...payload, step: 1, choice: 'spoon:dishes' })),
-      Story.message(Learning.Picked({ ...payload, step: 1, choice: 'unknown:dishes' })),
-      Story.message(Learning.Next(payload)),
-      Story.model(model => expect(model.teddy).toMatchObject({ step: 1, history: ['spoon:toys'], wrong: null })),
+  it('sorts all six items in any order and only celebrates once', () => {
+    const update = (model: Learning.Model, message: Learning.Message) => Learning.update(model, message, 'en', false, {})
+    const celebration = { name: 'EarlyLearningCelebrate', effect: Effect.succeed(Learning.SoundPlayed()) }
+    Story.story(update, Story.with(initial('cleanUpCrew')),
+      choose(0, 'train:clothes'),
+      Story.model(model => expect(model.teddy).toMatchObject({ step: 0, history: [], wrong: 'train:clothes' })),
+      choose(0, 'train:toys'),
+      choose(0, 'cup:dishes'),
+      choose(0, 'mitten:clothes'),
+      choose(0, 'train:toys'),
+      choose(3, 'puzzle:toys'),
+      choose(4, 'spoon:dishes'),
+      choose(5, 'sock:clothes'),
+      Story.Command.expectExact(celebration),
+      Story.Command.resolve(celebration, Learning.SoundPlayed()),
+      choose(6, 'sock'),
+      Story.model(model => expect(model.teddy).toMatchObject({ step: 6, wrong: null })),
       Story.Command.expectNone(),
     )
   })
 
-  it('changes Teddy’s expression with every puppet and animates a hug', () => {
-    const sad = Scene.role('button', { name: t('earlyFeelingSad') })
-    const surprised = Scene.role('button', { name: t('earlyFeelingSurprised') })
+  it('lets the player match either bear first and keeps wrong puppets available', () => {
     Scene.scene(scene, Scene.with(initial('feelingsFaces')),
-      Scene.click(sad),
-      Scene.expect(Scene.role('status')).toHaveText(t('earlyFeelingSad')),
-      Scene.click(surprised),
-      Scene.expect(Scene.role('status')).toHaveText(t('earlyFeelingSurprised')),
-      Scene.click(Scene.role('button', { name: t('earlyTeddyHug') })),
-      Scene.expect(Scene.selector('.early-teddy-heart')).toExist(),
-      Scene.expect(Scene.role('status')).toHaveText(t('earlyFeelingHappy')),
+      Scene.click(Scene.selector('button[data-early-drop-pair="seat-1"]')),
+      Scene.click(Scene.selector('button[data-early-drag="happy"]')),
+      Scene.expect(status).toHaveText(t('earlyLearningTryAgain')),
+      Scene.expect(Scene.selector('button[data-early-drop-pair="seat-1"][data-early-retry="true"]')).toExist(),
+      Scene.click(Scene.selector('button[data-early-drag="sad"]')),
+      Scene.expect(Scene.selector('button[data-early-drop-pair="seat-1"][data-matched="true"]')).toExist(),
+      Scene.click(Scene.selector('button[data-early-drag="happy"]')),
+      Scene.expect(Scene.selector('button[data-early-drop-pair="seat-0"][data-matched="true"]')).toExist(),
+      Scene.expect(Scene.selector('button[data-early-drag="happy"]')).toBeDisabled(),
       Scene.Command.expectNone(),
     )
   })
 
-  it('keeps the outfit while another activity is open', () => {
+  it('starts with two guests and increases to three with different expressions', () => {
+    expect(teddyGuests(0).map(guest => guest.mood.id)).toEqual(['happy', 'sad'])
+    expect(teddyGuests(1).map(guest => guest.mood.id)).toEqual(['surprised', 'angry'])
+    expect(teddyGuests(2).map(guest => guest.mood.id)).toEqual(['angry', 'happy', 'surprised'])
+  })
+
+  it('keeps an unfinished outfit while another activity is open', () => {
     Story.story(scene.update, Story.with(initial('dressWeather')),
-      Story.message(Learning.Picked({ room, round: 0, step: 0, choice: 'scarf' })),
+      choose(0, 'scarf'),
       Story.message(Learning.Switched({ room, round: 0, game: 'feelingsFaces' })),
-      Story.message(Learning.Picked({ room, round: 1, step: 0, choice: 'surprised' })),
+      Story.message(Learning.Picked({ room, round: 1, step: 0, choice: 'happy' })),
       Story.message(Learning.Switched({ room, round: 1, game: 'dressWeather' })),
       Story.model(model => expect(model.teddy).toMatchObject({ game: 'dressWeather', history: ['scarf'] })),
       Story.Command.expectNone(),

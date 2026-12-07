@@ -16,20 +16,27 @@ export const trainRoute = (round: number): readonly number[] => {
 
 export const trainState = (history: readonly string[]) => {
   const wagons = new Map<number, number>()
-  let stop = -1
-  let deliveries = 0
+  const delivered = new Set<number>()
+  let stop: number | null = null
+  let selected: number | null = null
+  let misses = 0
   let moving = false
   for (const action of history) {
-    if (action === 'depart') moving = true
-    else if (action === 'arrive') { moving = false; stop += 1 }
-    else if (action.startsWith('cargo')) deliveries += 1
+    if (action.startsWith('load:')) selected = Number(action.slice(5))
+    else if (action.startsWith('depart:')) { moving = true; stop = Number(action.slice(7)) }
+    else if (action === 'arrive') moving = false
+    else if (action.startsWith('cargo') && stop !== null) delivered.add(stop)
+    else if (action.startsWith('miss:')) misses += 1
     else {
       const [type, slot] = action.split(':').map(Number) as [number, number]
       wagons.set(slot, type)
+      selected = null
     }
   }
-  return { wagons, stop, moving, deliveries }
+  return { wagons, stop, moving, delivered, misses, selected }
 }
+
+export const trainMissLimit = 2
 
 export const patternTrain = (round: number, wins: number): LearningTrial => {
   const wagons = trainWagons(round)
@@ -45,22 +52,35 @@ export const patternTrain = (round: number, wins: number): LearningTrial => {
     scene: [engine, ...order.map((wagon, index) => missing.includes(index) ? blank : wagons[wagon]!)],
     choices: [
       ...missing.flatMap(index => wagons.map((picture, wagon) => ({ id: `${wagon}:${index}`, picture }))),
+      ...wagons.map((picture, type) => ({ id: `load:${type}`, picture })),
       ...wagons.map((picture, type) => ({ id: `cargo${type}:station`, picture })),
-      { id: 'depart', picture: { symbol: '🚦', label: 'earlyWorkshopDrive' } },
+      ...route.map(type => ({ id: `depart:${type}`, picture: wagons[type]! })),
       { id: 'arrive', picture: { symbol: '🚉' } },
     ],
     answer,
     freePlay: (history, choice) => {
       const state = trainState(history)
       const loading = state.wagons.size < answer.length
-      const waiting = state.stop < state.deliveries
-      if (loading) return answer.includes(choice) && !history.includes(choice) ? [...history, choice] : history
+      if (state.misses >= trainMissLimit || state.delivered.size === route.length) return history
+      if (loading) {
+        if (/^load:[0-2]$/.test(choice)) {
+          return choice === `load:${state.selected}` ? history : [...history.filter(action => !action.startsWith('load:')), choice]
+        }
+        const slot = Number(choice.split(':')[1])
+        return answer.includes(choice) && !state.wagons.has(slot)
+          ? [...history.filter(action => !action.startsWith('load:')), choice] : history
+      }
       if (state.moving) return choice === 'arrive' ? [...history, choice] : history
-      if (state.deliveries === route.length) return history
-      if (waiting) return choice === 'depart' ? [...history, choice] : history
-      return choice === `cargo${route[state.stop]}:station` ? [...history, choice] : history
+      if (choice.startsWith('depart:')) {
+        const destination = Number(choice.slice(7))
+        return route.includes(destination) && !state.delivered.has(destination) && state.stop !== destination
+          ? [...history, choice] : history
+      }
+      if (state.stop === null || state.delivered.has(state.stop) || !/^cargo[0-2]:station$/.test(choice)) return history
+      return [...history, choice === `cargo${state.stop}:station` ? choice : `miss:${choice}`]
     },
-    achieved: history => trainState(history).deliveries === route.length,
-    celebrationMs: 2100,
+    rejected: (history, choice) => /^\d+:\d+$/.test(choice) && !trainState(history).wagons.has(Number(choice.split(':')[1])),
+    achieved: history => trainState(history).delivered.size === route.length,
+    failed: history => trainState(history).misses >= trainMissLimit,
   }
 }

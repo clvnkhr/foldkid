@@ -25,7 +25,10 @@ export interface LearningTrial {
   readonly unordered?: true | 'any'
   readonly freePlay?: (history: readonly string[], choice: string) => readonly string[]
   readonly achieved?: (history: readonly string[]) => boolean
-  readonly celebrationMs?: number
+  readonly failed?: (history: readonly string[]) => boolean
+  readonly rejected?: (history: readonly string[], choice: string) => boolean
+  readonly spokenCount?: (history: readonly string[]) => number | undefined
+  readonly remember?: true
   readonly spokenCounts?: readonly number[]
   readonly preview?: { readonly scene: readonly LearningPicture[]; readonly prompt: StringKey; readonly durationMs?: number }
   readonly stepScenes?: readonly (readonly LearningPicture[])[]

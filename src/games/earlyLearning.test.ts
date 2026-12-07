@@ -7,6 +7,7 @@ import { ClickedEarlyLearning, ClickedLanding } from '../message'
 import * as Speech from '../speech'
 import * as Learning from './earlyLearning'
 import { EarlyLearningGame, EarlyLearningRoom, earlyLearningCatalogue, earlyLearningRooms } from './earlyLearningCatalogue'
+import { scanSighting } from './earlyLearningDiscovery'
 
 const quietUpdate = (model: Learning.Model, message: Learning.Message) => Learning.update(model, message, 'en', true, {})
 
@@ -16,7 +17,7 @@ describe('early learning rooms', () => {
     expect(activities.sort()).toEqual([...EarlyLearningGame.literals].sort())
   })
 
-  it.each(EarlyLearningRoom.literals.filter(room => room !== 'teddy' && room !== 'workshop'))('opens %s and cycles through all its activities', room => {
+  it.each(EarlyLearningRoom.literals.filter(room => room !== 'teddy' && room !== 'workshop'))('opens %s and lets each completed activity be replayed directly', room => {
     let model = { ...Main.init()[0], muted: true }
     const apply = (message: Main.Message) => {
       const [next, commands] = Main.update(model, message)
@@ -26,17 +27,20 @@ describe('early learning rooms', () => {
     apply(ClickedEarlyLearning({ room }))
     expect(model.page).toEqual({ _tag: 'PageEarlyLearning', room })
     expect(Main.view(model).title).toContain(t(earlyLearningRooms[room].title))
-    for (const [round, game] of earlyLearningRooms[room].games.entries()) {
-      expect(model.earlyLearning[room]).toMatchObject({ game, round, turn: 0, step: 0, history: [] })
+    for (const game of earlyLearningRooms[room].games) {
+      if (model.earlyLearning[room].game !== game) apply(Learning.Switched({ room, round: model.earlyLearning[room].round, game }))
+      const { round } = model.earlyLearning[room]
+      expect(model.earlyLearning[room]).toMatchObject({ game, turn: 0, step: 0, history: [] })
       const payload = { room, round }
       const trial = Learning.trialFor(game, 0)
       if (trial.preview) apply(Learning.Ready(payload))
-      trial.answer.forEach((choice, step) => apply(Learning.Picked({ ...payload, choice, step })))
-      expect(model.earlyLearning[room].history).toEqual(trial.answer)
+      const solution = game === 'shadowSafari' ? trial.answer.flatMap(id => [scanSighting(id), id]) : trial.answer
+      solution.forEach(choice => apply(Learning.Picked({ ...payload, choice, step: model.earlyLearning[room].step })))
+      expect(trial.achieved?.(model.earlyLearning[room].history) ?? model.earlyLearning[room].step === trial.answer.length).toBe(true)
       apply(Learning.Next(payload))
+      expect(model.earlyLearning[room]).toMatchObject({ game, turn: 1, step: 0 })
     }
     const progress = model.earlyLearning[room]
-    expect(progress).toMatchObject({ game: earlyLearningRooms[room].games[0], turn: 1, step: 0 })
     apply(ClickedLanding())
     apply(Learning.Picked({ room, round: progress.round, step: 0, choice: Learning.trialFor(progress.game, 1).answer[0]! }))
     apply(ClickedEarlyLearning({ room }))
@@ -78,20 +82,20 @@ describe('early learning rooms', () => {
     )
   })
 
-  it('preserves the ordered sequence on a wrong pick and discards stale room actions', () => {
-    const room = 'pairs'
+  it('spends a chance on the wrong lily pad and discards stale room actions', () => {
+    const room = 'pond'
     const payload = { room, round: 0 } as const
-    const trial = Learning.trialFor('goTogether', 0)
-    const wrong = trial.choices.find(choice => !trial.answer.includes(choice.id))!.id
-    Story.story(quietUpdate, Story.with(Learning.init()),
+    const initial = Learning.init()
+    const wrong = '4'
+    Story.story(quietUpdate, Story.with({ ...initial, pond: { ...initial.pond, game: 'lilyPadNumbers' } }),
       Story.message(Learning.Picked({ ...payload, step: 0, choice: wrong })),
-      Story.model(model => expect(model[room]).toMatchObject({ step: 0, wrong })),
-      Story.message(Learning.Switched({ ...payload, game: 'snackPlates' })),
-      Story.model(model => expect(model[room].game).toBe('goTogether')),
+      Story.model(model => expect(model[room]).toMatchObject({ step: 1, history: ['miss:4'] })),
       Story.message(Learning.Switched({ ...payload, game: 'oddOneOut' })),
-      Story.message(Learning.Picked({ ...payload, step: 0, choice: trial.answer[0]! })),
+      Story.model(model => expect(model[room].game).toBe('lilyPadNumbers')),
+      Story.message(Learning.Switched({ ...payload, game: 'snackPlates' })),
+      Story.message(Learning.Picked({ ...payload, step: 0, choice: '1' })),
       Story.message(Learning.Next(payload)),
-      Story.model(model => expect(model[room]).toMatchObject({ game: 'oddOneOut', round: 1, step: 0, wrong: null })),
+      Story.model(model => expect(model[room]).toMatchObject({ game: 'snackPlates', round: 1, step: 0, wrong: null })),
       Story.Command.expectNone(),
     )
   })
@@ -140,7 +144,7 @@ describe('early learning rooms', () => {
     )
   })
 
-  it('speaks a prompt and counts in the root language with the current voice settings', async () => {
+  it('opens silently and counts in the root language with the current voice settings', async () => {
     const room = 'pond'
     const initial: Main.Model = { ...Main.init()[0], muted: false, language: 'fr', speechRate: .7, speechPitch: 1.3 }
     const open = ClickedEarlyLearning({ room })
@@ -150,12 +154,10 @@ describe('early learning rooms', () => {
     const [, countCommands] = Main.update(opened, pick)
     const voice = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})
     try {
-      expect(commands[0]?.name).toBe('EarlyLearningSpeakPrompt')
-      expect(await Effect.runPromise(commands[0]!.effect)).toEqual(Learning.SoundPlayed())
+      expect(commands).toEqual([])
       expect(countCommands[0]?.name).toBe('EarlyLearningSpeakCount')
       expect(await Effect.runPromise(countCommands[0]!.effect)).toEqual(Learning.SoundPlayed())
       expect(voice.mock.calls).toEqual([
-        [t(trial.prompt, 'fr'), { lang: 'fr', rate: .7, pitch: 1.3 }],
         ['1', { lang: 'fr', rate: .7, pitch: 1.3 }],
       ])
     } finally {

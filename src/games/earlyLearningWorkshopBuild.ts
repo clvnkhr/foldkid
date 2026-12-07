@@ -13,6 +13,11 @@ export interface Timber {
 }
 
 export const timberWidth = (piece: Timber): number => beamWidths[piece.grain] ?? 1
+export const timberHeight = (pieces: readonly Timber[]): number => Math.max(0, ...pieces.map(piece => piece.y + 1))
+export const timberGoal = (round: number): number => 3 + round % 3
+export const timberDemolished = (history: readonly string[]): boolean => history[0] === 'spill' || history[0] === 'wrecked'
+export const selectedTimber = (history: readonly string[]): string | undefined =>
+  history.at(-1)?.startsWith('stock:') ? history.at(-1)!.slice(6) : undefined
 
 export const timberFor = (history: readonly string[]): Timber[] => history.flatMap(entry => {
   const [id, grain, x, y] = entry.split('/').map(Number)
@@ -53,11 +58,14 @@ const fall = (pieces: readonly Timber[], timber: Timber): Timber | undefined => 
 const encode = (pieces: readonly Timber[]): readonly string[] => pieces.map(({ id, grain, x, y }) => `${id}/${grain}/${x}/${y}`)
 
 const place = (history: readonly string[], choice: string): readonly string[] => {
-  const spilled = history[0] === 'spill'
-  const pieces = spilled ? [] : timberFor(history)
+  if (choice === 'wreck-finished') return history[0] === 'spill' ? ['wrecked', ...history.slice(1)] : history
+  if (timberDemolished(history)) return history
+  const pieces = timberFor(history)
   if (choice === 'knock') return pieces.length ? ['spill', ...history] : history
-  if (choice === 'reset') return history.length ? [] : history
   const [source, rawLane] = choice.split(':')
+  if (source === 'stock' && rawLane !== undefined && beamWidths[Number(rawLane)] !== undefined) {
+    return selectedTimber(history) === rawLane ? encode(pieces) : [...encode(pieces), choice]
+  }
   const lane = Number(rawLane)
   if (!source || !Number.isSafeInteger(lane) || lane < 0 || lane >= yardLanes) return history
   const id = Number(source.slice(1))
@@ -87,11 +95,14 @@ const placementChoices = [
 
 const choices = [
   ...placementChoices,
-  { id: 'knock', picture: { symbol: '🔨', label: 'earlyWorkshopKnock' as const } },
-  { id: 'reset', picture: { symbol: '↺', label: 'earlyWorkshopReset' as const } },
+  ...beamWidths.map((_, grain) => ({ id: `stock:${grain}`, picture: { symbol: '■', label: 'earlyTowerBlock' as const } })),
+  { id: 'knock', picture: { symbol: '🏗️', label: 'earlyWorkshopKnock' as const } },
+  { id: 'wreck-finished', picture: { symbol: '🏗️' } },
 ]
 
-// A construction scene is a toy box. Keeping it open lets a child test new designs after a collapse.
-export const timberTrial = (): LearningTrial => ({
+export const timberTrial = (round = 0): LearningTrial => ({
   prompt: 'earlyWorkshopStack', scene: [], choices, answer: [], freePlay: place,
+  remember: true,
+  achieved: history => history[0] === 'wrecked' && timberHeight(timberFor(history)) >= timberGoal(round),
+  failed: history => history[0] === 'wrecked' && timberHeight(timberFor(history)) < timberGoal(round),
 })

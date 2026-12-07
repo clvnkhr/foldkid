@@ -126,7 +126,6 @@
 .early-teddy-plush { transform-origin: 50% 85%; animation: early-teddy-breathe 3.4s ease-in-out infinite; }
 .early-teddy-worn { animation: early-teddy-dress .42s ease-out both; }
 .early-teddy-stage[data-activity='dress'] .early-teddy-bear { left: 35%; width: clamp(9rem, 62%, 21rem); inset-block: 12% 12%; }
-.early-teddy-stage[data-activity='feelings'] .early-teddy-bear { inset-block: 8% 25%; width: clamp(10rem, 58%, 18rem); }
 .early-teddy-stage[data-activity='cleanup'] .early-teddy-bear { inset-block: 12% 40%; width: clamp(7.8rem, 37%, 14rem); }
 
 .early-teddy-stage button {
@@ -242,16 +241,37 @@
 
 .early-teddy-stage .early-teddy-puppet:nth-child(2n) { transform: rotate(6deg); }
 .early-teddy-puppet svg { width: 98%; }
-.early-teddy-puppet[aria-pressed='true'] { outline: .22rem solid #407c69; box-shadow: 0 0 1.1rem .3rem #fff1bb; }
-.early-teddy-stage[data-activity='feelings'] .early-teddy-bear::before {
-  content: '';
-  z-index: -1;
+.early-teddy-guests {
   position: absolute;
-  inset: -3% -12% 9%;
+  inset: 12% 7% 35%;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(.55rem, 3vw, 1.2rem);
+}
+.early-teddy-stage .early-teddy-guest {
+  width: min(33%, 10.4rem);
   border: .35rem double #dcaf78;
   border-radius: 48%;
   background: linear-gradient(142deg, #f3f4e4, #bbd7cc 50%, #e8dcbd);
   box-shadow: 0 .18rem .42rem #7a4a5644;
+}
+.early-teddy-guest svg { display: block; width: 100%; height: 100%; min-height: 0; }
+.early-teddy-guest[aria-pressed='true'] { border-color: #4e8172; box-shadow: 0 0 0 .18rem #fff1bb; }
+.early-teddy-guest[data-matched='true'] { background: linear-gradient(142deg, #fef3c3, #a4d2aa); }
+.early-teddy-guest-check {
+  position: absolute;
+  right: -8%;
+  bottom: 4%;
+  display: grid;
+  place-items: center;
+  width: clamp(1.65rem, 6vw, 2.2rem);
+  aspect-ratio: 1;
+  border: .12rem solid #a77860;
+  border-radius: 50%;
+  background: #fff1c8;
+  color: #4d604a;
+  font-weight: 900;
 }
 
 .early-teddy-stage .early-teddy-bin { width: min(28%, 8rem); aspect-ratio: 1.25; border-radius: .64rem; }
@@ -323,15 +343,38 @@
   .early-teddy-bin-keeps span, .early-teddy-stage .early-teddy-loose { animation: none; }
 }
 
-.early-teddy-stage button.early-teddy-hug {
+.early-teddy-stage button.early-teddy-outside {
   position: absolute;
-  inset: auto auto 21% 50%;
-  translate: -50% 0;
-  border-radius: 50%;
-  color: #85424f;
-  background: #ffe1ba;
-  box-shadow: 0 .14rem #b87466;
-  font-size: 1.45rem;
+  z-index: 2;
+  inset: auto auto 12% 5%;
+  width: clamp(3.1rem, 15%, 7rem);
+  height: 34%;
+  border: .36rem solid #a36a58;
+  border-radius: 48% 48% .4rem .4rem;
+  background: repeating-linear-gradient(90deg, transparent 0 .6rem, #8d514037 .65rem .7rem), #e4af84;
+  box-shadow: 0 .21rem #905b53;
+  color: #523e3e;
+  font-size: clamp(1.4rem, 5vw, 2.55rem);
+}
+.early-teddy-stage[data-outdoors='true'] .early-teddy-outside {
+  background: linear-gradient(#9dd3d9 67%, #88b782 68%);
+  color: #214c38;
+}
+.early-teddy-reaction {
+  position: absolute;
+  z-index: 3;
+  top: 3%;
+  right: -2%;
+  display: grid;
+  place-items: center;
+  width: clamp(2.15rem, 7vw, 3.5rem);
+  aspect-ratio: 1;
+  border: .11rem solid #a97862;
+  border-radius: 50% 50% 50% .45rem;
+  background: #fff4d7;
+  color: #59434a;
+  font-size: clamp(1.25rem, 4.5vw, 2rem);
+  pointer-events: none;
 }
 .early-teddy-weather-play {
   position: absolute;

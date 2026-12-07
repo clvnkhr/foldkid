@@ -1,4 +1,5 @@
 import type { LearningPicture, LearningTrial } from './earlyLearningTypes'
+import { limitedGuesses, limitedMatches, matchChoices } from './earlyLearningGuessing'
 
 const animals = {
   elephant: { symbol: '🐘', label: 'earlyAnimalElephant' },
@@ -81,20 +82,31 @@ const choiceOrder = <Choice>(choices: readonly Choice[], round: number, salt: nu
   return permutation >= choices.length ? rotated.reverse() : rotated
 }
 
-const optionCount = (wins: number): number => wins >= 3 ? 3 : 2
+export const scanSighting = (id: string): string => `scan:${id}`
 
 const shadowSafari = (round: number, wins: number): LearningTrial => {
   const set = safariSets[roundIndex(round, safariSets.length)]!
   const neighbors = [...safariSets[(round + 4) % safariSets.length]!, ...safariSets[(round + 7) % safariSets.length]!]
   const sightings = [...new Set<Animal>([...set, ...neighbors])].slice(0, wins < 2 ? 3 : 5)
-  const answer = sightings.slice(0, wins < 2 ? 1 : 2)
+  const answer = sightings.slice(0, wins < 2 ? 1 : wins < 5 ? 2 : 3)
+  const animalsInWoods = choiceOrder(sightings, round, 37)
+  const game = limitedGuesses(answer)
   return {
     prompt: 'earlySafariTorch',
     scene: answer.map(id => ({ ...animals[id], style: 'shadow' })),
-    choices: choiceOrder(sightings, round, 37).map(id => ({ id, picture: animals[id] })),
+    choices: [
+      ...animalsInWoods.map(id => ({ id, picture: animals[id] })),
+      ...animalsInWoods.map(id => ({ id: scanSighting(id), picture: animals[id] })),
+    ],
     answer,
     unordered: true,
-    celebrationMs: 2100,
+    ...game,
+    freePlay: (history, choice) => {
+      const scanning = choice.startsWith('scan:')
+      const scan = scanning ? choice : scanSighting(choice)
+      if (!history.includes(scan)) return [...history, scan]
+      return scanning ? history : game.freePlay(history, choice)
+    },
   }
 }
 
@@ -124,6 +136,7 @@ const whereBunny = (round: number, wins: number): LearningTrial => {
     choices,
     answer,
     unordered: true,
+    ...limitedGuesses(answer),
     preview: {
       prompt: bunnyCount === 1 ? 'earlyBunnyWatch' : 'earlyBunniesWatch',
       scene: reveal,
@@ -134,14 +147,20 @@ const whereBunny = (round: number, wins: number): LearningTrial => {
 }
 
 const animalHomes = (round: number, wins: number): LearningTrial => {
-  const [animal, home, ...otherPlaces] = animalHomesSets[roundIndex(round, animalHomesSets.length)]!
-  const options = [home, ...otherPlaces].slice(0, optionCount(wins))
+  const residents = Array.from({ length: wins >= 2 ? 3 : 2 }, (_, offset) =>
+    animalHomesSets[roundIndex(round + offset, animalHomesSets.length)]!)
+  const pieces = residents.map(([id]) => ({ id, picture: animals[id] }))
+  const homes = residents.map(([, id]) => id)
+  const decoy = residents.flatMap(([, , ...other]) => other).find(id => !homes.includes(id))!
+  const slots = choiceOrder([...homes, decoy], round, 113).map(id => ({ id, picture: habitats[id] }))
+  const answer = residents.map(([animal, home]) => `${animal}:${home}`)
   return {
-    prompt: 'earlyAnimalHomePrompt',
-    scene: [{ ...animals[animal], size: 'large' }],
-    choices: choiceOrder(options, round, 113).map(id => ({ id, picture: habitats[id] })),
-    answer: [home],
-    successScene: [animals[animal], habitats[home]],
+    prompt: 'earlyAnimalHomesRoute',
+    scene: pieces.map(({ picture }) => picture),
+    choices: matchChoices(pieces, slots),
+    answer,
+    unordered: true,
+    ...limitedMatches(answer),
   }
 }
 

@@ -2,30 +2,14 @@ import { Effect, Stream } from 'effect'
 import { html } from 'foldkit/html'
 import { normalizeLanguage, t, tf } from '../i18n'
 import type { Message } from './earlyLearning'
-import { trainRoute, trainState, trainWagons } from './earlyLearningMath'
-import { beamWidths, timberFor, timberTrial, timberWidth, yardLanes } from './earlyLearningWorkshopBuild'
+import { bridgePlan, bridgeState, bridgeTrial } from './earlyLearningBridge'
+import { trainMissLimit, trainRoute, trainState, trainWagons } from './earlyLearningMath'
+import { beamWidths, selectedTimber, timberDemolished, timberFor, timberGoal, timberHeight, timberTrial, timberWidth, yardLanes } from './earlyLearningWorkshopBuild'
+import { mountWreckingBall } from './earlyLearningWorkshopPhysics'
 import type { EarlyLearningStageProps } from './earlyLearningStage'
-import type { LearningTrial } from './earlyLearningTypes'
+export const workshopTrials = { towerBuilders: timberTrial, bridgeBuilder: bridgeTrial }
 
-const layBridge = (round: number, wins: number): LearningTrial => {
-  const length = 3 + round % (wins < 2 ? 2 : 4)
-  const choices = Array.from({ length }, (_, index) => ({
-    id: String(index), picture: { symbol: '🪵', label: 'earlyBridgeBoard' as const },
-  }))
-  const answer = choices.map(choice => choice.id)
-  return {
-    prompt: 'earlyWorkshopBridge', scene: [], answer,
-    choices: [...choices, { id: 'cross', picture: { symbol: '🐢', label: 'earlyWorkshopCross' } }],
-    freePlay: (history, choice) => choice === 'cross'
-      ? history.length === answer.length ? [...history, choice] : history
-      : answer.includes(choice) && !history.includes(choice) ? [...history, choice] : history,
-    achieved: history => history.includes('cross'),
-  }
-}
-
-export const workshopTrials = { towerBuilders: timberTrial, bridgeBuilder: layBridge }
-
-const crane = (step: number) => {
+const crane = () => {
   const h = html<Message>()
   return h.svg([
     h.Class('early-workshop-crane'), h.ViewBox('0 0 210 188'), h.AriaHidden(true), h.Attribute('focusable', 'false'),
@@ -40,77 +24,129 @@ const crane = (step: number) => {
       h.circle([h.Cx(String(x)), h.Cy('170'), h.R('11'), h.Fill('#574846')], []),
       h.circle([h.Cx(String(x)), h.Cy('170'), h.R('4'), h.Fill('#eac489')], []),
     ])),
-    h.g([h.Class('early-workshop-hook'), h.Key(String(step))], [
-      h.path([h.D('M54 55v48m0 0v5a6 6 0 1 1-6 6'), h.Fill('none'), h.Stroke('#56464b'), h.StrokeWidth('3.5'), h.StrokeLinecap('round')], []),
-      h.rect([h.X('44'), h.Y('97'), h.Width('20'), h.Height('9'), h.Attribute('rx', '3'), h.Fill('#ed8e67'), h.Stroke('#68483b'), h.StrokeWidth('2')], []),
+    h.rect([h.X('35'), h.Y('47'), h.Width('24'), h.Height('10'), h.Attribute('rx', '3'), h.Fill('#ed8e67'), h.Stroke('#68483b'), h.StrokeWidth('2')], []),
+    h.circle([h.Cx('47'), h.Cy('54'), h.R('2.5'), h.Fill('#68483b'), h.Attribute('data-wreck-pivot', '')], []),
+  ])
+}
+
+const wreckingBall = (phase: 'idle' | 'swing' | 'paused' | 'wrecked', token: number, done?: Message) => {
+  const h = html<Message>()
+  return h.svg([
+    h.Class('early-workshop-wrecking-ball'), h.Key(phase === 'paused' ? 'wreck-paused' : `wreck-${token}`),
+    h.AriaHidden(true), h.Attribute('focusable', 'false'),
+    h.OnMount({ name: 'earlyWorkshopWreckingBall', f: mountWreckingBall(phase, done) }),
+  ], [
+    h.defs([], [
+      h.radialGradient([h.Id('workshop-wrecking-steel'), h.Cx('32%'), h.Cy('23%'), h.R('77%')], [
+        h.stop([h.Attribute('offset', '0'), h.Attribute('stop-color', '#b0bfcb')], []),
+        h.stop([h.Attribute('offset', '.48'), h.Attribute('stop-color', '#5f7087')], []),
+        h.stop([h.Attribute('offset', '1'), h.Attribute('stop-color', '#263447')], []),
+      ]),
+    ]),
+    h.line([h.Attribute('data-wreck-cable', ''), h.Stroke('#373947'), h.StrokeWidth('4'), h.StrokeLinecap('round')], []),
+    h.circle([h.Attribute('data-wreck-wave', ''), h.Opacity('0'), h.Fill('none'), h.Stroke('#ffed9d'), h.StrokeWidth('3'), h.StrokeDasharray('5 5')], []),
+    h.g([h.Attribute('data-wreck-ball', '')], [
+      h.rect([h.X('-.24'), h.Y('-1.27'), h.Width('.48'), h.Height('.44'), h.Attribute('rx', '.11'), h.Fill('#455169'), h.Stroke('#293346'), h.StrokeWidth('.09')], []),
+      h.circle([h.R('1'), h.Fill('url(#workshop-wrecking-steel)'), h.Stroke('#273144'), h.StrokeWidth('.09')], []),
+      h.path([h.D('M-.85 .35Q-.1 .69 .76 .37M-.62 -.54Q-.46 -.73 -.25 -.78'), h.Fill('none'), h.Stroke('#e0ebf2'), h.StrokeWidth('.065'), h.StrokeLinecap('round'), h.Opacity('.55')], []),
+      ...[-.5, 0, .5].map(x => h.circle([h.Key(String(x)), h.Cx(String(x)), h.Cy(String(.44 + .12 * (1 - Math.abs(x * 2)))), h.R('.066'), h.Fill('#c2cdd5')], [])),
     ]),
   ])
 }
 
-const tower = ({ step, language, pick, history }: EarlyLearningStageProps) => {
+const tower = ({ round, step, language, pick, history, paused }: EarlyLearningStageProps) => {
   const h = html<Message>()
-  const spilled = history[0] === 'spill'
+  const spilled = timberDemolished(history)
+  const swinging = history[0] === 'spill'
   const pieces = timberFor(history)
+  const selected = selectedTimber(history)
   const last = pieces.at(-1)?.id
-  const height = Math.max(0, ...pieces.map(piece => piece.y + 1))
+  const height = timberHeight(pieces)
+  const goal = timberGoal(round)
   const number = new Intl.NumberFormat(normalizeLanguage(language))
-  return h.div([h.Class('early-workshop early-workshop-yard'), h.Attribute('data-spilled', String(spilled))], [
+  return h.div([
+    h.Class('early-workshop early-workshop-yard'), h.Attribute('data-spilled', String(spilled)),
+    h.Attribute('aria-busy', String(swinging)),
+  ], [
     h.div([h.Class('early-workshop-cloud'), h.AriaHidden(true)], []),
     h.div([h.Class('early-workshop-site')], [
-      h.div([h.Class('early-workshop-yard-floor'), h.Role('group'), h.AriaLabel(t('earlyWorkshopFoundation', language)),
+      h.div([
+        h.Class('early-workshop-yard-floor'), h.Role('group'), h.AriaLabel(t('earlyWorkshopFoundation', language)),
+        h.Attribute('data-wreck-floor', ''),
       ], [
-        h.div([h.Class('early-workshop-lanes'), h.AriaHidden(true)], Array.from({ length: yardLanes }, (_, lane) =>
-          h.i([h.Key(String(lane)), h.Attribute('data-early-drop-pair', String(lane))], []))),
+        h.div([h.Class('early-workshop-lanes'), h.Attribute('data-stock-selected', String(selected !== undefined))],
+          Array.from({ length: yardLanes }, (_, lane) => {
+            const attrs = [h.Key(String(lane)), h.Attribute('data-early-drop-pair', String(lane))]
+            return selected !== undefined && !spilled ? h.button([
+              ...attrs, h.Type('button'), h.AriaLabel(number.format(lane + 1)), h.OnClick(pick(`n${selected}:${lane}`)),
+            ], []) : h.i([...attrs, h.AriaHidden(true)], [])
+          })),
+        h.div([
+          h.Class('early-workshop-goal'), h.Style({ '--timber-row': String(goal) }),
+          h.Attribute('data-met', String(height >= goal)),
+          h.Role('img'), h.AriaLabel(tf('earlyLearningProgress', language, number.format(height), number.format(goal))),
+        ], [h.span([h.AriaHidden(true)], [height >= goal ? '⭐' : `⚑ ${number.format(goal)}`])]),
         ...pieces.map(piece => {
           const lane = piece.x + Math.floor((timberWidth(piece) - 1) / 2)
           const position = h.Style({
             '--timber-left': `${piece.x / yardLanes * 100}%`, '--timber-width': `${timberWidth(piece) / yardLanes * 100}%`,
-            '--timber-row': String(piece.y), '--timber-tumble': `${(piece.id % 2 ? -1 : 1) * (0.75 + piece.id % 3 * 0.65)}rem`,
+            '--timber-row': String(piece.y),
           })
           const attrs = [h.Class('early-workshop-block early-workshop-timber'), h.Key(String(piece.id)), position,
             h.Attribute('data-color', String(piece.grain)), h.Attribute('data-new', String(piece.id === last))]
-          return spilled ? h.i([...attrs, h.AriaHidden(true)], []) : h.button([
+          return spilled ? h.i([...attrs, h.AriaHidden(true), h.Attribute('data-wreck-beam', '')], []) : h.button([
             ...attrs, h.Type('button'), h.AriaLabel(t('earlyWorkshopMoveBeam', language)),
             h.Attribute('data-early-drag', `p${piece.id}`), h.Attribute('data-early-drop-pair', String(lane)),
             h.Attribute('data-early-drag-required', ''), h.OnClick(pick(`p${piece.id}:${(lane + 1) % yardLanes}`)),
           ], [])
         }),
-        ...(!spilled && height >= 4 ? [h.span([h.Class('early-workshop-height-star'), h.Key(String(height)), h.AriaHidden(true)], ['✦'])] : []),
       ]),
-      crane(step),
+      crane(),
+      wreckingBall(swinging ? paused ? 'paused' : 'swing' : spilled ? 'wrecked' : 'idle',
+        spilled ? step - Number(!swinging) : -1,
+        swinging && !paused ? pick('wreck-finished') : undefined),
     ]),
     h.div([h.Class('early-workshop-pieces'), h.Role('group'), h.AriaLabel(t('earlyTowerBlock', language))], [
       ...beamWidths.map((width, grain) => h.button([
         h.Class('early-workshop-block early-workshop-cargo'), h.Key(String(grain)), h.Type('button'),
         h.AriaLabel(tf('earlyLearningPictureCount', language, number.format(width), t('earlyTowerBlock', language))),
         h.Style({ '--timber-stock': String(width) }), h.Attribute('data-color', String(grain)),
-        h.Attribute('data-early-drag', `n${grain}`), h.Attribute('data-early-drag-required', ''),
-        h.OnClick(pick(`n${grain}:${Math.floor(yardLanes / 2)}`)),
+        h.Attribute('data-early-drag', `n${grain}`), h.AriaPressed(String(selected === String(grain))),
+        h.Disabled(spilled), h.OnClick(pick(`stock:${grain}`)),
       ], [])),
       h.button([
-        h.Class('early-workshop-tool'), h.Type('button'), h.AriaLabel(t(spilled ? 'earlyWorkshopReset' : 'earlyWorkshopKnock', language)),
-        h.Disabled(!pieces.length), h.OnClick(pick(spilled ? 'reset' : 'knock')),
-      ], [h.span([h.AriaHidden(true)], [spilled ? '↺' : '🔨'])]),
+        h.Class('early-workshop-tool early-workshop-wreck-control'), h.Type('button'), h.AriaLabel(t('earlyWorkshopKnock', language)),
+        h.Attribute('data-ready', String(height >= goal && !spilled)),
+        h.Disabled(!pieces.length || spilled), h.OnClick(pick('knock')),
+      ], [h.svg([h.ViewBox('0 0 24 24'), h.AriaHidden(true), h.Attribute('focusable', 'false')], [
+        h.path([h.D('M17 2 12 10'), h.Stroke('#573c39'), h.StrokeWidth('2'), h.StrokeLinecap('round')], []),
+        h.circle([h.Cx('9'), h.Cy('15'), h.R('6.3'), h.Fill('#566a82'), h.Stroke('#374054'), h.StrokeWidth('1.4')], []),
+        h.path([h.D('M6 13q1-2 3-2'), h.Fill('none'), h.Stroke('#d8e6f1'), h.StrokeWidth('1.5'), h.StrokeLinecap('round')], []),
+      ])]),
     ]),
   ])
 }
 
-const bridge = ({ trial, history, language, label, pick }: EarlyLearningStageProps) => {
+const bridge = ({ round, history, language, label, pick, wrong }: EarlyLearningStageProps) => {
   const h = html<Message>()
-  const used = new Set(history)
-  const planks = trial.choices.slice(0, trial.answer.length)
-  const open = planks.find(choice => !used.has(choice.id))
-  const crossed = used.has('cross')
-  const ready = !open && !crossed
-  const clearLength = crossed ? planks.length : Math.min(planks.length / 2, open ? Number(open.id) : planks.length)
+  const { boards, selected, crossing } = bridgeState(history)
+  const { length, widths } = bridgePlan(round)
+  const cells = Array.from({ length }, (_, index) => index)
+  const occupied = (cell: number) => [...boards].some(([board, start]) => cell >= start && cell < start + widths[board]!)
+  const firstGap = cells.find(cell => !occupied(cell)) ?? length
+  const crossed = crossing === 'crossed'
+  const splash = crossing === 'splash'
+  const numeral = new Intl.NumberFormat(normalizeLanguage(language))
+  const boardLabel = (width: number) => tf('earlyLearningPictureCount', language,
+    numeral.format(width), t('earlyBridgeTile', language))
   return h.div([h.Class('early-workshop early-workshop-river')], [
     h.div([h.Class('early-workshop-bank'), h.AriaHidden(true)], []),
-    h.div([h.Class('early-workshop-bank'), h.AriaHidden(true), ...(ready ? [h.Attribute('data-early-drop', 'cross')] : [])],
-      ready || crossed ? ['🌿'] : []),
+    h.div([h.Class('early-workshop-bank'), h.AriaHidden(true), h.Attribute('data-early-drop', 'cross')], ['🌿']),
     h.button([
-      h.Class('early-workshop-turtle'), h.Type('button'), h.AriaLabel(t('earlyWorkshopCross', language)), h.Disabled(!ready),
-      ...(ready ? [h.Attribute('data-early-drag', 'turtle')] : []), h.OnClick(pick('cross')),
-      h.Style({ '--turtle-distance': `${clearLength * 76 / planks.length}%` }),
+      h.Class('early-workshop-turtle'), h.Type('button'), h.AriaLabel(t('earlyWorkshopCross', language)), h.Disabled(crossed),
+      h.Attribute('data-splash', String(splash)),
+      ...(!crossed ? [h.Attribute('data-early-drag', 'turtle')] : []), h.OnClick(pick('cross')),
+      h.Style({ '--turtle-distance': crossed ? '76%' : '0%', '--turtle-first-gap': `${(firstGap + .6) * 76 / length}%` }),
     ], [
       h.svg([h.ViewBox('0 0 90 62'), h.AriaHidden(true), h.Attribute('focusable', 'false')], [
         h.ellipse([h.Cx('42'), h.Cy('51'), h.Attribute('rx', '35'), h.Attribute('ry', '5'), h.Fill('#196058'), h.Opacity('.25')], []),
@@ -120,77 +156,110 @@ const bridge = ({ trial, history, language, label, pick }: EarlyLearningStagePro
         h.circle([h.Cx('81'), h.Cy('32'), h.R('2.5'), h.Fill('#182a28')], []),
       ]),
     ]),
-    h.div([h.Class('early-workshop-spans'), h.Role('group'), h.AriaLabel(label({ symbol: '🪵', label: 'earlyBridgeTile' }))],
-      planks.map(({ id, picture }) => h.span([
-        h.Class('early-workshop-plank'), h.Key(id), h.Role('img'), h.AriaLabel(label(picture)),
-        ...(used.has(id) ? [] : [h.Attribute('data-early-drop', id)]), h.Attribute('data-laid', String(used.has(id))),
-      ], []))),
-    ...(open ? [h.button([
-      h.Class('early-workshop-supply'), h.Key(open.id), h.Type('button'), h.AriaLabel(label(open.picture)),
-      h.Attribute('data-early-drag', open.id), h.Attribute('data-early-drag-required', ''), h.OnClick(pick(open.id)),
-    ], [h.span([h.AriaHidden(true)], [new Intl.NumberFormat(normalizeLanguage(language)).format(planks.length - history.length)])])] : []),
+    h.div([
+      h.Class('early-workshop-spans'), h.Role('group'), h.AriaLabel(label({ symbol: '🪵', label: 'earlyBridgeTile' })),
+      h.Style({ '--bridge-cells': String(length) }),
+    ], [
+      ...cells.map(cell => {
+        const attrs = [h.Class('early-workshop-plank'), h.Key(`cell-${cell}`), h.Style({ gridColumn: String(cell + 1) }),
+          h.Attribute('data-early-drop-pair', String(cell)), h.Attribute('data-early-retry', String(wrong?.endsWith(`:${cell}`) ?? false))]
+        return selected !== null && !occupied(cell) && !crossed
+          ? h.button([...attrs, h.Type('button'), h.AriaLabel(numeral.format(cell + 1)), h.OnClick(pick(`${selected}:${cell}`))], [])
+          : h.span([...attrs, h.AriaHidden(true)], [])
+      }),
+      ...[...boards].map(([board, cell]) => h.button([
+        h.Class('early-workshop-plank'), h.Key(`board-${board}`), h.Type('button'),
+        h.AriaLabel(boardLabel(widths[board]!)),
+        h.Style({ gridColumn: `${cell + 1} / span ${widths[board]}` }),
+        h.Attribute('data-laid', 'true'), h.Disabled(crossed), h.OnClick(pick(`remove:${board}`)),
+      ], [h.span([h.AriaHidden(true)], [numeral.format(widths[board]!)])])),
+    ]),
+    h.div([h.Class('early-workshop-bridge-stock'), h.Role('group'), h.AriaLabel(t('earlyBridgeBoard', language))],
+      widths.map((width, board) => h.button([
+        h.Class('early-workshop-supply'), h.Key(String(board)), h.Type('button'), h.AriaLabel(boardLabel(width)),
+        h.Style({ '--bridge-width': String(width) }), h.AriaPressed(String(selected === board)),
+        h.Attribute('data-early-drag', String(board)), h.Disabled(boards.has(board) || crossed), h.OnClick(pick(`select:${board}`)),
+      ], [h.span([h.AriaHidden(true)], [numeral.format(width)])]))),
+    ...(splash ? [h.span([h.Class('early-workshop-river-splash'), h.AriaHidden(true),
+      h.Style({ '--turtle-first-gap': `${(firstGap + .6) * 76 / length}%` }),
+    ], ['💦'])] : []),
+    h.span([h.Class('early-learning-accessible'), h.Role('status'), h.AriaLive('polite')],
+      [splash ? t('earlyLearningTryAgain', language) : '']),
   ])
 }
 
 const travelTime = 1500
 
-const train = ({ trial, won, history, round, language, label, pick, paused }: EarlyLearningStageProps) => {
+const train = ({ trial, won, failed, wrong, history, round, language, label, pick, paused }: EarlyLearningStageProps) => {
   const h = html<Message>()
   const wagons = trainWagons(round)
   const route = trainRoute(round)
-  const { wagons: fitted, moving, stop, deliveries } = trainState(history)
+  const { wagons: fitted, moving, stop, delivered, misses, selected } = trainState(history)
   const loading = fitted.size < trial.answer.length
-  const waiting = !loading && stop < deliveries
-  const destination = route[stop]
-  const canDeliver = !moving && !waiting && !won && destination !== undefined
-  const drive = !moving && waiting && !won
+  const canDeliver = !moving && stop !== null && !delivered.has(stop) && !failed && !won
+  const counts = new Intl.NumberFormat(normalizeLanguage(language))
+  const missed = history.at(-1)?.startsWith('miss:') ? history.at(-1)?.slice(5) : undefined
   return h.div([
     h.Class('early-workshop early-workshop-railway'), h.Attribute('data-rolling', String(moving)),
   ], [
     h.div([h.Class('early-workshop-cloud'), h.AriaHidden(true)], []),
     h.div([h.Class('early-workshop-track'), h.AriaHidden(true)], []),
-    h.div([h.Class('early-workshop-route'), h.AriaHidden(true)], route.map((_, index) => h.i([
-      h.Key(String(index)), h.Attribute('data-delivered', String(index < deliveries)),
-    ], [index < deliveries ? '✓' : '•']))),
-    ...(!loading && !moving && destination !== undefined ? [h.div([
-      h.Class('early-workshop-station'), h.Key(String(stop)), h.Role('img'),
-      h.AriaLabel(label(wagons[destination]!)), h.Attribute('data-arrived', String(waiting || won)),
-      h.Style({ '--station-roof': ['#a45d63', '#356c83', '#80639d'][stop] ?? '#a45d63' }),
-      ...(canDeliver ? [h.Attribute('data-early-drop-pair', 'station')] : []),
-    ], [h.span([h.AriaHidden(true)], [waiting || won ? '★' : String(wagons[destination]!.symbol)])])] : []),
+    h.div([
+      h.Class('early-workshop-route'), h.Role('img'), h.AriaLabel(tf('earlyLearningProgress', language,
+        counts.format(trainMissLimit - misses), counts.format(trainMissLimit))),
+    ], Array.from({ length: trainMissLimit }, (_, index) => h.i([
+      h.Key(String(index)), h.AriaHidden(true), h.Attribute('data-delivered', String(index < trainMissLimit - misses)),
+    ], [index < trainMissLimit - misses ? '♥' : '♡']))),
+    ...(!loading ? [h.div([h.Class('early-workshop-stops'), h.Role('group'), h.AriaLabel(t('earlyWorkshopDrive', language))],
+      route.map(destination => {
+        const arrived = !moving && stop === destination
+        const done = delivered.has(destination)
+        const style = h.Style({ '--station-roof': ['#a45d63', '#356c83', '#80639d'][destination]! })
+        const contents = [h.span([h.AriaHidden(true)], [String(wagons[destination]!.symbol)]),
+          h.span([h.AriaHidden(true)], [done ? '✓' : arrived ? '↓' : '▶'])]
+        const name = label(wagons[destination]!)
+        return arrived || done
+          ? h.div([
+            h.Class('early-workshop-station'), h.Key(String(destination)), h.Role('img'), h.AriaLabel(name), style,
+            h.Attribute('data-arrived', String(arrived)), h.Attribute('data-delivered', String(done)),
+            ...(arrived && canDeliver ? [h.Attribute('data-early-drop-pair', 'station')] : []),
+          ], contents)
+          : h.button([
+            h.Class('early-workshop-station'), h.Key(String(destination)), h.Type('button'), h.AriaLabel(name), style,
+            h.Disabled(moving || failed === true), h.OnClick(pick(`depart:${destination}`)),
+          ], contents)
+      }))] : []),
     h.div([h.Class('early-workshop-train'), h.Role('group'), h.AriaLabel(label(trial.scene[0]!))], [
       h.span([h.Class('early-workshop-engine'), h.AriaHidden(true)], moving ? [h.i([h.Class('early-workshop-steam')], [])] : []),
       ...trial.scene.slice(1).map((picture, index) => {
         const fill = fitted.get(index)
         const current = fill === undefined ? picture : wagons[fill]!
         const gap = current.symbol === ''
-        return h.span([
-          h.Class('early-workshop-carriage'), h.Key(String(index)), h.Role('img'), h.AriaLabel(label(current)),
+        const attrs = [
+          h.Class('early-workshop-carriage'), h.Key(String(index)), h.AriaLabel(label(current)),
           h.Attribute('data-color', String(wagons.findIndex(wagon => wagon.symbol === current.symbol))),
           h.Attribute('data-gap', String(gap)), h.Attribute('data-new', String(fill !== undefined && history.at(-1) === `${fill}:${index}`)),
+          h.Attribute('data-early-retry', String(wrong?.endsWith(`:${index}`) ?? false)),
           ...(gap ? [h.Attribute('data-early-drop-pair', String(index))] : []),
-        ], [h.span([h.AriaHidden(true)], [String(current.symbol)])])
+        ]
+        return gap && selected !== null ? h.button([
+          ...attrs, h.Type('button'), h.OnClick(pick(`${selected}:${index}`)),
+        ], []) : h.span([...attrs, h.Role('img')], [h.span([h.AriaHidden(true)], [String(current.symbol)])])
       }),
     ]),
-    h.div([h.Class('early-workshop-wagons')], loading ? wagons.map((picture, index) => {
-      const available = trial.choices.filter(choice => choice.id.startsWith(`${index}:`) && !fitted.has(Number(choice.id.split(':')[1])))
-      const keyboardChoice = available.find(choice => trial.answer.includes(choice.id)) ?? available[0]
-      return h.button([
-        h.Class('early-workshop-carriage'), h.Key(String(index)), h.Type('button'), h.AriaLabel(label(picture)),
-        h.Attribute('data-color', String(index)), h.Attribute('data-early-drag', String(index)), h.Attribute('data-early-drag-required', ''),
-        h.OnClick(pick(keyboardChoice?.id ?? '')),
-      ], [h.span([h.AriaHidden(true)], [String(picture.symbol)])])
-    }) : [
+    h.div([h.Class('early-workshop-wagons')], loading ? wagons.map((picture, index) => h.button([
+      h.Class('early-workshop-carriage'), h.Key(String(index)), h.Type('button'), h.AriaLabel(label(picture)),
+      h.Attribute('data-color', String(index)), h.Attribute('data-early-drag', String(index)), h.AriaPressed(String(selected === index)),
+      h.OnClick(pick(`load:${index}`)),
+    ], [h.span([h.AriaHidden(true)], [String(picture.symbol)])])) : [
       ...wagons.map((picture, index) => h.button([
         h.Class('early-workshop-parcel'), h.Key(String(index)), h.Type('button'), h.AriaLabel(label(picture)),
-        h.Attribute('data-color', String(index)), h.Attribute('data-early-drag', `cargo${index}`), h.Attribute('data-early-drag-required', ''),
+        h.Attribute('data-color', String(index)), h.Attribute('data-early-drag', `cargo${index}`),
+        h.Attribute('data-early-retry', String(missed === `cargo${index}:station`)),
         h.Disabled(!canDeliver), h.OnClick(pick(`cargo${index}:station`)),
       ], [h.span([h.AriaHidden(true)], [String(picture.symbol)])])),
-      h.button([
-        h.Class('early-workshop-throttle'), h.Type('button'), h.AriaLabel(t('earlyWorkshopDrive', language)),
-        h.Attribute('data-ready', String(drive)), h.Disabled(!drive), h.OnClick(pick('depart')),
-      ], [h.span([h.AriaHidden(true)], ['▶'])]),
     ]),
+    h.span([h.Class('early-learning-accessible'), h.Role('status'), h.AriaLive('polite')], [missed ? t('earlyLearningTryAgain', language) : '']),
     ...(moving && !paused ? [h.span([
       h.Hidden(true), h.Key(`train-journey-${stop}`),
       h.OnMount({ name: 'earlyWorkshopTrainJourney', f: () => Stream.fromEffect(Effect.sleep(travelTime).pipe(Effect.as(pick('arrive')))) }),

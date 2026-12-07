@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import type { Message } from './earlyLearning'
 import type { EarlyLearningStageProps } from './earlyLearningStage'
 import { teddyBear, teddyWindow } from './earlyLearningTeddyArt'
-import { readTeddyCare, teddyBites, teddyCareRooms, teddyStains, teddyStars } from './earlyLearningTeddyCareDomain'
+import { readTeddyCare, teddyBites, teddyCareRooms, teddyMealSize, teddySleepProblem, teddyStains, teddyStars } from './earlyLearningTeddyCareDomain'
 
 const food = (h: ReturnType<typeof html<Message>>, id: string) => h.svg([
   h.ViewBox('0 0 100 100'), h.AriaHidden(true), h.Attribute('focusable', 'false'),
@@ -24,23 +24,28 @@ const food = (h: ReturnType<typeof html<Message>>, id: string) => h.svg([
 
 const starSpots = [[20, 43], [34, 12], [50, 31], [64, 8], [82, 33]] as const
 
-export const teddyCareStage = ({ history, language, pick, step }: EarlyLearningStageProps) => {
+export const teddyCareStage = ({ history, language, pick, round, step, won, wrong }: EarlyLearningStageProps) => {
   const h = html<Message>()
-  const care = readTeddyCare(history)
+  const care = readTeddyCare(history, round)
   const table = care.room === 'breakfast'
   const bath = care.room === 'wash'
   const bed = care.room === 'sleep'
   const eating = table && step > 0 ? teddyBites.find(bite => bite.id === care.last) : undefined
   const lastStain = bath && step > 0 ? teddyStains.find(stain => care.last === `soap:${stain}`) : undefined
-  const readyToRefill = care.fed.length === teddyBites.length
-  const nextStain = teddyStains.find(stain => !care.clean.includes(stain))
-  const button = (id: string, name: string) => [
+  const nextStain = care.dirty[0]
+  const problem = wrong === 'doze' ? teddySleepProblem(care) : undefined
+  const warning = problem ? ({
+    earlyTeddyStillHungry: '🥣', earlyTeddyStillDirty: '🫧', earlyTeddyNeedsBlanket: '🛏️', earlyTeddyTooBright: '💡',
+  } as const)[problem] : undefined
+  const needsMet = { breakfast: care.fed.length >= teddyMealSize, wash: care.dirty.length === 0, sleep: care.asleep }
+  const button = (id: string, name: string, disabled = won) => [
     h.Key(id), h.Type('button'), h.AriaLabel(name), h.Attribute('data-multitouch-revision', `${care.room}-${step}`),
-    h.OnClick(pick(id)),
+    h.Disabled(disabled), h.OnClick(pick(id)),
   ]
   return h.div([
     h.Class('early-teddy-stage early-teddy-care'), h.Attribute('data-care-room', care.room),
     h.Attribute('data-night', String(bed && care.night)), h.Attribute('data-tucked', String(bed && care.tucked)),
+    h.Attribute('data-asleep', String(care.asleep)),
   ], [
     h.div([h.Class('early-teddy-floor'), h.AriaHidden(true)], []),
     h.div([h.Class('early-teddy-window'), h.AriaHidden(true)], [teddyWindow(h, bed && care.night ? 'night' : 'sun')]),
@@ -48,10 +53,10 @@ export const teddyCareStage = ({ history, language, pick, step }: EarlyLearningS
     h.div([h.Class('early-teddy-care-bear'), h.Role('img'), h.AriaLabel(t('earlyTeddy', language)),
       ...(table || bed ? [h.Attribute('data-early-drop', '')] : []),
     ], [
-      teddyBear(h, bed && care.tucked ? 'sleepy' : eating || lastStain ? 'happy' : 'curious', []),
-      ...(table ? teddyBites.filter(bite => care.fed.includes(bite.id) && !care.clean.includes(bite.stain))
-        .map(bite => h.span([h.Class('early-teddy-care-crumbs'), h.Key(bite.id),
-          h.Attribute('data-stain', bite.stain), h.AriaHidden(true)], [])) : []),
+      teddyBear(h, problem ? 'sad' : care.asleep ? 'sleepy' : eating || lastStain ? 'happy' : 'curious', []),
+      ...(!bath ? care.dirty.map(stain => h.span([h.Class('early-teddy-care-crumbs'), h.Key(stain),
+        h.Attribute('data-stain', stain), h.AriaHidden(true)], [])) : []),
+      ...(warning ? [h.span([h.Class('early-teddy-reaction'), h.AriaHidden(true)], [warning])] : []),
       ...(eating ? [h.span([h.Class('early-teddy-care-nibble'), h.Key(String(step)), h.AriaHidden(true)], [
         h.i([h.Class('early-teddy-care-mouth')], []),
         h.i([h.Class('early-teddy-care-bite')], [food(h, eating.id)]),
@@ -62,15 +67,13 @@ export const teddyCareStage = ({ history, language, pick, step }: EarlyLearningS
       h.div([h.Class('early-teddy-care-plate'), h.Role('group'), h.AriaLabel(t('earlyTeddyBreakfastRoom', language))], [
         ...teddyBites.map(bite => care.fed.includes(bite.id)
           ? h.span([h.Class('early-teddy-care-empty'), h.Key(bite.id), h.AriaHidden(true)], [])
-          : h.button([h.Class('early-teddy-care-food'), ...button(bite.id, t(bite.label, language)),
+          : h.button([h.Class('early-teddy-care-food'), ...button(bite.id, t(bite.label, language), won || needsMet.breakfast),
             h.Attribute('data-early-drag', bite.id)], [food(h, bite.id)])),
-        ...(readyToRefill ? [h.button([h.Class('early-teddy-care-refill'), ...button('refill', t('earlyTeddyRefill', language))],
-          [h.span([h.AriaHidden(true)], ['↻'])])] : []),
       ]),
     ] : []),
     ...(bath ? [
       h.div([h.Class('early-teddy-care-tub'), h.AriaHidden(true)], ['◌', '◌', '◌'].map(mark => h.i([], [mark]))),
-      h.div([h.Class('early-teddy-care-wash')], teddyStains.map(stain => care.clean.includes(stain)
+      h.div([h.Class('early-teddy-care-wash')], teddyStains.map(stain => !care.dirty.includes(stain)
         ? h.span([h.Class('early-teddy-care-splash'), h.Key(stain), h.Attribute('data-stain', stain), h.AriaHidden(true),
           h.Attribute('data-splash', String(stain === lastStain))], ['✧', '◌', '✦'].map(mark => h.i([], [mark])))
         : h.button([h.Class('early-teddy-care-stain'), ...button(`soap:${stain}`, t('earlyTeddyWashSpot', language)),
@@ -85,6 +88,8 @@ export const teddyCareStage = ({ history, language, pick, step }: EarlyLearningS
         [h.span([h.AriaHidden(true)], [])]),
       h.button([h.Class('early-teddy-care-blanket'), ...button('blanket', t('earlyTeddyBlanket', language)),
         h.AriaPressed(String(care.tucked)), h.Attribute('data-early-drag', 'blanket')], [h.span([h.AriaHidden(true)], ['✦'])]),
+      h.button([h.Class('early-teddy-care-doze'), ...button('doze', t('earlyTeddyTrySleep', language)),
+        h.Attribute('data-early-retry', String(Boolean(problem)))], [h.span([h.AriaHidden(true)], [care.asleep ? '💤' : '🌙'])]),
       ...(care.night ? [h.div([h.Class('early-teddy-care-stars'), h.Role('group'), h.AriaLabel(t('earlyTeddyNightSky', language))], [
         h.svg([h.ViewBox('0 0 100 100'), h.Attribute('preserveAspectRatio', 'none'), h.AriaHidden(true), h.Attribute('focusable', 'false')],
           teddyStars.slice(1).flatMap((id, index) => {
@@ -106,9 +111,16 @@ export const teddyCareStage = ({ history, language, pick, step }: EarlyLearningS
     ] : []),
     h.div([h.Class('early-teddy-care-doors'), h.Role('group'), h.AriaLabel(t('earlyTeddyRooms', language))],
       teddyCareRooms.map(room => h.button([h.Class('early-teddy-care-door'), ...button(room.id, t(room.label, language)),
-        h.AriaPressed(String(care.room === room.id))], [h.span([h.AriaHidden(true)], [room.symbol])]))),
+        h.AriaPressed(String(care.room === room.id)),
+        h.AriaDescription(t(needsMet[room.id] ? 'earlyLearningSuccess' : 'earlyTeddyStillNeeded', language)),
+      ], [
+        h.span([h.AriaHidden(true)], [room.symbol]),
+        h.span([h.Class('early-teddy-care-stamp'), h.Attribute('data-done', String(needsMet[room.id])),
+          h.AriaHidden(true)], [needsMet[room.id] ? '✓' : room.id === 'breakfast' ? '●'.repeat(care.fed.length) + '○'.repeat(teddyMealSize - care.fed.length) : '○']),
+      ]))),
     h.p([h.Class('early-teddy-accessible'), h.Role('status'), h.AriaLive('polite')], [
-      eating ? t(eating.label, language) : lastStain ? t('earlyTeddyClean', language) : '',
+      problem ? t(problem, language) : care.asleep ? t('earlyTeddyAsleep', language)
+        : eating ? t(eating.label, language) : lastStain ? t('earlyTeddyClean', language) : '',
     ]),
   ])
 }

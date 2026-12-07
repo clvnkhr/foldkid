@@ -1,36 +1,39 @@
 import { describe, expect, it } from 'vitest'
-import { discoveryTrials } from './earlyLearningDiscovery'
+import { discoveryTrials, scanSighting } from './earlyLearningDiscovery'
+import { missesLeft, placeMatch, selectMatch } from './earlyLearningGuessing'
 import { earlyLearningDiscoveryTranslations } from '../i18n/earlyLearningDiscovery'
 
 describe('early discovery games', () => {
   const { shadowSafari, animalHomes, whereBunny } = discoveryTrials
-  it('adds a third habitat after three wins and varies the answer position', () => {
-    for (const wins of [0, 3]) {
-      const choiceCount = wins === 0 ? 2 : 3
+  it('adds more animals and habitats as difficulty increases and varies their destination positions', () => {
+    for (const wins of [0, 2]) {
+      const animalCount = wins === 0 ? 2 : 3
       const positions = new Set<number>()
       const answers = new Set<string>()
       for (let round = 0; round < 48; round++) {
         const { choices, answer } = animalHomes(round, wins)
-        expect(choices).toHaveLength(choiceCount)
-        expect(new Set(choices.map(choice => choice.id)).size).toBe(choiceCount)
-        expect(new Set(choices.map(choice => choice.picture.symbol)).size).toBe(choiceCount)
-        expect(answer).toHaveLength(1)
-        const index = choices.findIndex(choice => choice.id === answer[0])
+        const slots = choices.filter(choice => choice.id.startsWith('place:'))
+        expect(slots).toHaveLength(animalCount + 1)
+        expect(new Set(choices.map(choice => choice.id)).size).toBe(choices.length)
+        expect(new Set(slots.map(choice => choice.picture.symbol)).size).toBe(slots.length)
+        expect(answer).toHaveLength(animalCount)
+        const [animal, home] = answer[0]!.split(':')
+        const index = slots.findIndex(choice => choice.id === placeMatch(home!))
         expect(index).toBeGreaterThanOrEqual(0)
         positions.add(index)
-        answers.add(answer[0]!)
+        answers.add(animal!)
       }
-      expect(positions.size).toBe(choiceCount)
+      expect(positions.size).toBe(animalCount + 1)
       expect(answers.size).toBeGreaterThanOrEqual(5)
     }
   })
 
   it('hides several animals and adds a second sighting to the journal as play progresses', () => {
-    expect(shadowSafari(0, 0).choices).toHaveLength(3)
+    expect(shadowSafari(0, 0).choices.filter(({ id }) => !id.startsWith('scan:'))).toHaveLength(3)
     expect(shadowSafari(0, 0).answer).toHaveLength(1)
     for (let round = 0; round < 22; round++) {
       const trial = shadowSafari(round, 3)
-      expect(trial.choices).toHaveLength(5)
+      expect(trial.choices.filter(({ id }) => !id.startsWith('scan:'))).toHaveLength(5)
       expect(trial.answer).toHaveLength(2)
       expect(trial.unordered).toBe(true)
       expect(trial.scene).toEqual(trial.answer.map(id => ({
@@ -63,7 +66,22 @@ describe('early discovery games', () => {
     expect(locations.size).toBe(5)
   })
 
-  it('pairs each animal with a clear habitat and shows them together after the match', () => {
+  it('scans without a penalty, preserves the journal on a miss and locks the round at the limit', () => {
+    const trial = shadowSafari(0, 0)
+    const distractors = trial.choices.filter(({ id }) => !id.startsWith('scan:') && !trial.answer.includes(id))
+    const record = trial.freePlay!
+    const scan = record([], scanSighting(distractors[0]!.id))
+    expect(missesLeft(scan)).toBe(2)
+    const firstMiss = record(scan, distractors[0]!.id)
+    expect(missesLeft(firstMiss)).toBe(1)
+    expect(record(firstMiss, distractors[0]!.id)).toBe(firstMiss)
+    const secondScan = record(firstMiss, distractors[1]!.id)
+    const failed = record(secondScan, distractors[1]!.id)
+    expect(trial.failed?.(failed)).toBe(true)
+    expect(trial.achieved?.(failed)).toBe(false)
+  })
+
+  it('pairs each animal with a clear habitat and accepts either end of the route first', () => {
     const pairs = [
       ['🐦', 'nest'], ['🕷️', 'web'], ['🐙', 'sea'], ['🐪', 'desert'],
       ['🐄', 'farm'], ['🐻‍❄️', 'ice'], ['🐸', 'pond'], ['🐿️', 'tree'],
@@ -71,9 +89,15 @@ describe('early discovery games', () => {
     pairs.forEach(([symbol, habitat], round) => {
       const trial = discoveryTrials.animalHomes(round, 3)
       expect(trial.scene[0]?.symbol).toBe(symbol)
-      expect(trial.answer).toEqual([habitat])
-      expect(trial.successScene?.[0]?.symbol).toBe(symbol)
-      expect(trial.successScene?.[1]).toEqual(trial.choices.find(choice => choice.id === habitat)?.picture)
+      const expected = trial.answer[0]!
+      expect(expected.endsWith(`:${habitat}`)).toBe(true)
+      const [animal] = expected.split(':')
+      const record = trial.freePlay!
+      const placeFirst = record(record([], placeMatch(habitat)), selectMatch(animal!))
+      const chooseFirst = record(record([], selectMatch(animal!)), placeMatch(habitat))
+      expect(placeFirst).toEqual([expected])
+      expect(chooseFirst).toEqual(placeFirst)
+      expect(record(record([], trial.answer[1]!), expected)).toEqual([trial.answer[1], expected])
     })
   })
 

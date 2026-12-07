@@ -46,7 +46,7 @@
   min-width: 0;
 }
 .dark .early-learning-stage { border-color: #ffffff30; }
-.early-learning-hear,
+.early-learning-replay,
 .early-learning-activity {
   display: grid;
   place-items: center;
@@ -63,10 +63,18 @@
   cursor: pointer;
   box-shadow: 0 .13rem 0 #1c243b24;
 }
-.early-learning-hear:disabled { opacity: .65; }
-.early-learning-hear svg { width: 1.45rem; height: 1.45rem; }
 .dark .early-learning-activity { background: color-mix(in srgb, var(--early-tone) 26%, var(--settings-bg)); }
-.dark .early-learning-hear { background: color-mix(in srgb, var(--early-tone) 35%, var(--settings-bg)); }
+.early-learning-replay {
+  justify-self: center;
+  min-width: 5.5rem;
+  margin: .2rem 0;
+  background: #fff0b8;
+  color: #50334a;
+  border: 2px solid #af6a5d;
+  font-weight: 850;
+  box-shadow: 0 .22rem 0 #91474a66;
+}
+.early-learning-replay:active { translate: 0 .12rem; }
 .early-learning-activities {
   display: flex;
   justify-content: center;

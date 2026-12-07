@@ -33,11 +33,13 @@
 @import './styles/characterLab.css';
 @import './styles/earlyLearning.css';
 @import './styles/earlyLearningPond.css';
+@import './styles/earlyLearningPondBalance.css';
 @import './styles/earlyLearningWoodland.css';
 @import './styles/earlyLearningPictureStudio.css';
 @import './styles/earlyLearningTeddy.css';
 @import './styles/earlyLearningTeddyCare.css';
 @import './styles/earlyLearningWorkshop.css';
+@import './styles/earlyLearningWorkshopYard.css';
 @import './styles/earlyLearningPairs.css';
 @import './styles/storybook.css';
 @import './styles/readingLessons.css';
