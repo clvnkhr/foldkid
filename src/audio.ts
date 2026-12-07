@@ -2,6 +2,59 @@ import { Effect, MutableRef } from 'effect'
 
 const sharedCtx = MutableRef.make<AudioContext | undefined>(undefined)
 let unlockedSpeech: SpeechSynthesis | undefined
+const SPEECH_WARMUP_TIMEOUT = 900
+
+type SpeechWarmup = {
+  readonly synth: SpeechSynthesis
+  readonly utterance: SpeechSynthesisUtterance
+  readonly timeout: ReturnType<typeof setTimeout>
+  next?: () => void
+}
+let speechWarmup: SpeechWarmup | undefined
+
+const clearSpeechWarmup = (warmup: SpeechWarmup): void => {
+  clearTimeout(warmup.timeout)
+  warmup.utterance.onend = null
+  warmup.utterance.onerror = null
+  speechWarmup = undefined
+}
+
+/** Keep the first real word from cancelling WebKit's in-flight gesture warmup. */
+export const afterSpeechWarmup = (synth: SpeechSynthesis, speak: () => void): void => {
+  if (speechWarmup?.synth === synth) speechWarmup.next = speak
+  else speak()
+}
+
+const warmSpeech = (): void => {
+  const synth = globalThis.speechSynthesis
+  if (!synth || synth === unlockedSpeech || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
+  if (synth.paused) synth.resume()
+  if (synth.speaking || synth.pending) return
+  const previous = speechWarmup
+  // WebKit may silently discard an unqualified speak() without starting a queue.
+  // A later native release can replace that attempt and keep the pending word.
+  if (previous) clearSpeechWarmup(previous)
+  const utterance = new SpeechSynthesisUtterance('a')
+  utterance.volume = 0
+  const finish = (outcome: 'ended' | 'failed' | 'timed-out'): void => {
+    if (speechWarmup !== warmup) return
+    clearSpeechWarmup(warmup)
+    if (outcome === 'ended') unlockedSpeech = synth
+    if (outcome === 'timed-out') {
+      // If the platform stopped reporting events, release its stalled primer.
+      try { if (synth.speaking || synth.pending) synth.cancel() } catch { /* Retry on a later gesture. */ }
+    }
+    warmup.next?.()
+  }
+  const warmup: SpeechWarmup = {
+    synth, utterance, next: previous?.synth === synth ? previous.next : undefined,
+    timeout: setTimeout(() => finish('timed-out'), SPEECH_WARMUP_TIMEOUT),
+  }
+  speechWarmup = warmup
+  utterance.onend = () => finish('ended')
+  utterance.onerror = () => finish('failed')
+  try { synth.speak(utterance) } catch { finish('failed') }
+}
 
 const isRetiredContext = (ctx: AudioContext): boolean =>
   ctx.state === 'closed' || ctx.state === 'interrupted'
@@ -14,29 +67,11 @@ const closeContext = (): void => {
 
 export const resetContext = (): void => {
   closeContext()
-  unlockedSpeech = undefined
 }
 
 /** Unlock browser audio and speech while still inside a qualifying gesture. */
 export const warmAudio = (): void => {
-  try {
-    const synth = globalThis.speechSynthesis
-    if (synth && synth !== unlockedSpeech && typeof globalThis.SpeechSynthesisUtterance !== 'undefined') {
-      if (synth.paused) synth.resume()
-      if (synth.speaking || synth.pending) unlockedSpeech = synth
-      else {
-        // WebKit can silently ignore a speak() call made without activation.
-        const unlock = new SpeechSynthesisUtterance('a')
-        unlock.volume = 0
-        unlock.onstart = unlock.onend = () => { unlockedSpeech = synth }
-        unlock.onerror = ({ error }) => {
-          if (error !== 'canceled' && error !== 'interrupted' && unlockedSpeech === synth) unlockedSpeech = undefined
-        }
-        synth.speak(unlock)
-        if (synth.speaking || synth.pending) unlockedSpeech = synth
-      }
-    }
-  } catch { /* Speech can be unavailable while Web Audio still works. */ }
+  try { warmSpeech() } catch { /* Speech can be unavailable while Web Audio still works. */ }
   try { getContext() } catch { /* Audio initialization must not interrupt input. */ }
 }
 

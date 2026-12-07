@@ -2,17 +2,19 @@ import { Effect, Fiber, Stream } from 'effect'
 import { html } from 'foldkit/html'
 import { Scene } from 'foldkit/test'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as Audio from './audio'
 import { multitouchClickStream, withMultitouchClicks } from './multitouch'
 import { pointerReorder } from './pointerReorder'
 
 const flush = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0))
 type Contact = { identifier: number; target: EventTarget; clientX: number; clientY: number }
 const contact = (identifier: number, target: EventTarget, clientX = 20, clientY = 20): Contact => ({ identifier, target, clientX, clientY })
-const touch = (type: string, changedTouches: Contact[], nativeList = false, timeStamp?: number): Event => {
+const touch = (type: string, changedTouches: Contact[], nativeList = false, timeStamp?: number, trusted = false): Event => {
   const event = new Event(type, { bubbles: true, cancelable: true })
   const list = nativeList ? { length: changedTouches.length, item: (index: number) => changedTouches[index] ?? null } : changedTouches
   Object.defineProperty(event, 'changedTouches', { value: list })
   if (timeStamp !== undefined) Object.defineProperty(event, 'timeStamp', { value: timeStamp })
+  if (trusted) Object.defineProperty(event, 'isTrusted', { value: true })
   changedTouches[0]?.target.dispatchEvent(event)
   return event
 }
@@ -278,6 +280,27 @@ describe('multitouch activation', () => {
       // Keyboard and assistive clicks remain available even immediately after touch.
       a.click()
       expect(clicks).toEqual(['A', 'A'])
+    })
+  })
+
+  it('warms audio on a trusted touchend after pointerup has already activated the button', async () => {
+    await fixture(async (a, _b, clicks) => {
+      const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(() => {})
+      const finger = contact(4, a)
+      pointer('pointerdown', a, 7, 20, 100)
+      touch('touchstart', [finger], true, 101)
+      pointer('pointerup', a, 7, 20, 120)
+      expect(clicks).toEqual(['A'])
+      expect(warm).toHaveBeenCalledTimes(1)
+
+      touch('touchend', [finger], true, 121, true)
+      expect(warm).toHaveBeenCalledTimes(2)
+      a.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      expect(clicks).toEqual(['A'])
+
+      touch('touchend', [finger], true, 122)
+      touch('touchend', [contact(5, document.body)], true, 123, true)
+      expect(warm).toHaveBeenCalledTimes(2)
     })
   })
 

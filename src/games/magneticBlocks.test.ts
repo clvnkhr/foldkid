@@ -650,7 +650,10 @@ describe('Magnetic Blocks', () => {
       cancel: () => {},
       getVoices: () => [],
       resume: () => {},
-      speak: (utterance: SpeechSynthesisUtterance) => { spoken.push(utterance.text) },
+      speak: (utterance: SpeechSynthesisUtterance) => {
+        if (utterance.volume === 0) utterance.onend?.(new Event('end') as SpeechSynthesisEvent)
+        else spoken.push(utterance.text)
+      },
     } as unknown as SpeechSynthesis
     globalThis.SpeechSynthesisUtterance = class MockUtterance {
       text: string

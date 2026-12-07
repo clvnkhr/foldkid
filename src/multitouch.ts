@@ -68,7 +68,7 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
           press.lastX = x
           press.lastY = y
         }
-        const finish = (id: string, x: number, y: number, event: Event, cancelled: boolean): void => {
+        const finish = (id: string, x: number, y: number, event: Event, cancelled: boolean, warmed = false): void => {
           const press = presses.get(id)
           if (!press) return
           move(id, x, y)
@@ -82,7 +82,7 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
           // Prevent the browser's primary-finger click; deliver one activation
           // per successful release even while other fingers remain down.
           event.preventDefault()
-          warmAudio()
+          if (!warmed) warmAudio()
           const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1 })
           generatedClicks.add(click)
           press.target.dispatchEvent(click)
@@ -126,8 +126,12 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
           eachTouch(event, touch => move(`touch:${touch.identifier}`, touch.clientX, touch.clientY))
         }
         const touchEnd = (event: TouchEvent): void => {
+          // A pointer release may already have dispatched the game action.
+          // The native release can still unlock iPad audio without dispatching it again.
+          const warmed = event.isTrusted && event.target instanceof Node && root.contains(event.target)
+          if (warmed) warmAudio()
           eachTouch(event, touch => {
-            finish(`touch:${touch.identifier}`, touch.clientX, touch.clientY, event, false)
+            finish(`touch:${touch.identifier}`, touch.clientX, touch.clientY, event, false, warmed)
             activeNativeTouches.delete(touch.identifier)
           })
         }

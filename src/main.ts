@@ -1690,10 +1690,11 @@ export const view = (model: Model): Document => {
   return {
     title: pageTitle(model),
     body: withMultitouchClicks(h.div(
-      [h.Class(`app${isDark ? ' dark' : ''}${model.page._tag === 'PageBubbles3d' ? ' app--bubbles3d' : ''} lang-${model.language}`), h.OnMount({
-        name: 'appRuntime',
-        f: appRuntimeStream,
-      })],
+      [
+        h.Class(`app${isDark ? ' dark' : ''}${model.page._tag === 'PageBubbles3d' ? ' app--bubbles3d' : ''} lang-${model.language}`),
+        h.Attribute('data-speech-context', JSON.stringify([model.page, model.muted, model.language, model.speechRate, model.speechPitch])),
+        h.OnMount({ name: 'appRuntime', f: appRuntimeStream }),
+      ],
       [
           !isLanding
             ? h.div(

@@ -91,6 +91,7 @@ afterEach(() => {
 
 describe('audio', () => {
   it('retries a gesture unlock after speech silently ignores the first request', () => {
+    vi.useFakeTimers()
     let gesture = false
     let speaking = false
     const speak = vi.fn((_utterance: SpeechSynthesisUtterance) => { if (gesture) speaking = true })
@@ -109,6 +110,8 @@ describe('audio', () => {
     expect(speak.mock.calls[1]?.[0]).toMatchObject({ text: 'a', volume: 0 })
     expect(getVoices).not.toHaveBeenCalled()
     speaking = false
+    const completed = speak.mock.calls[1]![0]
+    completed.onend?.(new Event('end') as SpeechSynthesisEvent)
     warmAudio()
     expect(speak).toHaveBeenCalledTimes(2)
   })

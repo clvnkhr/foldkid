@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Audio from './audio'
-import { findVoice, speak, speakNow } from './speech'
+import { findVoice, speak, speakNow, stopSpeech } from './speech'
 
 let lastSpokenText = ''
 let speakCount = 0
@@ -26,11 +26,12 @@ const installSpeechMock = (): void => {
     pause: () => {},
     resume: () => {},
   }
-  globalThis.speechSynthesis = mockSpeechSynthesis as unknown as SpeechSynthesis
-  globalThis.SpeechSynthesisUtterance = class MockUtterance {
+  vi.stubGlobal('speechSynthesis', mockSpeechSynthesis)
+  vi.stubGlobal('SpeechSynthesisUtterance', class MockUtterance {
     text: string
     rate = 1
     pitch = 1
+    volume = 1
     lang = 'en'
     voice: SpeechSynthesisVoice | null = null
     onstart: (() => void) | null = null
@@ -41,7 +42,7 @@ const installSpeechMock = (): void => {
     onmark: ((e: SpeechSynthesisEvent) => void) | null = null
     onboundary: ((e: SpeechSynthesisEvent) => void) | null = null
     constructor(text: string) { this.text = text }
-  } as unknown as typeof SpeechSynthesisUtterance
+  })
 }
 
 beforeEach(() => {
@@ -53,7 +54,37 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
+
+const simulateGestureGate = () => {
+  vi.useFakeTimers()
+  let active = false
+  let activated = false
+  let pending: SpeechSynthesisUtterance | undefined
+  const spoken: SpeechSynthesisUtterance[] = []
+  const end = (): void => {
+    const done = pending
+    pending = undefined
+    done?.onend?.(new Event('end') as SpeechSynthesisEvent)
+  }
+  const cancel = vi.fn(() => { pending = undefined })
+  const attempt = vi.fn((utterance: SpeechSynthesisUtterance) => {
+    if (active) activated = true
+    if (!activated) return
+    pending = utterance
+    if (utterance.volume !== 0) spoken.push(utterance)
+  })
+  vi.stubGlobal('speechSynthesis', {
+    speak: attempt, cancel, paused: false, pending: false, get speaking() { return Boolean(pending) }, getVoices: () => [],
+  })
+  const gesture = () => {
+    active = true
+    Audio.warmAudio()
+    active = false
+  }
+  return { gesture, end, cancel, spoken, attempt }
+}
 
 describe('speech', () => {
   it('findVoice returns undefined when no voices available', () => {
@@ -124,5 +155,91 @@ describe('speech', () => {
     vi.spyOn(globalThis.speechSynthesis, 'getVoices').mockImplementation(() => { throw new Error('Voice list unavailable') })
     speakNow('bonjour', { lang: 'fr' })
     expect(lastSpokenText).toBe('bonjour')
+  })
+
+  it('keeps the accepted silent warmup queued until it ends, then says only the latest word', () => {
+    const browser = simulateGestureGate()
+    browser.gesture()
+    speakNow('one')
+    speakNow('two')
+    expect(browser.cancel).not.toHaveBeenCalled()
+    expect(browser.spoken).toEqual([])
+    browser.end()
+    expect(browser.spoken.map(utterance => utterance.text)).toEqual(['two'])
+    browser.end()
+    browser.gesture()
+    expect(browser.attempt).toHaveBeenCalledTimes(2)
+  })
+
+  it('retains the first word when the pointer release is ignored and a later native release unlocks speech', async () => {
+    const browser = simulateGestureGate()
+    Audio.warmAudio()
+    expect(await Effect.runPromise(speak('one', 'done').effect)).toBe('done')
+    expect(browser.spoken).toEqual([])
+    browser.gesture()
+    browser.end()
+    expect(browser.spoken.map(utterance => utterance.text)).toEqual(['one'])
+  })
+
+  it('recovers from a warmup that never reports completion without delaying the game command', async () => {
+    const browser = simulateGestureGate()
+    browser.gesture()
+    expect(await Effect.runPromise(speak('one', 'done').effect)).toBe('done')
+    expect(browser.spoken).toEqual([])
+    vi.runAllTimers()
+    expect(browser.cancel).toHaveBeenCalledOnce()
+    expect(browser.spoken.map(utterance => utterance.text)).toEqual(['one'])
+  })
+
+  it('can stop narration while it is waiting for the warmup without cancelling the warmup itself', () => {
+    const browser = simulateGestureGate()
+    const owner = Symbol()
+    browser.gesture()
+    speakNow('Once upon a time', {}, owner)
+    stopSpeech(owner)
+    browser.end()
+    expect(browser.cancel).not.toHaveBeenCalled()
+    expect(browser.spoken).toEqual([])
+  })
+
+  it('drops delayed feedback when the app switches its speech context', () => {
+    const browser = simulateGestureGate()
+    const app = document.createElement('div')
+    app.setAttribute('data-speech-context', 'counter')
+    document.body.append(app)
+    try {
+      browser.gesture()
+      speakNow('one')
+      app.setAttribute('data-speech-context', 'muted')
+      browser.end()
+      expect(browser.spoken).toEqual([])
+    } finally {
+      app.remove()
+    }
+  })
+
+  it('prefers a matching local voice and falls back once if that voice is unavailable', () => {
+    const voice = { lang: 'fr-FR', localService: true }
+    const speak = vi.spyOn(globalThis.speechSynthesis, 'speak')
+    vi.spyOn(globalThis.speechSynthesis, 'getVoices').mockReturnValue(
+      [{ lang: 'fr-FR', localService: false }, voice] as SpeechSynthesisVoice[],
+    )
+    speakNow('deux', { lang: 'fr-FR', rate: 0.75, pitch: 1.2 })
+    const first = speak.mock.calls[0]![0]
+    expect(first.voice).toBe(voice)
+    const event = new Event('error') as SpeechSynthesisErrorEvent
+    Object.defineProperty(event, 'error', { value: 'voice-unavailable' })
+    first.onerror?.(event)
+    first.onerror?.(event)
+    expect(speak).toHaveBeenCalledTimes(2)
+    expect(speak.mock.calls[1]![0]).toMatchObject({ text: 'deux', lang: 'fr-FR', rate: 0.75, pitch: 1.2, voice: null })
+  })
+
+  it('routes spoken media through playback on an iPad with a desktop user agent', () => {
+    const audioSession = { type: 'auto' }
+    vi.stubGlobal('navigator', { userAgent: 'Safari', platform: 'MacIntel', maxTouchPoints: 5, audioSession })
+    speakNow('one')
+    expect(audioSession.type).toBe('playback')
+    expect(lastSpokenText).toBe('one')
   })
 })
