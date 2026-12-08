@@ -1,10 +1,9 @@
-import { ClickedEarlyLearning, ClickedRandomGame, ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedCharacterLab, ClickedStorybook, ClickedReadingLessons } from '../message'
+import { ClickedRandomGame, ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedCharacterLab } from '../message'
 import { html } from 'foldkit/html'
 
 import { ClickedAudioTest, ClickedBsl, ClickedBubbles, ClickedBubbles3d, ClickedHandwriting, ClickedChineseHandwriting, ClickedDotShapes, ClickedShapeMatch, ClickedPicnicBasket, ClickedCounter, ClickedDraw, ClickedFindIt, ClickedGrowingNumbers, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedPhonemeGarden, ClickedRps, ClickedShapeWorkshop, ClickedSpeakerCalculator, ClickedTalkingClock, ClickedTalkingKeyboard, ClickedWhackamole, ClickedPattern, LandingDragEnded, LandingDragStarted, LandingDroppedOn } from '../message'
 import { t, type StringKey } from '../i18n'
 import { pointerReorder } from '../pointerReorder'
-import { EarlyLearningRoom, earlyLearningRooms } from '../games/earlyLearningCatalogue'
 
 type NavigationMessage = ReturnType<typeof ClickedCounter>
   | ReturnType<typeof ClickedFindIt>
@@ -34,9 +33,6 @@ type NavigationMessage = ReturnType<typeof ClickedCounter>
   | ReturnType<typeof ClickedTarot>
   | ReturnType<typeof ClickedChineseHandwriting>
   | ReturnType<typeof ClickedCharacterLab>
-  | ReturnType<typeof ClickedEarlyLearning>
-  | ReturnType<typeof ClickedStorybook>
-  | ReturnType<typeof ClickedReadingLessons>
 type Message = NavigationMessage
   | ReturnType<typeof ClickedRandomGame>
   | ReturnType<typeof LandingDragStarted>
@@ -47,7 +43,6 @@ interface LandingGame {
   readonly msg: () => NavigationMessage
   readonly title: StringKey
   readonly emoji: string
-  readonly room?: EarlyLearningRoom
 }
 
 export const LANDING_GAMES: readonly LandingGame[] = [
@@ -78,12 +73,6 @@ export const LANDING_GAMES: readonly LandingGame[] = [
   { msg: ClickedTarot, title: 'tarotTitle', emoji: '🌙' },
   { msg: ClickedChineseHandwriting, title: 'chineseHandwritingTitle', emoji: '字' },
   { msg: ClickedCharacterLab, title: 'characterLabTitle', emoji: '🧩' },
-  ...EarlyLearningRoom.literals.map(room => ({
-    msg: () => ClickedEarlyLearning({ room }),
-    title: earlyLearningRooms[room].title, emoji: earlyLearningRooms[room].emoji, room,
-  })),
-  { msg: ClickedStorybook, title: 'storyBookTitle', emoji: '📚' },
-  { msg: ClickedReadingLessons, title: 'readingLessonsTitle', emoji: '📖' },
 ]
 
 export const LANDING_GAME_COUNT = LANDING_GAMES.length
@@ -137,7 +126,6 @@ export const view = (order: readonly number[], hiddenGames: readonly boolean[], 
               h.Attribute('type', 'button'), h.Attribute('aria-label', t(game.title, language)),
               h.OnClick(game.msg()),
               h.Class('game-card' + (dragIndex === displayIdx ? ' game-card--dragging' : '')),
-              ...(game.room ? [h.Attribute('data-early-room', game.room)] : []),
               h.DataAttribute('drag-index', displayIdx.toString()),
               h.AllowDrop(),
               h.OnDrop(LandingDroppedOn({ index: displayIdx })),

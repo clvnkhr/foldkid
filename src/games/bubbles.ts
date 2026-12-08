@@ -402,8 +402,8 @@ export const mountColorSelector = (element: Element): Stream.Stream<Message> =>
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         const root = element as HTMLElement
-        const presses = new Map<string, { startTime: number; timeStamp: number; color: string; button: HTMLElement; captured: boolean; pointerId: number; touchPointer: boolean; touchInput: boolean; clientX: number; clientY: number; nativePointerId?: number; release?: { at: number; frame: number } }>()
-        const nativePointers = new Map<number, string>()
+        const presses = new Map<number, { startTime: number; timeStamp: number; color: string; button: HTMLElement; captured: boolean; pointerId: number; touchPointer: boolean; touchInput: boolean; clientX: number; clientY: number; nativePointerId?: number }>()
+        const nativePointers = new Map<number, number>()
         const suppressClicks = new Map<HTMLElement, { time: number; touch: boolean }>()
         const frame = { id: 0 }
         const paintCharge = (): void => {
@@ -418,8 +418,8 @@ export const mountColorSelector = (element: Element): Stream.Stream<Message> =>
           paintCharge()
           frame.id = presses.size > 0 ? requestAnimationFrame(animate) : 0
         }
-        const start = (id: string, pointerId: number, target: EventTarget | null, timeStamp: number, capture: boolean, touchPointer = false, clientX = 0, clientY = 0): void => {
-          if (!(target instanceof Element) || presses.has(id)) return
+        const start = (pointerId: number, target: EventTarget | null, timeStamp: number, capture: boolean, touchPointer = false, clientX = 0, clientY = 0): void => {
+          if (!(target instanceof Element) || presses.has(pointerId)) return
           const button = target.closest<HTMLElement>('.color-btn')
           const color = button?.dataset.color
           if (!button || !root.contains(button) || !color) return
@@ -427,19 +427,15 @@ export const mountColorSelector = (element: Element): Stream.Stream<Message> =>
           if (capture) {
             try { root.setPointerCapture(pointerId); captured = true } catch { /* The release listeners also work without capture. */ }
           }
-          presses.set(id, { startTime: performance.now(), timeStamp, color, button, captured, pointerId, touchPointer, touchInput: !capture, clientX, clientY })
+          presses.set(pointerId, { startTime: performance.now(), timeStamp, color, button, captured, pointerId, touchPointer, touchInput: !capture, clientX, clientY })
           paintCharge()
           if (frame.id === 0) frame.id = requestAnimationFrame(animate)
         }
-        const finish = (id: string, cancelled: boolean, inGesture = true): boolean => {
-          const press = presses.get(id)
+        const finish = (pointerId: number, cancelled: boolean): boolean => {
+          const press = presses.get(pointerId)
           if (!press) return false
-          const releasedAt = press.release?.at ?? performance.now()
-          presses.delete(id)
-          if (press.nativePointerId !== undefined && nativePointers.get(press.nativePointerId) === id) {
-            nativePointers.delete(press.nativePointerId)
-          }
-          if (press.release) cancelAnimationFrame(press.release.frame)
+          presses.delete(pointerId)
+          for (const [alias, nativeId] of nativePointers) if (nativeId === pointerId) nativePointers.delete(alias)
           suppressClicks.set(press.button, { time: Date.now(), touch: press.touchInput })
           if (press.captured) {
             try { if (root.hasPointerCapture(press.pointerId)) root.releasePointerCapture(press.pointerId) } catch { /* Capture can already be gone after cancellation. */ }
@@ -447,8 +443,8 @@ export const mountColorSelector = (element: Element): Stream.Stream<Message> =>
           paintCharge()
           if (presses.size === 0) { cancelAnimationFrame(frame.id); frame.id = 0 }
           if (!cancelled) {
-            if (inGesture) warmAudio()
-            Queue.offerUnsafe(queue, ClickedColor({ color: press.color, duration: Math.max(0, releasedAt - press.startTime) }))
+            warmAudio()
+            Queue.offerUnsafe(queue, ClickedColor({ color: press.color, duration: Math.max(0, performance.now() - press.startTime) }))
           }
           return true
         }
@@ -457,56 +453,45 @@ export const mountColorSelector = (element: Element): Stream.Stream<Message> =>
           if (event.pointerType === 'touch') {
             if (nativePointers.has(event.pointerId)) return
             const button = event.target instanceof Element ? event.target.closest<HTMLElement>('.color-btn') : null
-            const native = [...presses].find(([id, press]) => id.startsWith('touch:') && press.nativePointerId === undefined && press.button === button && Math.hypot(press.clientX - event.clientX, press.clientY - event.clientY) <= 1 && Math.abs(press.timeStamp - event.timeStamp) <= 40)
+            const native = [...presses].find(([id, press]) => id < 0 && press.nativePointerId === undefined && press.button === button && Math.hypot(press.clientX - event.clientX, press.clientY - event.clientY) <= 1 && Math.abs(press.timeStamp - event.timeStamp) <= 40)
             if (native) { native[1].nativePointerId = event.pointerId; nativePointers.set(event.pointerId, native[0]); return }
           }
           if ((event.pointerType === 'mouse' || event.pointerType === 'pen') && event.target instanceof Element) {
             const button = event.target.closest<HTMLElement>('.color-btn')
             if (button) suppressClicks.delete(button)
           }
-          start(`pointer:${event.pointerId}`, event.pointerId, event.target, event.timeStamp, event.pointerType !== 'touch', event.pointerType === 'touch', event.clientX, event.clientY)
+          start(event.pointerId, event.target, event.timeStamp, event.pointerType !== 'touch', event.pointerType === 'touch', event.clientX, event.clientY)
         }
         const onPointerFinish = (event: PointerEvent): void => {
           const nativeId = nativePointers.get(event.pointerId)
           if (nativeId !== undefined) {
             if (event.type === 'lostpointercapture') return
-            const press = presses.get(nativeId)
-            if (event.type === 'pointerup' && press) {
-              // Prefer the native release for speech. Keep the pointer-up time
-              // and finish next frame if the native event is missing.
-              nativePointers.delete(event.pointerId)
-              press.release = {
-                at: performance.now(),
-                frame: requestAnimationFrame(() => {
-                  if (presses.get(nativeId) === press) finish(nativeId, false, false)
-                }),
-              }
-              return
-            }
+            nativePointers.delete(event.pointerId)
+            if (event.type !== 'pointerup') finish(nativeId, true)
+            return
           }
-          if (finish(nativeId ?? `pointer:${event.pointerId}`, event.type !== 'pointerup') && event.pointerType === 'touch') event.preventDefault()
+          if (finish(event.pointerId, event.type !== 'pointerup') && event.pointerType === 'touch') event.preventDefault()
         }
         const onTouchStart = (event: TouchEvent): void => {
           for (let index = 0; index < event.changedTouches.length; index++) {
             const touch = event.changedTouches.item(index)
-            if (!touch || !Number.isSafeInteger(touch.identifier)) continue
-            const id = `touch:${touch.identifier}`
+            if (!touch) continue
+            const id = -touch.identifier - 1
             if (presses.has(id)) continue
             const button = touch.target instanceof Element ? touch.target.closest<HTMLElement>('.color-btn') : null
             const pointer = [...presses].find(([, press]) => press.touchPointer && press.button === button && Math.hypot(press.clientX - touch.clientX, press.clientY - touch.clientY) <= 1 && Math.abs(press.timeStamp - event.timeStamp) <= 40)
             if (pointer) {
               presses.delete(pointer[0])
-              presses.set(id, { ...pointer[1], touchPointer: false, nativePointerId: pointer[1].pointerId })
-              nativePointers.set(pointer[1].pointerId, id)
-            } else start(id, touch.identifier, touch.target, event.timeStamp, false, false, touch.clientX, touch.clientY)
-            if (presses.has(id)) event.preventDefault()
+              presses.set(id, { ...pointer[1], touchPointer: false, nativePointerId: pointer[0] })
+              nativePointers.set(pointer[0], id)
+            } else start(id, touch.target, event.timeStamp, false, false, touch.clientX, touch.clientY)
           }
         }
         const onTouchFinish = (event: TouchEvent): void => {
           let handled = false
           for (let index = 0; index < event.changedTouches.length; index++) {
             const touch = event.changedTouches.item(index)
-            if (touch && finish(`touch:${touch.identifier}`, event.type === 'touchcancel')) handled = true
+            if (touch && finish(-touch.identifier - 1, event.type === 'touchcancel')) handled = true
           }
           if (handled) event.preventDefault()
         }
@@ -515,21 +500,18 @@ export const mountColorSelector = (element: Element): Stream.Stream<Message> =>
           const capabilities = (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities
           const release = button && suppressClicks.get(button)
           const pendingTouch = button && [...presses.values()].some(press => press.button === button && press.touchInput)
-          const pointerType = (event as PointerEvent).pointerType
-          const touchClick = pointerType === 'touch' || capabilities?.firesTouchEvents === true
-          const couldBeTouch = touchClick || capabilities?.firesTouchEvents !== false
-          if ((event.detail > 0 || touchClick || pointerType === 'pen') && ((pendingTouch && couldBeTouch) || (release && (!release.touch || couldBeTouch) && Date.now() - release.time < 800))) {
+          if (event.detail > 0 && ((pendingTouch && capabilities?.firesTouchEvents !== false) || (release && (!release.touch || capabilities?.firesTouchEvents !== false) && Date.now() - release.time < 800))) {
             event.preventDefault()
             event.stopImmediatePropagation()
           } else if (button) warmAudio()
         }
-        const cancelAll = (): void => { for (const id of [...presses.keys()]) finish(id, true) }
+        const cancelAll = (): void => { for (const pointerId of [...presses.keys()]) finish(pointerId, true) }
         const onVisibility = (): void => { if (root.ownerDocument.hidden) cancelAll() }
         root.addEventListener('pointerdown', onPointerDown)
         root.addEventListener('lostpointercapture', onPointerFinish)
         root.ownerDocument.addEventListener('pointerup', onPointerFinish, { capture: true, passive: false })
         root.ownerDocument.addEventListener('pointercancel', onPointerFinish, true)
-        root.addEventListener('touchstart', onTouchStart, { passive: false })
+        root.addEventListener('touchstart', onTouchStart, { passive: true })
         root.ownerDocument.addEventListener('touchend', onTouchFinish, { capture: true, passive: false })
         root.ownerDocument.addEventListener('touchcancel', onTouchFinish, { capture: true, passive: false })
         root.addEventListener('click', onClick, { capture: true })
@@ -651,7 +633,7 @@ export const view = (model: Model, language: string = 'en') => {
         ]),
         h.div([h.Class('buttons')], [
           h.button(
-            [h.OnClick(ClickedReset()), h.Class('btn btn-secondary bubbles-clear')],
+            [h.OnClick(ClickedReset()), h.Class('btn btn-secondary')],
             [t('clear', language)],
           ),
         ]),

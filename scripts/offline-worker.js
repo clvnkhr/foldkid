@@ -143,9 +143,8 @@ self.addEventListener('fetch', event => {
     event.respondWith(offlineAssetResponse(offlineRoot));
   } else if (offlineUrls.has(url.href)) {
     event.respondWith(offlineAssetResponse(request));
-  } else if ((url.pathname.startsWith(`${FOLDKID_OFFLINE.base}assets/`) && /\.(?:css|js)$/.test(url.pathname))
-    || (url.pathname.startsWith(`${FOLDKID_OFFLINE.base}audio/speech/`) && /-[a-f0-9]+\.mp3$/.test(url.pathname))) {
-    // A page from the previous build can still request its original hashed chunk or speech pack.
+  } else if (url.pathname.startsWith(`${FOLDKID_OFFLINE.base}assets/`) && /\.(?:css|js)$/.test(url.pathname)) {
+    // A page from the previous build can still request its original hashed lazy chunk.
     event.respondWith(previousResponse(request).then(response => response || fetch(request)));
   }
 });

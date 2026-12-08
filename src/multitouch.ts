@@ -21,7 +21,7 @@ export const withMultitouchClicks = (node: Html): Html => {
   }
 }
 
-type Press = { target: HTMLElement; x: number; y: number; lastX: number; lastY: number; moved: boolean; timeStamp: number; pointerId: string | null; revision: string | null; releaseFrame?: number }
+type Press = { target: HTMLElement; x: number; y: number; lastX: number; lastY: number; moved: boolean; timeStamp: number; pointerId: string | null; revision: string | null }
 
 export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
   Stream.callback<never>(() => Effect.gen(function* () {
@@ -59,10 +59,6 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
         const remove = (id: string, press: Press): void => {
           presses.delete(id)
           if (press.pointerId !== null && pointerTouches.get(press.pointerId) === id) pointerTouches.delete(press.pointerId)
-          if (press.releaseFrame !== undefined) {
-            cancelAnimationFrame(press.releaseFrame)
-            activeNativeTouches.delete(Number(id.slice('touch:'.length)))
-          }
         }
         const move = (id: string, x: number, y: number): void => {
           const press = presses.get(id)
@@ -72,7 +68,7 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
           press.lastX = x
           press.lastY = y
         }
-        const finish = (id: string, x: number, y: number, event: Event | undefined, cancelled: boolean): void => {
+        const finish = (id: string, x: number, y: number, event: Event, cancelled: boolean): void => {
           const press = presses.get(id)
           if (!press) return
           move(id, x, y)
@@ -85,10 +81,8 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
           if (!hit || targetFrom(hit) !== press.target) return
           // Prevent the browser's primary-finger click; deliver one activation
           // per successful release even while other fingers remain down.
-          if (event) {
-            event.preventDefault()
-            warmAudio()
-          }
+          event.preventDefault()
+          warmAudio()
           const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1 })
           generatedClicks.add(click)
           press.target.dispatchEvent(click)
@@ -171,33 +165,22 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
           if (event.pointerType !== 'touch') return
           const id = `pointer:${event.pointerId}`
           const native = pointerTouches.get(id)
-          if (native && event.type === 'pointerup') {
-            // Let touchend own the gesture and release the reusable pointer
-            // alias. Recover next frame if the native event never arrives.
+          if (native && event.type !== 'pointercancel') {
             pointerTouches.delete(id)
-            const press = presses.get(native)
-            if (press) {
-              const { clientX, clientY } = event
-              press.releaseFrame = requestAnimationFrame(() => {
-                if (presses.get(native) === press) finish(native, clientX, clientY, undefined, false)
-              })
-            }
             return
           }
-          if (native) activeNativeTouches.delete(Number(native.slice('touch:'.length)))
           finish(native ?? id, event.clientX, event.clientY, event, event.type === 'pointercancel')
         }
         const click = (event: MouseEvent): void => {
           const target = targetFrom(event.target)
           if (generatedClicks.has(event)) return
-          const capabilities = (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities
-          const touchClick = (event as PointerEvent).pointerType === 'touch' || capabilities?.firesTouchEvents === true
-          if (event.detail === 0 && !touchClick) {
+          if (event.detail === 0) {
             if (target && available(target)) warmAudio()
             return
           }
           const ended = target && recentReleases.get(target)
-          const mouseClick = !touchClick && (capabilities?.firesTouchEvents === false || (target !== null && mouseTargets.has(target)))
+          const capabilities = (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities
+          const mouseClick = capabilities?.firesTouchEvents === false || (capabilities?.firesTouchEvents !== true && target !== null && mouseTargets.has(target))
           const pending = target && [...presses.values()].some(press => press.target === target)
           if (!mouseClick && (pending || (ended !== undefined && ended !== null && Date.now() - ended <= COMPAT_CLICK_MS))) {
             event.preventDefault()
@@ -208,10 +191,8 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
           }
         }
         const clear = (): void => {
-          for (const [id, press] of presses) {
-            recentReleases.set(press.target, Date.now())
-            remove(id, press)
-          }
+          for (const press of presses.values()) recentReleases.set(press.target, Date.now())
+          presses.clear()
           activeNativeTouches.clear()
           pointerTouches.clear()
         }

@@ -47,8 +47,7 @@
   gap: 0.5rem;
 }
 
-.magnetic-blocks-remove,
-.magnetic-blocks-center {
+.magnetic-blocks-remove {
   font-size: clamp(0.9rem, 3vmin, 1.15rem);
   padding: 0.6em 0.8em;
   white-space: nowrap;
@@ -71,9 +70,7 @@
   height: auto;
   min-height: 280px;
   overflow: hidden;
-  overscroll-behavior: contain;
   touch-action: none;
-  cursor: grab;
   user-select: none;
   border: 3px solid #526179;
   border-radius: clamp(18px, 4vmin, 30px);
@@ -100,34 +97,21 @@
   border-color: rgba(78, 117, 160, 0.12);
 }
 
-.magnetic-blocks-board--panning { cursor: grabbing; }
-.magnetic-blocks-world {
-  position: absolute;
-  inset: 0;
-  transform-origin: top left;
-  pointer-events: none;
-}
-
 .magnetic-block {
   --magnetic-block-color: #4f8cff;
   --magnetic-block-size: 56px;
   position: absolute;
-  top: 0;
-  left: 0;
   width: var(--magnetic-block-size);
   height: var(--magnetic-block-size);
   display: grid;
   place-items: center;
   z-index: 2;
-  padding: 0;
-  font: inherit;
   cursor: grab;
-  pointer-events: auto;
-  border: 2px solid var(--magnetic-block-outline, color-mix(in srgb, var(--magnetic-block-color), #263044 29%));
-  border-radius: 21%;
+  border: 3px solid var(--magnetic-block-outline, color-mix(in srgb, var(--magnetic-block-color), #162238 35%));
+  border-radius: 16%;
   background:
-    radial-gradient(ellipse at 30% 0, #fff9, transparent 66%),
-    linear-gradient(155deg, color-mix(in srgb, var(--magnetic-block-color), white 32%), var(--magnetic-block-color) 76%, color-mix(in srgb, var(--magnetic-block-color), #33273c 18%));
+    linear-gradient(135deg, rgba(255, 255, 255, 0.54), transparent 34%),
+    linear-gradient(145deg, color-mix(in srgb, var(--magnetic-block-color), white 30%), var(--magnetic-block-color) 55%, color-mix(in srgb, var(--magnetic-block-color), #101827 32%));
   box-shadow:
     0 5px 0 color-mix(in srgb, var(--magnetic-block-color), #111827 44%),
     0 10px 16px rgba(25, 47, 77, 0.28),
@@ -137,14 +121,12 @@
   will-change: transform;
 }
 
-.magnetic-block:focus-visible { outline: 3px solid var(--text-primary); outline-offset: 3px; z-index: 6; }
-
 .magnetic-block-face {
   display: none;
   position: relative;
-  width: 79%;
-  height: 72%;
-  pointer-events: none;
+  width: 74%;
+  height: 55%;
+  filter: drop-shadow(0 2px 1px rgba(12, 24, 43, 0.28));
 }
 
 .magnetic-block-face--visible {
@@ -153,16 +135,16 @@
 
 .magnetic-block-eyes {
   position: absolute;
-  top: 6%;
+  top: 1%;
   right: 2%;
   left: 2%;
-  height: 53%;
+  height: 65%;
 }
 
 .magnetic-block-eye {
   position: absolute;
   top: 0;
-  width: 40%;
+  width: 38%;
   height: 100%;
 }
 
@@ -174,145 +156,117 @@
   inset: 0;
   display: block;
   overflow: hidden;
-  background: #fffefb;
-  border: 1px solid #42274765;
+  background: #fffdf4;
+  border: 2px solid rgba(29, 43, 64, 0.34);
   border-radius: 50%;
-  box-shadow: 0 1px 2px #361e4a37;
+  box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.9);
 }
 
 .magnetic-block-eye-pupil {
   position: absolute;
-  top: 14%;
-  left: 20%;
-  width: 62%;
-  height: 73%;
-  background: radial-gradient(ellipse at 55% 80%, #5565a5, #231b3c 67%);
+  top: 27%;
+  left: 27%;
+  width: 48%;
+  height: 52%;
+  background: #15233b;
   border-radius: 50%;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.42) inset;
 }
-
-.magnetic-block-eye-pupil::before,
-.magnetic-block-eye-pupil::after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  background: #fff;
-}
-.magnetic-block-eye-pupil::before { width: 37%; height: 31%; top: 10%; left: 14%; }
-.magnetic-block-eye-pupil::after { width: 18%; height: 16%; right: 15%; bottom: 17%; opacity: .85; }
-
-.magnetic-block-cheeks { position: absolute; inset: 0; }
-.magnetic-block-cheeks::before,
-.magnetic-block-cheeks::after {
-  content: '';
-  position: absolute;
-  top: 65%;
-  width: 25%;
-  height: 15%;
-  background: radial-gradient(ellipse at 31% 22%, #ffffff95, transparent 38%), #ff94ae;
-  border-radius: 50%;
-  box-shadow: 0 1px 1px #921d5045;
-}
-.magnetic-block-cheeks::before { left: 0; transform: rotate(12deg); }
-.magnetic-block-cheeks::after { right: 0; transform: rotate(-12deg); }
 
 .magnetic-block-mouth {
   position: absolute;
-  bottom: 1%;
+  bottom: -4%;
   left: 50%;
-  width: 36%;
-  height: 30%;
-  overflow: hidden;
-  border-radius: 24% 24% 60% 60%;
-  background: linear-gradient(#fffdf4 0 17%, #512641 18%);
+  width: 34%;
+  height: 19%;
+  border: solid rgba(255, 255, 255, 0.94);
+  border-width: 0 0 3px;
+  border-radius: 0 0 999px 999px;
   transform: translateX(-50%);
-}
-.magnetic-block-mouth::after {
-  content: '';
-  position: absolute;
-  left: 19%;
-  bottom: -20%;
-  width: 69%;
-  height: 52%;
-  border-radius: 50%;
-  background: #ff8c9f;
 }
 
 .magnetic-block-face[data-magnetic-face='wide'] .magnetic-block-eye {
-  top: -5%;
-  height: 110%;
-  width: 43%;
+  top: 10%;
+  height: 77%;
+  width: 42%;
 }
 
 .magnetic-block-face[data-magnetic-face='wide'] .magnetic-block-eye-pupil {
-  left: 16%;
-  width: 69%;
+  top: 22%;
+  width: 43%;
+  height: 58%;
 }
 
 .magnetic-block-face[data-magnetic-face='side-eye'] .magnetic-block-eye-pupil {
-  left: 34%;
+  top: 26%;
+  left: 43%;
+}
+
+.magnetic-block-face[data-magnetic-face='side-eye'] .magnetic-block-eye--left .magnetic-block-eye-pupil {
+  left: 12%;
 }
 
 .magnetic-block-face[data-magnetic-face='side-eye'] .magnetic-block-mouth {
   width: 28%;
-  transform: translateX(-38%) rotate(-8deg);
+  border-radius: 0;
 }
 
 .magnetic-block-face[data-magnetic-face='sleepy'] .magnetic-block-eye {
-  top: 31%;
-  height: 52%;
+  top: 27%;
+  height: 47%;
 }
 
-.magnetic-block-face[data-magnetic-face='sleepy'] .magnetic-block-eye-white {
-  background: none;
-  border: 0;
-  border-bottom: 3px solid #392447;
-  box-shadow: none;
+.magnetic-block-face[data-magnetic-face='sleepy'] .magnetic-block-eye-pupil {
+  top: 5%;
+  left: 25%;
+  width: 52%;
+  height: 90%;
 }
-
-.magnetic-block-face[data-magnetic-face='sleepy'] .magnetic-block-eye-pupil { display: none; }
 
 .magnetic-block-face[data-magnetic-face='sleepy'] .magnetic-block-mouth {
-  bottom: 5%;
-  width: 25%;
-  height: 22%;
+  bottom: 1%;
+  border-width: 3px 0 0;
+  border-radius: 999px 999px 0 0;
 }
 
 .magnetic-block-face[data-magnetic-face='cross-eyed'] .magnetic-block-eye-pupil {
-  top: 27%;
+  top: 38%;
 }
 
 .magnetic-block-face[data-magnetic-face='cross-eyed'] .magnetic-block-eye--left .magnetic-block-eye-pupil {
-  left: 36%;
+  left: 52%;
 }
 
 .magnetic-block-face[data-magnetic-face='cross-eyed'] .magnetic-block-eye--right .magnetic-block-eye-pupil {
-  left: 3%;
+  left: 2%;
 }
 
 .magnetic-block-face[data-magnetic-face='cross-eyed'] .magnetic-block-mouth {
   width: 22%;
   height: 27%;
+  border: 0;
   border-radius: 50%;
-  background: #512641;
+  background: rgba(255, 255, 255, 0.94);
 }
 
 .magnetic-block-face[data-magnetic-face='surprised'] .magnetic-block-eye {
-  top: -4%;
-  height: 114%;
+  top: -9%;
+  height: 112%;
 }
 
 .magnetic-block-face[data-magnetic-face='surprised'] .magnetic-block-eye-pupil {
-  top: 17%;
-  left: 24%;
-  width: 56%;
-  height: 62%;
+  top: 18%;
+  left: 29%;
+  width: 43%;
+  height: 43%;
 }
 
 .magnetic-block-face[data-magnetic-face='surprised'] .magnetic-block-mouth {
   width: 20%;
   height: 29%;
+  border: 0;
   border-radius: 50%;
-  background: #512641;
+  background: #fffdf4;
 }
 
 .magnetic-block-count {
@@ -413,9 +367,4 @@
   .magnetic-blocks-actions > .btn {
     flex: 1 1 0;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .magnetic-block--snap, .magnetic-blocks-spawn--active { animation: none; }
-  .magnetic-block { transition: none; }
 }

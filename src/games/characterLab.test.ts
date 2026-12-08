@@ -215,6 +215,7 @@ describe('Character Lab composition and material conservation', () => {
   it('reserves enough capacity for every piece to split even when the board is full', () => {
     let model = add(Lab.init(), '森')
     for (let index = 3; index < Lab.MAX_CHARACTER_LAB_PIECES; index++) model = add(model, '木')
+    expect(Lab.MAX_CHARACTER_LAB_PIECES).toBe(120)
     expect(Lab.materialCount(model)).toBe(Lab.MAX_CHARACTER_LAB_PIECES)
     expect(update(model, Lab.DroppedCharacter({ character: '木' }))).toEqual([model, []])
     const split = update(model, tap(model, 0))[0]
@@ -311,6 +312,8 @@ describe('Character Lab commands and accessible controls', () => {
       Scene.Mount.resolveAll(mounted),
       Scene.expect(Scene.role('button', { name: t('characterLabClear', 'en') })).toBeDisabled(),
       Scene.expect(Scene.selector('.character-lab-page')).toHaveAttr('data-multitouch-scroll', 'true'),
+      Scene.expect(Scene.selector('hr.character-lab-divider')).toBeVisible(),
+      Scene.expect(Scene.selector('.character-lab-random')).toHaveAttr('aria-label', t('characterLabRandom', 'en')),
       Scene.expectAll(Scene.all.selector('.character-lab-palette-label')).toHaveCount(0),
       Scene.expectAll(Scene.all.selector('.character-lab-hint')).toHaveCount(0),
       Scene.expectAll(Scene.all.selector('.character-lab-empty')).toHaveCount(0),
@@ -433,6 +436,20 @@ describe('Character Lab commands and accessible controls', () => {
       Scene.expectAll(Scene.all.role('button', { name: tf('characterLabDrop', 'en', '疒') })).toHaveCount(1),
       Scene.click(Scene.role('button', { name: tf('characterLabDrop', 'en', '疒') })),
       Scene.expect(Scene.role('button', { name: tf('characterLabPiece', 'en', '疒') })).toBeVisible(),
+      Scene.Command.expectNone(),
+    )
+  })
+
+  it('draws the simplified 杨 component with a vector glyph when splitting it', () => {
+    const initial = add(Lab.init(), '杨')
+    const split = update(initial, tap(initial, 0))[0]
+    Scene.scene({ update, view }, Scene.with(split),
+      Scene.Mount.resolveAll(mounted),
+      Scene.expect(Scene.role('button', { name: tf('characterLabPiece', 'en', '𠃓') })).toBeVisible(),
+      Scene.expect(Scene.selector('.character-lab-piece .character-lab-vector')).toHaveAttr('focusable', 'false'),
+      Scene.expect(Scene.selector('.character-lab-piece .character-lab-vector')).toHaveAttr('viewBox', '414 -775 550 822'),
+      Scene.expect(Scene.selector('.character-lab-feedback .character-lab-vector')).toHaveAttr('aria-hidden', 'true'),
+      Scene.expect(Scene.selector('.character-lab-feedback')).toHaveAttr('aria-label', tf('characterLabSplit', 'en', '杨', new Intl.ListFormat('en', { style: 'short', type: 'conjunction' }).format(['木', '𠃓']))),
       Scene.Command.expectNone(),
     )
   })

@@ -34,21 +34,6 @@ describe('Sequence Words randomized worksheets', () => {
     expect(layouts.size).toBeGreaterThan(30)
   })
 
-  it.each(GROUPS)('starts the %s pack at positions 1 and 2 before widening the range', group => {
-    const first = generateBoard(30426, group, 2)
-    expect(first.numbers).toEqual([0, 1])
-    expect(new Set(first.words)).toEqual(new Set(first.numbers))
-    const mastered = new Set<number>()
-    let seed = first.seed
-    for (let index = 0; index < 100; index++) {
-      const board = generateBoard(seed, group, 2, 100)
-      expect(board.numbers).toHaveLength(2)
-      board.numbers.forEach(number => mastered.add(number))
-      seed = board.seed
-    }
-    expect(mastered.size).toBe(GROUP_SIZES[group])
-  })
-
   it.each(['en', 'zh', 'zh-HK', 'fr', 'de', 'fa', 'ms', 'ja'])('has the right number of distinct words in every %s family', language => {
     for (const group of GROUPS) {
       const words = wordsFor(group, language)
@@ -105,7 +90,7 @@ describe('Sequence Words connections and lifecycle', () => {
   })
 
   it('clears wrong joins without deleting existing lines, allowing correction', () => {
-    const initial = evolve(ready(), Game.SetCount({ count: 3 }))
+    const initial = ready()
     const first = evolve(initial, connect(initial))
     const wrong = evolve(first, connect(first, first.numbers[1]!, first.numbers[2]!))
     expect(wrong).toMatchObject({ wrong: true, matched: first.matched, selected: null, status: 'matching' })
@@ -128,7 +113,7 @@ describe('Sequence Words connections and lifecycle', () => {
         }
       }
     }
-    expect(model.score).toBe(160); expect(model.status).toBe('matching')
+    expect(model.score).toBe(240); expect(model.status).toBe('matching')
   })
 
   it('invalidates stale drag releases and completions on pack, size and navigation changes', () => {
@@ -191,8 +176,6 @@ describe('Sequence Words effects and accessible worksheet', () => {
       Scene.expect(Scene.role('group', { name: t('sequenceWordsNumbersColumn', 'en') })).toExist(),
       Scene.expect(Scene.role('group', { name: t('sequenceWordsWordsColumn', 'en') })).toExist(),
       Scene.expect(Scene.role('status')).toHaveAttr('aria-live', 'polite'),
-      Scene.expect(Scene.role('button', { name: '2 pairs' })).toHaveAttr('aria-pressed', 'true'),
-      Scene.expect(Scene.selector('.sequence-words-track')).toExist(),
       ...initial.numbers.flatMap(choice => [
         Scene.expect(Scene.role('button', { name: String(choice + 1) })).toHaveAttr('style', '--sequence-colour: #9b9aaa'),
         Scene.expect(Scene.role('button', { name: wordsFor(initial.group, 'en')[choice]! })).toHaveAttr('style', '--sequence-colour: #9b9aaa'),

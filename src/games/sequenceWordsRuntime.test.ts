@@ -40,13 +40,10 @@ describe('Sequence Words line input and lifecycle', () => {
       pointer(start, 'pointerdown', 5, x, 25, 100, 'mouse')
       pointer(test.board, 'pointermove', 5, endX, 105, 300, 'mouse')
       expect(test.board.querySelector('[data-sequence-drag]')!.getAttribute('d')).toContain('C ')
-      const destination = side === 'number' ? test.word : test.number
-      expect(destination.dataset.sequenceHover).toBe('true')
       pointer(test.board, 'pointerup', 5, endX, 105, 400, 'mouse')
       await tick()
       expect(test.messages).toEqual([{ _tag: 'SequenceWordsConnect', number: 0, word: 0, token: 4 }])
       expect(test.board.querySelector('[data-sequence-drag]')!.hasAttribute('d')).toBe(false)
-      expect(destination.dataset.sequenceHover).toBeUndefined()
       expect(test.board.querySelector('[data-sequence-line]')!.getAttribute('d')).toBe('M 100 25 C 190 25, 210 105, 300 105')
     } finally { await Effect.runPromise(Fiber.interrupt(test.fiber)) }
   })
@@ -62,26 +59,11 @@ describe('Sequence Words line input and lifecycle', () => {
       }
       touch(test.word, 'touchmove', -8, 300, 105, 300)
       pointer(test.board, 'pointerup', 7, 300, 105, 400, 'pen')
-      await tick()
-      expect(test.messages).toEqual([{ _tag: 'SequenceWordsConnect', number: 0, word: 0, token: 4 }])
       const early = new PointerEvent('click', { bubbles: true, cancelable: true, pointerType: 'pen', detail: 0 })
       test.number.dispatchEvent(early); expect(early.defaultPrevented).toBe(true)
       touch(test.word, 'touchend', -8, 300, 105, 410)
       const duplicate = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
       test.number.dispatchEvent(duplicate); expect(duplicate.defaultPrevented).toBe(true)
-      await tick()
-      expect(test.messages).toEqual([{ _tag: 'SequenceWordsConnect', number: 0, word: 0, token: 4 }])
-    } finally { await Effect.runPromise(Fiber.interrupt(test.fiber)) }
-  })
-
-  it('accepts a drop close to the edge of an opposite card', async () => {
-    const test = fixture()
-    try {
-      await tick()
-      vi.mocked(document.elementFromPoint).mockReturnValue(test.board)
-      vi.spyOn(test.word, 'getBoundingClientRect').mockReturnValue(new DOMRect(300, 75, 96, 60))
-      pointer(test.number, 'pointerdown', 4, 100, 25, 100)
-      pointer(test.board, 'pointerup', 4, 290, 105, 200)
       await tick()
       expect(test.messages).toEqual([{ _tag: 'SequenceWordsConnect', number: 0, word: 0, token: 4 }])
     } finally { await Effect.runPromise(Fiber.interrupt(test.fiber)) }

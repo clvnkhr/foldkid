@@ -19,12 +19,8 @@
   justify-content: center;
 }
 
-.color-btn, .shape-btn, .bubbles-clear {
-  position: relative;
-  z-index: 1;
-}
-
 .color-btn {
+  position: relative;
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
@@ -33,7 +29,6 @@
   padding: 0;
   transition: transform 0.15s, border-color 0.15s;
   flex-shrink: 0;
-  touch-action: none;
 }
 
 .color-btn:hover {

@@ -9,15 +9,13 @@ import * as CharacterLab from '../games/characterLab'
 import * as ShapeMatch from '../games/shapeMatch'
 import * as PicnicBasket from '../games/picnicBasket'
 import { ClickedCounter, ClickedRandomGame, LandingDragEnded, LandingRandomChosen } from '../message'
-import { EarlyLearningRoom } from '../games/earlyLearningCatalogue'
-import { t } from '../i18n'
 
 describe('Landing', () => {
   const defaultOrder = Array.from({ length: LANDING_GAME_COUNT }, (_, i) => i)
   const visibleGames = Array.from({ length: LANDING_GAME_COUNT }, () => false)
   const acknowledgePointerReorder = Scene.Mount.resolve({ name: 'landingGamePointerReorder' }, LandingDragEnded())
 
-  it('appends Stories and Reading Lessons after the six playrooms while retaining existing catalogue indices', () => {
+  it('appends Character Lab while retaining every existing catalogue index', () => {
     expect(LANDING_GAMES.map(game => game.title)).toEqual([
       'counterTitle', 'findItTitle', 'bubblesTitle', 'drawTitle', 'musicBoxTitle',
       'memoryCardsTitle', 'phonemeGardenTitle', 'calculatorTitle', 'whackTitle',
@@ -25,8 +23,6 @@ describe('Landing', () => {
       'talkingClockTitle', 'growingNumbersTitle', 'shapeWorkshopTitle', 'bubbles3dTitle',
       'handwritingTitle', 'dotShapesTitle', 'shapeMatchTitle', 'picnicBasketTitle',
       'colorMixingTitle', 'sequenceWordsTitle', 'tarotTitle', 'chineseHandwritingTitle', 'characterLabTitle',
-      'earlyRoomPond', 'earlyRoomWorkshop', 'earlyRoomWoodland', 'earlyRoomTeddy', 'earlyRoomStudio', 'earlyRoomPairs',
-      'storyBookTitle', 'readingLessonsTitle',
     ])
     expect(LANDING_GAMES[19]?.msg()).toEqual({ _tag: 'ClickedDotShapes' })
     expect(LANDING_GAMES[19]?.emoji).toBe('🔺')
@@ -34,12 +30,7 @@ describe('Landing', () => {
     expect(LANDING_GAMES[21]?.msg()).toEqual({ _tag: 'ClickedPicnicBasket' })
     expect(LANDING_GAMES[24]?.msg()).toEqual({ _tag: 'ClickedTarot' })
     expect(LANDING_GAMES[25]?.msg()).toEqual({ _tag: 'ClickedChineseHandwriting' })
-    expect(LANDING_GAMES[26]?.msg()).toEqual({ _tag: 'ClickedCharacterLab' })
-    expect(LANDING_GAMES.slice(27, 27 + EarlyLearningRoom.literals.length).map(game => game.msg())).toEqual(
-      EarlyLearningRoom.literals.map(room => ({ _tag: 'ClickedEarlyLearning', room })),
-    )
-    expect(LANDING_GAMES[33]?.msg()).toEqual({ _tag: 'ClickedStorybook' })
-    expect(LANDING_GAMES[34]?.msg()).toEqual({ _tag: 'ClickedReadingLessons' })
+    expect(LANDING_GAMES.at(-1)?.msg()).toEqual({ _tag: 'ClickedCharacterLab' })
   })
 
   it('renders title and subtitle', () => {
@@ -75,7 +66,6 @@ describe('Landing', () => {
       Scene.expect(Scene.text('Color Mixing')).toExist(),
       Scene.expect(Scene.text('Sequence Words')).toExist(),
       Scene.expect(Scene.text('Tarot Tales')).toExist(),
-      ...LANDING_GAMES.slice(27).map(game => Scene.expect(Scene.role('button', { name: t(game.title) })).toExist()),
       acknowledgePointerReorder,
       Scene.Command.expectNone(),
     )

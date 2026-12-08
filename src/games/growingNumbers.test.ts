@@ -3,107 +3,9 @@ import { Effect } from 'effect'
 import { Scene, Story } from 'foldkit/test'
 
 import * as GrowingNumbers from './growingNumbers'
-import { bedGrid, gardenTotal } from './growingNumbersGarden'
-import { t, tf } from '../i18n'
-import * as Speech from '../speech'
+import { t } from '../i18n'
 
 describe('Growing Numbers', () => {
-  it('starts in the free garden and lets a child plant and harvest in any order', () => {
-    const bed = (action: 'PlantBed' | 'HarvestBed', crop: 'growingGardenSunflowers' | 'growingGardenCarrots', count: number) =>
-      Scene.role('button', { name: tf(`growingGarden${action}`, 'en', t(crop), String(count)) })
-
-    Scene.scene({ update: GrowingNumbers.update, view: (model: GrowingNumbers.Model) => GrowingNumbers.view(model, 'en', true) },
-      Scene.with(GrowingNumbers.init),
-      Scene.expect(Scene.role('button', { name: t('growingGardenMode') })).toHaveAttr('aria-pressed', 'true'),
-      Scene.expect(Scene.role('button', { name: t('growingGardenClear') })).toBeDisabled(),
-      Scene.expect(Scene.role('button', { name: tf('growingGardenTotal', 'en', '0') })).not.toExist(),
-      Scene.click(Scene.role('button', { name: '+2' })),
-      Scene.click(bed('PlantBed', 'growingGardenSunflowers', 0)),
-      Scene.click(bed('PlantBed', 'growingGardenCarrots', 0)),
-      Scene.expectAll(Scene.all.selector('.growing-numbers-bed .growing-numbers-plant')).toHaveCount(4),
-      Scene.expect(Scene.role('status')).toContainText('2 + 2 = 4'),
-      Scene.click(Scene.role('button', { name: t('growingGardenHarvest') })),
-      Scene.click(bed('HarvestBed', 'growingGardenSunflowers', 2)),
-      Scene.expect(bed('HarvestBed', 'growingGardenSunflowers', 0)).toBeDisabled(),
-      Scene.expect(Scene.role('status')).toContainText('4 − 2 = 2'),
-      Scene.click(Scene.role('button', { name: t('growingNumbersExplore') })),
-      Scene.click(Scene.role('button', { name: t('growingGardenMode') })),
-      Scene.expect(bed('HarvestBed', 'growingGardenCarrots', 2)).toBeEnabled(),
-      Scene.click(Scene.role('button', { name: t('growingGardenClear') })),
-      Scene.expect(Scene.role('button', { name: t('growingGardenPlant') })).toHaveAttr('aria-pressed', 'true'),
-      Scene.expect(Scene.role('button', { name: t('growingGardenClear') })).toBeDisabled(),
-      Scene.Command.expectNone(),
-    )
-  })
-
-  it('lays plants out in wide beds and clamps oversized harvests', () => {
-    for (const count of [10, 237, 999]) {
-      const { columns, rows, tail } = bedGrid(count)
-      expect(columns).toBeGreaterThan(rows)
-      expect(columns * (rows - Number(tail > 0)) + tail).toBe(count)
-    }
-    const seeded = { ...GrowingNumbers.init, garden: {
-      ...GrowingNumbers.init.garden, beds: { ...GrowingNumbers.init.garden.beds, strawberry: 2 },
-    } }
-    Story.story(GrowingNumbers.update, Story.with(seeded),
-      Story.message(GrowingNumbers.SetGardenAmount({ amount: 10 })),
-      Story.message(GrowingNumbers.SetGardenTool({ tool: 'harvest' })),
-      Story.message(GrowingNumbers.TendCrop({ crop: 'strawberry' })),
-      Story.model(model => {
-        expect(gardenTotal(model.garden)).toBe(0)
-        expect(model.garden.latest).toEqual({ crop: 'strawberry', before: 2, delta: -2 })
-      }),
-      Story.message(GrowingNumbers.TendCrop({ crop: 'strawberry' })),
-      Story.model(model => expect(gardenTotal(model.garden)).toBe(0)),
-      Story.Command.expectNone(),
-    )
-  })
-
-  it('renders ten individual plants and clears them from the header restart button', () => {
-    const bed = Scene.role('button', { name: tf('growingGardenPlantBed', 'en', t('growingGardenSunflowers'), '0') })
-    Scene.scene({ update: GrowingNumbers.update, view: (model: GrowingNumbers.Model) => GrowingNumbers.view(model, 'en', true) },
-      Scene.with(GrowingNumbers.init),
-      Scene.click(Scene.role('button', { name: '+10' })),
-      Scene.click(bed),
-      Scene.expectAll(Scene.all.selector('.growing-numbers-plant')).toHaveCount(10),
-      Scene.click(Scene.role('button', { name: t('growingGardenClear') })),
-      Scene.expectAll(Scene.all.selector('.growing-numbers-plant')).toHaveCount(0),
-      Scene.Command.expectNone(),
-    )
-  })
-
-  it('restarts just the current series in Explore and ignores a cancelled Quiz flight', () => {
-    const initial = { ...GrowingNumbers.init, mode: 'explore' as const, puzzleIndex: 1, revealedTermCounts: [4, 5, 3, 2] }
-    Scene.scene({ update: GrowingNumbers.update, view: (model: GrowingNumbers.Model) => GrowingNumbers.view(model, 'en', true) },
-      Scene.with(initial),
-      Scene.click(Scene.role('button', { name: t('growingNumbersRestart') })),
-      Scene.expectAll(Scene.all.selector('.growing-numbers-term')).toHaveCount(1),
-      Scene.Command.expectNone(),
-    )
-    const [restarted] = GrowingNumbers.update(initial, GrowingNumbers.Restart())
-    expect(restarted.revealedTermCounts).toEqual([4, 1, 3, 2])
-    const quiz = { ...initial, mode: 'quiz' as const, status: 'correct' as const, animationPending: true, animationToken: 4 }
-    const [reset] = GrowingNumbers.update(quiz, GrowingNumbers.Restart())
-    expect(reset).toMatchObject({ animationPending: false, animationToken: 5, status: 'choosing' })
-    expect(GrowingNumbers.update(reset, GrowingNumbers.FinishGrowth({ puzzleIndex: 1, token: 4 }))).toEqual([reset, []])
-  })
-
-  it('speaks the live garden total with the selected language and voice settings', async () => {
-    const speech = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})
-    try {
-      const [model, commands] = GrowingNumbers.update(GrowingNumbers.init, GrowingNumbers.TendCrop({ crop: 'carrot' }),
-        'fr', false, { rate: .75, pitch: 1.2 })
-      expect(gardenTotal(model.garden)).toBe(1)
-      expect(commands.map(command => command.name)).toEqual(['GrowingNumbersSpeakGardenTotal'])
-      expect(await Effect.runPromise(commands[0]!.effect)).toEqual(GrowingNumbers.SoundPlayed())
-      expect(speech).toHaveBeenCalledExactlyOnceWith('1', { lang: 'fr', rate: .75, pitch: 1.2 })
-      const quiz: GrowingNumbers.Model = { ...model, mode: 'quiz' }
-      expect(GrowingNumbers.update(quiz, GrowingNumbers.TendCrop({ crop: 'carrot' }), 'fr', false)).toEqual([quiz, []])
-    } finally {
-      speech.mockRestore()
-    }
-  })
-
   it('defines one deterministic lesson per age-appropriate sequence', () => {
     expect(GrowingNumbers.PUZZLES).toHaveLength(4)
     expect(GrowingNumbers.PUZZLES.map(puzzle => puzzle.kind)).toEqual(['counting', 'evens', 'odds', 'squares'])
@@ -319,17 +221,17 @@ describe('Growing Numbers', () => {
       Story.with(quizInit),
       Story.message(GrowingNumbers.ChooseGrowth({ amount: 2 })),
       Story.model(model => {
-        expect(model).toEqual({ ...quizInit, status: 'wrong', selectedAnswer: 2 })
+        expect(model).toEqual({ puzzleIndex: 0, status: 'wrong', selectedAnswer: 2, animationPending: false, animationToken: 0, mode: 'quiz', revealedTermCounts: [1, 1, 1, 1] })
       }),
       Story.Command.expectNone(),
       Story.message(GrowingNumbers.ChooseGrowth({ amount: 1 })),
       Story.model(model => {
-        expect(model).toEqual({ ...quizInit, status: 'correct', selectedAnswer: 1, animationPending: true, animationToken: 1 })
+        expect(model).toEqual({ puzzleIndex: 0, status: 'correct', selectedAnswer: 1, animationPending: true, animationToken: 1, mode: 'quiz', revealedTermCounts: [1, 1, 1, 1] })
       }),
       Story.Command.expectExact(GrowingNumbers.FlyGrowth({ puzzleIndex: 0, amount: 1, token: 1 })),
       Story.Command.resolve(GrowingNumbers.FlyGrowth({ puzzleIndex: 0, amount: 1, token: 1 }), GrowingNumbers.FinishGrowth({ puzzleIndex: 0, token: 1 })),
       Story.model(model => {
-        expect(model).toEqual({ ...quizInit, status: 'correct', selectedAnswer: 1, animationToken: 1 })
+        expect(model).toEqual({ puzzleIndex: 0, status: 'correct', selectedAnswer: 1, animationPending: false, animationToken: 1, mode: 'quiz', revealedTermCounts: [1, 1, 1, 1] })
       }),
       Story.Command.expectNone(),
     )
@@ -358,7 +260,7 @@ describe('Growing Numbers', () => {
   })
 
   it('cycles through every puzzle without requiring an answer', () => {
-    let model: GrowingNumbers.Model = { ...GrowingNumbers.init, mode: 'explore' }
+    let model: GrowingNumbers.Model = GrowingNumbers.init
     for (let index = 0; index < GrowingNumbers.PUZZLES.length; index++) {
       model = GrowingNumbers.update(model, GrowingNumbers.NextPuzzle())[0]
       expect(model.puzzleIndex).toBe((index + 1) % GrowingNumbers.PUZZLES.length)
@@ -371,9 +273,9 @@ describe('Growing Numbers', () => {
   it('keeps four-card slideshow history while revealing beyond the initial viewport', () => {
     Scene.scene(
       { update: GrowingNumbers.update, view: GrowingNumbers.view },
-      Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, mode: 'explore' }),
+      Scene.with(GrowingNumbers.init),
       Scene.expect(Scene.text(t('growingNumbersTitle'))).toExist(),
-      Scene.expect(Scene.selector('.growing-numbers-sequence')).toHaveAttr('aria-label', t('growingNumbersExplorePrompt')),
+      Scene.expect(Scene.text(t('growingNumbersExplorePrompt'))).toExist(),
       Scene.expect(Scene.role('button', { name: t('growingNumbersExplore') })).toHaveAttr('aria-pressed', 'true'),
       Scene.expect(Scene.selector('.growing-numbers-sequence')).toHaveAttr('aria-live', 'polite'),
       Scene.expect(Scene.selector('.growing-numbers-sequence')).toHaveAttr('aria-relevant', 'additions'),
@@ -402,7 +304,7 @@ describe('Growing Numbers', () => {
       Scene.expect(Scene.role('button', { name: t('growingNumbersNext') })).toBeEnabled(),
       Scene.expect(Scene.role('button', { name: t('growingNumbersPrevious') })).toBeEnabled(),
       Scene.click(Scene.role('button', { name: t('growingNumbersQuiz') })),
-      Scene.expect(Scene.selector('.growing-numbers-sequence')).toHaveAttr('aria-label', t('growingNumbersPrompt')),
+      Scene.expect(Scene.text(t('growingNumbersPrompt'))).toExist(),
       Scene.expect(Scene.role('button', { name: t('growingNumbersQuiz') })).toHaveAttr('aria-pressed', 'true'),
       Scene.expectAll(Scene.all.selector('.growing-numbers-answer')).toHaveCount(3),
       Scene.expect(Scene.selector('.growing-numbers-target')).toExist(),
@@ -416,7 +318,7 @@ describe('Growing Numbers', () => {
 
   it('continues every unique lesson without a final term', () => {
     for (const [puzzleIndex, puzzle] of GrowingNumbers.PUZZLES.entries()) {
-      let model: GrowingNumbers.Model = { ...GrowingNumbers.init, mode: 'explore', puzzleIndex }
+      let model: GrowingNumbers.Model = { ...GrowingNumbers.init, puzzleIndex }
       expect(GrowingNumbers.normalizedRevealedTermCount(model)).toBe(1)
       for (let expected = 2; expected <= 12; expected++) {
         const [next, commands] = GrowingNumbers.update(model, GrowingNumbers.RevealNext())
@@ -427,7 +329,7 @@ describe('Growing Numbers', () => {
       }
     }
 
-    const partial: GrowingNumbers.Model = { ...GrowingNumbers.init, mode: 'explore', revealedTermCounts: [40, 1, 1, 1] }
+    const partial: GrowingNumbers.Model = { ...GrowingNumbers.init, revealedTermCounts: [40, 1, 1, 1] }
     const [sameMode, sameModeCommands] = GrowingNumbers.update(partial, GrowingNumbers.SetMode({ mode: 'explore' }), 'en', false)
     expect(sameMode).toBe(partial)
     expect(sameModeCommands.map(command => command.name)).toEqual(['Speak'])
@@ -446,21 +348,11 @@ describe('Growing Numbers', () => {
   it('keeps large square-number history lightweight and inspectable', () => {
     Scene.scene(
       { update: GrowingNumbers.update, view: GrowingNumbers.view },
-      Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, mode: 'explore', puzzleIndex: 3, revealedTermCounts: [1, 1, 1, 100] }),
+      Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, puzzleIndex: 3, revealedTermCounts: [1, 1, 1, 100] }),
       Scene.expectAll(Scene.all.selector('.growing-numbers-term')).toHaveCount(100),
       Scene.expectAll(Scene.all.selector('.growing-numbers-term .growing-numbers-dot')).toHaveCount(100),
       Scene.expect(Scene.selector('.growing-numbers-term[data-term-index="99"][data-total="10000"]')).toExist(),
       Scene.expect(Scene.role('button', { name: t('growingNumbersRevealNext') })).toBeEnabled(),
-      Scene.Command.expectNone(),
-    )
-  })
-
-  it('wraps long counting rows and paints exactly the partial last row', () => {
-    const last = '.growing-numbers-term[data-total="49"]'
-    Scene.scene({ update: GrowingNumbers.update, view: GrowingNumbers.view },
-      Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, mode: 'explore', revealedTermCounts: [49, 1, 1, 1] }),
-      Scene.expect(Scene.selector(`${last} svg`)).toHaveAttr('viewBox', '0 0 200 100'),
-      Scene.expect(Scene.selector(`${last} rect[y="80"]`)).toHaveAttr('width', '180'),
       Scene.Command.expectNone(),
     )
   })
@@ -506,7 +398,7 @@ describe('Growing Numbers', () => {
     const puzzle = GrowingNumbers.puzzleAt(squareIndex)
     Scene.scene(
       { update: GrowingNumbers.update, view: GrowingNumbers.view },
-      Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, puzzleIndex: squareIndex, mode: 'quiz' }),
+      Scene.with<GrowingNumbers.Model>({ puzzleIndex: squareIndex, status: 'choosing', selectedAnswer: -1, animationPending: false, animationToken: 0, mode: 'quiz', revealedTermCounts: [1, 1, 1, 1] }),
       Scene.expect(Scene.text(t('sequenceSquares'))).toExist(),
       Scene.expectAll(Scene.all.selector('.growing-numbers-term')).toHaveCount(3),
       Scene.expectAll(Scene.all.selector('.growing-numbers-target .growing-numbers-dot--old')).toHaveCount(4),
@@ -528,7 +420,7 @@ describe('Growing Numbers', () => {
     const [, wrongCommands] = GrowingNumbers.update(quiz, GrowingNumbers.ChooseGrowth({ amount: 2 }), 'en', false)
     const [, correctCommands] = GrowingNumbers.update(quiz, GrowingNumbers.ChooseGrowth({ amount: 1 }), 'en', false)
     const [, navigationCommands] = GrowingNumbers.update(quiz, GrowingNumbers.NextPuzzle(), 'en', false)
-    const [, revealCommands] = GrowingNumbers.update({ ...GrowingNumbers.init, mode: 'explore' }, GrowingNumbers.RevealNext(), 'en', false)
+    const [, revealCommands] = GrowingNumbers.update(GrowingNumbers.init, GrowingNumbers.RevealNext(), 'en', false)
     const [, modeCommands] = GrowingNumbers.update(GrowingNumbers.init, GrowingNumbers.SetMode({ mode: 'quiz' }), 'en', false)
 
     expect(wrongCommands.map(command => command.name)).toEqual(['PlayBoing', 'Speak'])
