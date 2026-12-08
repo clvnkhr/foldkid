@@ -49,6 +49,7 @@ const numberAttribute = (element: Element, key: string, fallback: number): numbe
 }
 const bounded = (value: number, minimum: number, maximum: number): number => Math.max(minimum, Math.min(maximum, value))
 const MAX_BODIES = 120
+const PIECE_SELECTOR = '.character-lab-piece[data-character-lab-id]'
 
 /** Owns transient physics and gestures; entity membership remains in the game model. */
 export const createCharacterLabRuntime = (stage: HTMLElement, handlers: CharacterLabRuntimeHandlers): (() => void) => {
@@ -76,6 +77,7 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
   let mutationObserver: MutationObserver | undefined
   let resizeObserver: ResizeObserver | undefined
   let contactGraph: ContactGraph | undefined
+  let activeBodies: Body[] | undefined
   const patternCounts = new WeakMap<CharacterJoinPattern, ReadonlyMap<string, number>>()
 
   const releaseCapture = (contact: Contact): void => {
@@ -127,54 +129,33 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
     width = nextWidth
     height = nextHeight
   }
-  const sync = (): void => {
-    if (stopped) return
+  const readBody = (element: HTMLElement, id: number, character: string, old?: Body): Body => {
+    const diameter = element.offsetWidth || element.getBoundingClientRect().width || 64
+    const body: Body = {
+      id, character, element, r: bounded(diameter / 2, 16, 64), held: false,
+      originalLeft: old?.element === element ? old.originalLeft : element.style.left,
+      originalTop: old?.element === element ? old.originalTop : element.style.top,
+      originalTransform: old?.element === element ? old.originalTransform : element.style.transform,
+      x: bounded(numberAttribute(element, 'data-x', .5), 0, 1) * width,
+      y: bounded(numberAttribute(element, 'data-y', .08), 0, 1) * height,
+      vx: bounded(numberAttribute(element, 'data-vx', 0), -CHARACTER_LAB_MAX_SPEED, CHARACTER_LAB_MAX_SPEED),
+      vy: bounded(numberAttribute(element, 'data-vy', 0), -CHARACTER_LAB_MAX_SPEED, CHARACTER_LAB_MAX_SPEED),
+      angle: numberAttribute(element, 'data-angle', 0) % (Math.PI * 2),
+      spin: bounded(numberAttribute(element, 'data-spin', 0), -12, 12) * spinScale(),
+      readyAt: now() + bounded(numberAttribute(element, 'data-merge-delay', 0), 0, 5000),
+    }
+    constrainCharacterLabBody(body, width, height)
+    return body
+  }
+  const adopt = (adopted: ReadonlyArray<Body>): void => {
+    if (adopted.length === 0) return
+    if (bodies.size === 0) {
+      lastTime = now()
+      accumulator = 0
+    }
+    activeBodies = undefined
     contactGraph = undefined
-    const nextRevision = numberAttribute(stage, 'data-character-lab-revision', -1)
-    if (!validId(nextRevision)) { cancelAll(); bodies.clear(); pending.clear(); return }
-    if (nextRevision !== revision) {
-      cancelAll()
-      for (const body of bodies.values()) restoreStyles(body)
-      bodies.clear()
-      pending.clear()
-      revision = nextRevision
-    }
-    measure()
-    if (width <= 0 || height <= 0) return
-    const present = new Set<number>()
-    const adopted: Body[] = []
-    for (const element of stage.querySelectorAll<HTMLElement>('.character-lab-piece[data-character-lab-id]')) {
-      const id = numberAttribute(element, 'data-character-lab-id', -1)
-      const character = element.getAttribute('data-character-lab-character')
-      if (!validId(id) || !character || present.has(id) || present.size >= MAX_BODIES) continue
-      present.add(id)
-      const old = bodies.get(id)
-      if (old?.element === element && old.character === character) continue
-      const diameter = element.offsetWidth || element.getBoundingClientRect().width || 64
-      const body: Body = {
-        id, character, element, r: bounded(diameter / 2, 16, 64), held: false,
-        originalLeft: old?.element === element ? old.originalLeft : element.style.left,
-        originalTop: old?.element === element ? old.originalTop : element.style.top,
-        originalTransform: old?.element === element ? old.originalTransform : element.style.transform,
-        x: bounded(numberAttribute(element, 'data-x', .5), 0, 1) * width,
-        y: bounded(numberAttribute(element, 'data-y', .08), 0, 1) * height,
-        vx: bounded(numberAttribute(element, 'data-vx', 0), -CHARACTER_LAB_MAX_SPEED, CHARACTER_LAB_MAX_SPEED),
-        vy: bounded(numberAttribute(element, 'data-vy', 0), -CHARACTER_LAB_MAX_SPEED, CHARACTER_LAB_MAX_SPEED),
-        angle: numberAttribute(element, 'data-angle', 0) % (Math.PI * 2),
-        spin: bounded(numberAttribute(element, 'data-spin', 0), -12, 12) * spinScale(),
-        readyAt: now() + bounded(numberAttribute(element, 'data-merge-delay', 0), 0, 5000),
-      }
-      constrainCharacterLabBody(body, width, height)
-      adopted.push(body)
-    }
-    for (const [id, body] of bodies) if (!present.has(id)) {
-      for (const [key, contact] of contacts) if (contact.body === body) removeContact(key, true)
-      restoreStyles(body)
-      bodies.delete(id)
-      pending.delete(id)
-    }
-    // Read all incoming sizes before writing any transforms. A batch of drops
-    // or a large split should only require one layout to measure its new tiles.
+    // Read every new size before writing transforms, including for large splits.
     for (const body of adopted) {
       const old = bodies.get(body.id)
       if (old) for (const [key, contact] of contacts) if (contact.body === old) removeContact(key, true)
@@ -185,14 +166,72 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
       paint(body)
     }
   }
+  const sync = (): void => {
+    if (stopped) return
+    contactGraph = undefined
+    const nextRevision = numberAttribute(stage, 'data-character-lab-revision', -1)
+    if (!validId(nextRevision)) { cancelAll(); bodies.clear(); activeBodies = undefined; pending.clear(); return }
+    if (nextRevision !== revision) {
+      cancelAll()
+      for (const body of bodies.values()) restoreStyles(body)
+      bodies.clear()
+      activeBodies = undefined
+      pending.clear()
+      revision = nextRevision
+    }
+    measure()
+    if (width <= 0 || height <= 0) return
+    const present = new Set<number>()
+    const adopted: Body[] = []
+    for (const element of stage.querySelectorAll<HTMLElement>(PIECE_SELECTOR)) {
+      const id = numberAttribute(element, 'data-character-lab-id', -1)
+      const character = element.getAttribute('data-character-lab-character')
+      if (!validId(id) || !character || present.has(id) || present.size >= MAX_BODIES) continue
+      present.add(id)
+      const old = bodies.get(id)
+      if (old?.element === element && old.character === character) continue
+      adopted.push(readBody(element, id, character, old))
+    }
+    for (const [id, body] of bodies) if (!present.has(id)) {
+      for (const [key, contact] of contacts) if (contact.body === body) removeContact(key, true)
+      restoreStyles(body)
+      bodies.delete(id)
+      activeBodies = undefined
+      pending.delete(id)
+    }
+    adopt(adopted)
+  }
+  const syncMutations = (records: ReadonlyArray<MutationRecord>): void => {
+    // Drops append direct children. Replacements, removals and metadata changes
+    // still reconcile the full board, including duplicate IDs and revisions.
+    if (stopped) return
+    if (dirtySize || width <= 0 || height <= 0 || revision < 0) { sync(); return }
+    const adopted: Body[] = []
+    const ids = new Set<number>()
+    for (const record of records) {
+      if (record.type !== 'childList' || record.target !== stage || record.removedNodes.length > 0) { sync(); return }
+      for (const node of record.addedNodes) {
+        if (!(node instanceof HTMLElement) || !node.matches(PIECE_SELECTOR)) { sync(); return }
+        const id = numberAttribute(node, 'data-character-lab-id', -1)
+        const character = node.getAttribute('data-character-lab-character')
+        if (!validId(id) || !character || bodies.has(id) || ids.has(id) || bodies.size + ids.size >= MAX_BODIES) { sync(); return }
+        ids.add(id)
+        adopted.push(readBody(node, id, character))
+      }
+    }
+    adopt(adopted)
+  }
   const syncInput = (): void => {
     // Input can arrive before the observer's microtask. Reconcile only when
     // there are unapplied DOM changes and never scan the stage for unrelated taps.
-    if (!mutationObserver || mutationObserver.takeRecords().length > 0 || width <= 0 || height <= 0) sync()
+    if (!mutationObserver) { sync(); return }
+    const changes = mutationObserver.takeRecords()
+    if (changes.length > 0) { syncMutations(changes); schedule() }
+    else if (width <= 0 || height <= 0) sync()
     else measure()
   }
   const pieceAt = (target: EventTarget | null): Body | undefined => {
-    const element = target instanceof Element ? target.closest<HTMLElement>('.character-lab-piece[data-character-lab-id]') : null
+    const element = target instanceof Element ? target.closest<HTMLElement>(PIECE_SELECTOR) : null
     if (!element || !stage.contains(element) || element.matches(':disabled, [aria-disabled="true"]')) return undefined
     const body = bodies.get(numberAttribute(element, 'data-character-lab-id', -1))
     return body?.element === element && element.isConnected ? body : undefined
@@ -468,7 +507,7 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
     frame = undefined
   }
   const schedule = (): void => {
-    if (stopped || document.hidden || frame !== undefined) return
+    if (stopped || document.hidden || frame !== undefined || (mutationObserver && bodies.size === 0 && !stage.firstElementChild)) return
     if (typeof window.requestAnimationFrame === 'function') {
       timeoutFrame = false
       frame = window.requestAnimationFrame(loop)
@@ -486,11 +525,12 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
     for (const [id, until] of pending) if (time >= until) pending.delete(id)
     accumulator = Math.min(accumulator + Math.max(0, Math.min(.08, (time - lastTime) / 1000)), CHARACTER_LAB_FIXED_STEP * 8)
     lastTime = time
-    const active = [...bodies.values()]
+    const active = activeBodies ??= Array.from(bodies.values())
     const contactTime = now()
+    const contacted = (a: CharacterLabBody, b: CharacterLabBody) => merged(a as Body, b as Body, contactTime)
     while (accumulator >= CHARACTER_LAB_FIXED_STEP) {
       contactGraph = undefined
-      if (width > 0 && height > 0) stepCharacterLabPhysics(active, width, height, CHARACTER_LAB_FIXED_STEP, (a, b) => merged(a as Body, b as Body, contactTime))
+      if (width > 0 && height > 0) stepCharacterLabPhysics(active, width, height, CHARACTER_LAB_FIXED_STEP, contacted)
       accumulator -= CHARACTER_LAB_FIXED_STEP
     }
     for (const body of active) paint(body)
@@ -507,7 +547,10 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
   // Build the shared catalogue index on entry, before the first live contact needs it.
   if (handlers.groupCollision) multiJoinPatterns('口', '口')
   sync()
-  try { mutationObserver = new MutationObserver(sync); mutationObserver.observe(stage, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-character-lab-revision', 'data-character-lab-id', 'data-character-lab-character', 'data-x', 'data-y', 'data-vx', 'data-vy', 'data-angle', 'data-spin', 'data-merge-delay'] }) } catch { mutationObserver?.disconnect(); mutationObserver = undefined }
+  try {
+    mutationObserver = new MutationObserver(records => { syncMutations(records); schedule() })
+    mutationObserver.observe(stage, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-character-lab-revision', 'data-character-lab-id', 'data-character-lab-character', 'data-x', 'data-y', 'data-vx', 'data-vy', 'data-angle', 'data-spin', 'data-merge-delay'] })
+  } catch { mutationObserver?.disconnect(); mutationObserver = undefined }
   try { resizeObserver = new ResizeObserver(resized); resizeObserver.observe(stage) } catch { resizeObserver?.disconnect(); resizeObserver = undefined }
   stage.addEventListener('pointerdown', down, { passive: false })
   stage.addEventListener('lostpointercapture', pointerFinish)
@@ -545,6 +588,8 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
     window.removeEventListener('resize', resized)
     for (const body of bodies.values()) restoreStyles(body)
     bodies.clear()
+    activeBodies = undefined
+    contactGraph = undefined
     pending.clear()
   }
 }

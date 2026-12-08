@@ -6,7 +6,7 @@ import * as SequenceWords from './games/sequenceWords'
 import * as Tarot from './games/tarot'
 import { Effect, Match as M, Option, Schema as S, Stream } from 'effect'
 import { Command } from 'foldkit'
-import { Document, html } from 'foldkit/html'
+import { Document, html, type Html } from 'foldkit/html'
 
 import { ApplyImport, CancelResetSettings, ClickedAudioTest, ClickedBsl, ClickedBubbles, ClickedBubbles3d, ClickedHandwriting, ClickedChineseHandwriting, ClickedDotShapes, ClickedShapeMatch, ClickedPicnicBasket, ClickedCounter, ClickedDarkMode, ClickedFindIt, ClickedGrowingNumbers, ClickedLanding, ClickedDraw, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedPhonemeGarden, ClickedRps, ClickedShapeWorkshop, ClickedSpeakerCalculator, ClickedSettings, ClickedTalkingClock, ClickedTalkingKeyboard, ClickedWhackamole, ClickedPattern, ConfirmResetSettings, CopyExportData, DismissMessage, ExportSettings, ImportSettings, ImportedSettings, LandingDragEnded, LandingDragStarted, LandingDroppedOn, LandingSettingsDragEnded, LandingSettingsDragStarted, LandingSettingsDroppedOn, LandingToggleGameVisibility, ResetSettings, SetExportData, SetLanguage, SetSpeechPitch, SetSpeechRate, SettingsDragEnded, SettingsDragMoved, SettingsDragStarted, SettingsImportFailed, SettingsPersisted, SystemDarkModeChanged, ToggleMute } from './message'
 
@@ -1030,6 +1030,9 @@ const importSettingsResult = (
   }
 }
 
+const shouldRenderSettingsPanel = (model: Model): boolean =>
+  model.showSettings || model.page._tag !== 'PageCharacterLab'
+
 const _update = (
   model: Model,
   message: Message,
@@ -1252,7 +1255,7 @@ const _update = (
         return [next, [persistSettings(next)]]
       },
       LandingDragEnded: () => model.landingDragSource === 'landing' ? [{ ...model, landingDragIndex: -1, landingDragSource: null }, []] : [model, []],
-      LandingSettingsDragStarted: (msg) => model.landingDragSource !== null || !Number.isInteger(msg.index) || msg.index < 0 || msg.index >= model.landingOrder.length
+      LandingSettingsDragStarted: (msg) => !shouldRenderSettingsPanel(model) || model.landingDragSource !== null || !Number.isInteger(msg.index) || msg.index < 0 || msg.index >= model.landingOrder.length
         ? [model, []] : [{ ...model, landingDragIndex: msg.index, landingDragSource: 'settings' }, []],
       LandingSettingsDroppedOn: (msg) => {
         if (model.landingDragSource !== 'settings') return [model, []]
@@ -1394,7 +1397,7 @@ const _update = (
       MusicBoxSongDragStarted: (msg) => updateMusicBox(model, msg),
       MusicBoxSongDroppedOn: (msg) => updateMusicBox(model, msg),
       MusicBoxSongDragEnded: (msg) => updateMusicBox(model, msg),
-      SettingsDragStarted: (msg) => model.isDraggingSettings || !Number.isFinite(msg.screenX) ? [model, []] : [
+      SettingsDragStarted: (msg) => !shouldRenderSettingsPanel(model) || model.isDraggingSettings || !Number.isFinite(msg.screenX) ? [model, []] : [
         { ...model, isDraggingSettings: true, settingsDragStartMouseX: msg.screenX },
         [],
       ],
@@ -1586,6 +1589,8 @@ export const appRuntimeStream = (element: Element): Stream.Stream<Message> => St
   mountOfflineAssets(element),
 ], { concurrency: 'unbounded' })
 
+const characterLabTouchNodes = new WeakMap<NonNullable<Html>, NonNullable<Html>>()
+
 export const view = (model: Model): Document => {
   const h = html<Message>()
   const settingsOnClick = (message: PersistedSettingsMessage) => h.OnClick(message)
@@ -1639,7 +1644,7 @@ export const view = (model: Model): Document => {
                 ]),
               ],
             ),
-        h.div([h.Class('settings-panel'), h.Style({ display: model.showSettings ? '' : 'none', width: `${model.settingsPanelWidth}px` })], [
+        shouldRenderSettingsPanel(model) ? h.div([h.Key('settings-panel'), h.Class('settings-panel'), h.Style({ display: model.showSettings ? '' : 'none', width: `${model.settingsPanelWidth}px` })], [
           h.div([
             h.Class('settings-drag-handle'),
             h.OnMount({ name: 'settingsResize', f: settingsResizeStream }),
@@ -2150,7 +2155,7 @@ export const view = (model: Model): Document => {
               : null,
           ]),
           h.p([h.Class('settings-note')], [t('voiceNote', model.language)]),
-        ]),
+        ]) : null,
           M.value(model.page).pipe(
             M.tagsExhaustive({
               PageLanding: () => landingView([...model.landingOrder], model.landingHiddenGames, model.language, model.landingDragSource === 'landing' ? model.landingDragIndex : -1),
@@ -2231,6 +2236,6 @@ export const view = (model: Model): Document => {
             ])
             : null,
         ],
-      )),
+      ), model.page._tag === 'PageCharacterLab' ? characterLabTouchNodes : undefined),
     };
   }

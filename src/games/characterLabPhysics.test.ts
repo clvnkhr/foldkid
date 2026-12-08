@@ -27,6 +27,14 @@ describe('Character Lab fixed-step physics', () => {
     expect([a.x, a.y, b.x, b.y, a.vx, a.vy, b.vx, b.vy].every(Number.isFinite)).toBe(true)
   })
 
+  it('reports contacts in board order as earlier resolutions move tiles into new contacts', () => {
+    const pieces = [body({ id: 17, x: 100 }), body({ id: 2, x: 149 }), body({ id: 8, x: 217 }), body({ id: 4, x: 220 })]
+    const contacts: number[][] = []
+    stepCharacterLabPhysics(pieces, 500, 420, dt, (a, b) => contacts.push([a.id, b.id]))
+    expect(contacts).toEqual([[17, 2], [2, 8], [8, 4]])
+    expect(pieces.map(piece => piece.x)).toEqual([79.53125, 139.5, 201.484375, 265.484375])
+  })
+
   it('allows a held body to push a loose one and imparts angular motion on a glancing collision', () => {
     const held = body({ id: 1, x: 220, y: 200, vx: 400, vy: 80, held: true, spin: 0 })
     const loose = body({ id: 2, x: 270, y: 225, spin: 0 })

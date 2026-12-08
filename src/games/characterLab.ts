@@ -1,11 +1,11 @@
 import { Effect, Match as M, Queue, Schema as S, Stream } from 'effect'
 import { Command, Render } from 'foldkit'
-import { html, type Html } from 'foldkit/html'
+import { createLazy, html, type Html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 import { chime, click, pop } from '../audio'
 import { normalizeLanguage, t, tf } from '../i18n'
 import { speakNow, type SpeechOptions } from '../speech'
-import { baseComponents, canonicalCharacter, CHARACTER_LAB_COMMON_RADICALS, CHARACTER_LAB_PALETTE, characterColors, characterComponentCount, characterHash, isCharacterLabCharacter, mergeGroupCandidates, radicalForms, selectCharacterCombiners, selectCharacterPalette } from './characterLabDomain'
+import { baseComponents, canonicalCharacter, CHARACTER_LAB_COMMON_RADICALS, CHARACTER_LAB_PALETTE, characterColors, characterComponentCount, characterHash, isCharacterLabCharacter, MAX_CHARACTER_LAB_COMPONENTS, mergeGroupCandidates, radicalForms, selectCharacterCombiners, selectCharacterPalette } from './characterLabDomain'
 import { getCharacterLabGlyph } from './characterLabGlyphs'
 import { createCharacterLabRuntime } from './characterLabRuntime'
 
@@ -200,36 +200,59 @@ const colorVariables = (character: string): Record<string, string> => {
   return { '--char-light-bg': colors.light.background, '--char-light-ink': colors.light.ink, '--char-light-border': colors.light.border,
     '--char-dark-bg': colors.dark.background, '--char-dark-ink': colors.dark.ink, '--char-dark-border': colors.dark.border }
 }
-export const view = (model: Model, language: string, _muted: boolean) => {
+const glyph = (character: string): Html | string => {
   const h = html<Message>()
-  const locale = normalizeLanguage(language)
-  const number = new Intl.NumberFormat(locale)
-  const components = new Intl.ListFormat(locale, { style: 'short', type: 'conjunction' })
-  const start = model.palettePage * CHARACTER_LAB_PALETTE_PAGE_SIZE
-  const palette = selectCharacterPalette(model.query)
-  const combiners = selectCharacterCombiners(model.query)
-  const combinerStart = model.combinerPage * CHARACTER_LAB_COMBINERS_PER_PAGE
+  const vector = getCharacterLabGlyph(character)
+  return vector ? h.svg([h.Class('character-lab-vector'), h.ViewBox(vector.viewBox), h.AriaHidden(true), h.Attribute('focusable', 'false')], [
+    h.path([h.D(vector.path), h.Attribute('transform', vector.transform), h.Fill('currentColor'), h.Stroke('none')], []),
+  ]) : character
+}
+const formatters = new Map<string, {
+  number: Intl.NumberFormat
+  components: Intl.ListFormat
+  joinedComponents: Intl.ListFormat
+}>()
+const formattersFor = (locale: string) => {
+  const cached = formatters.get(locale)
+  if (cached) return cached
+  const created = {
+    number: new Intl.NumberFormat(locale),
+    components: new Intl.ListFormat(locale, { style: 'short', type: 'conjunction' }),
+    joinedComponents: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }),
+  }
+  formatters.set(locale, created)
+  return created
+}
+const toolbarView = (language: string, available: boolean, hasPieces: boolean): Html => {
+  const h = html<Message>()
+  const randomLabel = t('characterLabRandom', language)
+  return h.div([h.Class('character-lab-toolbar')], [
+    h.h1([h.Class('title')], [t('characterLabTitle', language)]),
+    h.div([h.Class('character-lab-actions')], [
+      h.button([h.Class('btn btn-primary character-lab-random'), h.Attribute('type', 'button'), h.Attribute('aria-label', randomLabel), h.Disabled(!available), h.OnClick(RequestedRandom())], [
+        h.span([h.AriaHidden(true)], ['🎲']), randomLabel,
+      ]),
+      h.button([h.Class('btn btn-secondary'), h.Attribute('type', 'button'), h.Disabled(!hasPieces), h.OnClick(Cleared())], [t('characterLabClear', language)]),
+    ]),
+  ])
+}
+const paletteView = (language: string, query: string, palettePage: number, combinerPage: number, remaining: number): Html => {
+  const h = html<Message>()
+  const { number, components } = formattersFor(language)
+  const start = palettePage * CHARACTER_LAB_PALETTE_PAGE_SIZE
+  const palette = selectCharacterPalette(query)
+  const combiners = selectCharacterCombiners(query)
+  const combinerStart = combinerPage * CHARACTER_LAB_COMBINERS_PER_PAGE
   const combinerPages = Math.ceil(combiners.length / CHARACTER_LAB_COMBINERS_PER_PAGE)
   const palettePages = Math.ceil(palette.length / CHARACTER_LAB_PALETTE_PAGE_SIZE)
-  const remaining = MAX_CHARACTER_LAB_PIECES - materialCount(model)
-  const canDrop = (character: string): boolean => {
-    const size = characterComponentCount(character)
-    return size > 0 && size <= remaining
-  }
-  const available = remaining > 0 && dropChoices.some(canDrop)
-  const glyph = (character: string): Html | string => {
-    const vector = getCharacterLabGlyph(character)
-    return vector ? h.svg([h.Class('character-lab-vector'), h.ViewBox(vector.viewBox), h.AriaHidden(true), h.Attribute('focusable', 'false')], [
-      h.path([h.D(vector.path), h.Attribute('transform', vector.transform), h.Fill('currentColor'), h.Stroke('none')], []),
-    ]) : character
-  }
   const dropButton = (character: string) => {
     const forms = radicalForms(character)
     const relationship = forms.length > 0 ? tf('characterLabRadicalForms', language, character, components.format(forms)) : ''
+    const size = characterComponentCount(character)
     return h.button([
       h.Class('character-lab-drop'), h.Key(`character-lab-drop-${character}`), h.Attribute('type', 'button'), h.Attribute('lang', 'zh-CN'),
       h.Attribute('aria-label', tf('characterLabDrop', language, character)), h.Attribute('aria-description', relationship), h.Attribute('title', relationship),
-      h.Disabled(!canDrop(character)), h.Style(colorVariables(character)), h.OnClick(DroppedCharacter({ character })),
+      h.Disabled(size === 0 || size > remaining), h.Style(colorVariables(character)), h.OnClick(DroppedCharacter({ character })),
     ], [h.span([h.Class('character-lab-drop-glyph'), h.AriaHidden(true)], [glyph(character)]),
       ...(forms.length > 0 ? [h.span([h.Class('character-lab-forms'), h.AriaHidden(true), h.Attribute('dir', 'ltr')], [forms[0]!])] : []),
     ])
@@ -244,58 +267,77 @@ export const view = (model: Model, language: string, _muted: boolean) => {
       h.button([h.Class('character-lab-pager'), h.Attribute('type', 'button'), h.Disabled(total <= 1), h.OnClick(more)], [moreLabel]),
     ])
   }
+  return h.div([h.Class('character-lab-palette'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('characterLabPalette', language))], [
+    h.div([h.Class('character-lab-palette-group'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('characterLabCommonRadicals', language))], [
+      h.div([h.Class('character-lab-radicals')], [
+        ...combiners.slice(combinerStart, combinerStart + CHARACTER_LAB_COMBINERS_PER_PAGE).map(dropButton),
+        pageControls(combinerPage, combinerPages, PreviousCombiners(), NextCombiners(), t('characterLabBack', language), t('characterLabCombinerMore', language)),
+      ]),
+    ]),
+    h.hr([h.Class('character-lab-divider')]),
+    h.div([h.Class('character-lab-palette-group'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('characterLabCharacters', language))], [
+      h.div([h.Class('character-lab-characters')], [
+        ...palette.slice(start, start + CHARACTER_LAB_PALETTE_PAGE_SIZE).map(dropButton),
+        h.input([h.Class('character-lab-search'), h.Key('character-lab-search'), h.Attribute('type', 'search'), h.Attribute('lang', 'zh-CN'),
+          h.Attribute('aria-label', t('characterLabSearch', language)), h.Placeholder(t('characterLabSearch', language)), h.Value(query),
+          h.Attribute('autocomplete', 'off'), h.Attribute('autocapitalize', 'off'), h.Attribute('spellcheck', 'false'), h.OnInput(query => ChangedSearch({ query })),
+        ]),
+        pageControls(palettePage, palettePages, PreviousPalette(), NextPalette(), t('characterLabPrevious', language), t('characterLabMore', language)),
+      ]),
+    ]),
+  ])
+}
+const pieceView = (piece: Piece, language: string, revision: number): Html => {
+  const h = html<Message>()
+  const character = canonicalCharacter(piece.character)
+  return h.button([
+    h.Class('character-lab-piece'), h.Key(`character-lab-piece-${piece.id}`), h.Attribute('type', 'button'), h.Attribute('lang', 'zh-CN'),
+    h.Attribute('aria-label', tf('characterLabPiece', language, character)), h.Attribute('data-multitouch-owned', 'true'),
+    h.Attribute('data-character-lab-id', String(piece.id)), h.Attribute('data-character-lab-character', character),
+    ...(['x', 'y', 'vx', 'vy', 'angle', 'spin'] as const).map(key => h.Attribute(`data-${key}`, String(piece[key]))),
+    h.Attribute('data-merge-delay', String(piece.delay)),
+    h.Style({ ...colorVariables(character), left: `${piece.x * 100}%`, top: `${piece.y * 100}%`, transform: `translate(-50%,-50%) rotate(${piece.angle}rad)` }),
+    h.OnClick(TappedPiece({ id: piece.id, x: piece.x, y: piece.y, vx: piece.vx, vy: piece.vy, angle: piece.angle, revision })),
+  ], [h.span([h.Class('character-lab-glyph'), h.AriaHidden(true)], [glyph(character)])])
+}
+const lazyToolbar = createLazy()
+const lazyPalette = createLazy()
+// A piece can keep its markup until it leaves the board. Its object identity
+// lets old clears/splits be collected instead of retaining ever-growing IDs.
+const lazyPieces = new WeakMap<Piece, ReturnType<typeof createLazy>>()
+const renderPiece = (piece: Piece, language: string, revision: number): Html => {
+  let lazy = lazyPieces.get(piece)
+  if (!lazy) {
+    lazy = createLazy()
+    lazyPieces.set(piece, lazy)
+  }
+  return lazy(pieceView, [piece, language, revision])
+}
+export const view = (model: Model, language: string, _muted: boolean) => {
+  const h = html<Message>()
+  const locale = normalizeLanguage(language)
+  const { number, components, joinedComponents } = formattersFor(locale)
+  const remaining = MAX_CHARACTER_LAB_PIECES - materialCount(model)
+  const available = remaining > 0 && dropChoices.some(character => {
+    const size = characterComponentCount(character)
+    return size > 0 && size <= remaining
+  })
   const event = model.lastEvent
   const description = event?.kind === 'merged' ? (event.parts.length > 2
-    ? tf('characterLabGroupMerged', language, new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(event.parts), event.result)
-    : tf('characterLabMerged', language, event.first, event.second, event.result)) : event?.kind === 'split'
-    ? tf('characterLabSplit', language, event.first, components.format(event.parts))
-    : remaining <= 0 ? t('characterLabFull', language) : tf('characterLabCount', language, number.format(model.pieces.length))
+    ? tf('characterLabGroupMerged', locale, joinedComponents.format(event.parts), event.result)
+    : tf('characterLabMerged', locale, event.first, event.second, event.result)) : event?.kind === 'split'
+    ? tf('characterLabSplit', locale, event.first, components.format(event.parts))
+    : remaining <= 0 ? t('characterLabFull', locale) : tf('characterLabCount', locale, number.format(model.pieces.length))
   const feedbackParts = description.split(/(𠃓)/u).map(glyph)
   return h.div([h.Class('page character-lab-page'), h.Attribute('data-multitouch-scroll', 'true')], [h.div([h.Class('card character-lab-card')], [
-    h.div([h.Class('character-lab-toolbar')], [
-      h.h1([h.Class('title')], [t('characterLabTitle', language)]),
-      h.div([h.Class('character-lab-actions')], [
-        h.button([h.Class('btn btn-primary character-lab-random'), h.Attribute('type', 'button'), h.Attribute('aria-label', t('characterLabRandom', language)), h.Disabled(!available), h.OnClick(RequestedRandom())], [
-          h.span([h.AriaHidden(true)], ['🎲']), t('characterLabRandom', language),
-        ]),
-        h.button([h.Class('btn btn-secondary'), h.Attribute('type', 'button'), h.Disabled(model.pieces.length === 0), h.OnClick(Cleared())], [t('characterLabClear', language)]),
-      ]),
-    ]),
-    h.div([h.Class('character-lab-palette'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('characterLabPalette', language))], [
-      h.div([h.Class('character-lab-palette-group'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('characterLabCommonRadicals', language))], [
-        h.div([h.Class('character-lab-radicals')], [
-          ...combiners.slice(combinerStart, combinerStart + CHARACTER_LAB_COMBINERS_PER_PAGE).map(dropButton),
-          pageControls(model.combinerPage, combinerPages, PreviousCombiners(), NextCombiners(), t('characterLabBack', language), t('characterLabCombinerMore', language)),
-        ]),
-      ]),
-      h.hr([h.Class('character-lab-divider')]),
-      h.div([h.Class('character-lab-palette-group'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('characterLabCharacters', language))], [
-        h.div([h.Class('character-lab-characters')], [
-          ...palette.slice(start, start + CHARACTER_LAB_PALETTE_PAGE_SIZE).map(dropButton),
-          h.input([h.Class('character-lab-search'), h.Key('character-lab-search'), h.Attribute('type', 'search'), h.Attribute('lang', 'zh-CN'),
-            h.Attribute('aria-label', t('characterLabSearch', language)), h.Placeholder(t('characterLabSearch', language)), h.Value(model.query),
-            h.Attribute('autocomplete', 'off'), h.Attribute('autocapitalize', 'off'), h.Attribute('spellcheck', 'false'), h.OnInput(query => ChangedSearch({ query })),
-          ]),
-          pageControls(model.palettePage, palettePages, PreviousPalette(), NextPalette(), t('characterLabPrevious', language), t('characterLabMore', language)),
-        ]),
-      ]),
-    ]),
+    lazyToolbar(toolbarView, [locale, available, model.pieces.length > 0]),
+    // Capacity above the largest component count cannot affect any button.
+    lazyPalette(paletteView, [locale, model.query, model.palettePage, model.combinerPage, Math.min(remaining, MAX_CHARACTER_LAB_COMPONENTS)]),
     h.div([h.Class('character-lab-stage'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('characterLabStage', language)),
       h.Attribute('aria-busy', String(model.joining.length > 0)),
       h.Attribute('data-character-lab-revision', String(model.revision)),
       h.OnMount({ name: 'characterLabPhysics', f: mountCharacterLab })], [
-      ...model.pieces.map(piece => {
-        const character = canonicalCharacter(piece.character)
-        return h.button([
-        h.Class('character-lab-piece'), h.Key(`character-lab-piece-${piece.id}`), h.Attribute('type', 'button'), h.Attribute('lang', 'zh-CN'),
-        h.Attribute('aria-label', tf('characterLabPiece', language, character)), h.Attribute('data-multitouch-owned', 'true'),
-        h.Attribute('data-character-lab-id', String(piece.id)), h.Attribute('data-character-lab-character', character),
-        ...(['x', 'y', 'vx', 'vy', 'angle', 'spin'] as const).map(key => h.Attribute(`data-${key}`, String(piece[key]))),
-        h.Attribute('data-merge-delay', String(piece.delay)),
-        h.Style({ ...colorVariables(character), left: `${piece.x * 100}%`, top: `${piece.y * 100}%`, transform: `translate(-50%,-50%) rotate(${piece.angle}rad)` }),
-        h.OnClick(TappedPiece({ id: piece.id, x: piece.x, y: piece.y, vx: piece.vx, vy: piece.vy, angle: piece.angle, revision: model.revision })),
-      ], [h.span([h.Class('character-lab-glyph'), h.AriaHidden(true)], [glyph(character)])])
-      }),
+      ...model.pieces.map(piece => renderPiece(piece, locale, model.revision)),
     ]),
     h.p([h.Class('character-lab-feedback'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite'), h.Attribute('aria-atomic', 'true'), h.Attribute('aria-label', description)], feedbackParts),
   ])])

@@ -1,5 +1,5 @@
 import { Effect, Fiber, Stream } from 'effect'
-import { html } from 'foldkit/html'
+import { createLazy, html, type Html } from 'foldkit/html'
 import { Scene } from 'foldkit/test'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { multitouchClickStream, withMultitouchClicks } from './multitouch'
@@ -643,6 +643,33 @@ describe('multitouch activation', () => {
       Scene.expect(Scene.selector('.child button')).toHaveAttr('data-multitouch-click', ''),
       Scene.expect(Scene.selector('.owned')).not.toHaveAttr('data-multitouch-click', ''),
       Scene.click(Scene.selector('.child button')),
+      Scene.expect(Scene.text('1')).toExist(),
+      Scene.Command.expectNone(),
+    )
+  })
+
+  it('preserves marked lazy controls across renders when a cache is supplied', () => {
+    type Model = { count: number }
+    type Message = { _tag: 'Increment' }
+    const h = html<Message>()
+    const lazy = createLazy()
+    const cache = new WeakMap<NonNullable<Html>, NonNullable<Html>>()
+    const button = () => h.button([h.OnClick({ _tag: 'Increment' })], ['Add'])
+    let previous: unknown
+    Scene.scene<Model, Message>(
+      {
+        update: model => [{ count: model.count + 1 }, []],
+        view: model => {
+          const marked = withMultitouchClicks(h.div([], [lazy(button, []), String(model.count)]), cache)!
+          const control = marked.children?.[0]
+          if (previous !== undefined) expect(control).toBe(previous)
+          previous = control
+          return marked
+        },
+      },
+      Scene.with({ count: 0 }),
+      Scene.expect(Scene.role('button', { name: 'Add' })).toHaveAttr('data-multitouch-click', ''),
+      Scene.click(Scene.role('button', { name: 'Add' })),
       Scene.expect(Scene.text('1')).toExist(),
       Scene.Command.expectNone(),
     )

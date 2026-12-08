@@ -121,8 +121,30 @@ describe('Character Lab physics runtime', () => {
     const added = add({ id: 1, character: '水', x: .6, y: .22 })
     pointer(added, 'pointerdown', 2, 310, 130)
     pointer(document, 'pointerup', 2, 310, 130)
-    expect(reconcile).toHaveBeenCalledOnce()
+    expect(reconcile).not.toHaveBeenCalled()
     expect(handlers.tapped).toHaveBeenCalledExactlyOnceWith(1, 7, .6, .22, 0, 0, .2)
+  })
+
+  it('adopts a burst of drops without scanning existing tiles and only animates while there are tiles', async () => {
+    const { add, stage } = fixture([])
+    const scan = vi.spyOn(stage, 'querySelectorAll')
+    expect(frames.size).toBe(0)
+
+    const pieces = Array.from({ length: 12 }, (_, id) =>
+      add({ id, character: '木', x: .2 + id * .05, y: .22, delay: 180 }))
+    await vi.waitFor(() => {
+      expect(pieces.every(piece => piece.style.left === '0px')).toBe(true)
+      expect(frames.size).toBe(1)
+    })
+    expect(scan).not.toHaveBeenCalled()
+    const initial = pose(pieces[0]!)
+    runFrames(5)
+    expect(pose(pieces[0]!).y).toBeGreaterThan(initial.y)
+
+    stage.replaceChildren()
+    await vi.waitFor(() => expect(scan).toHaveBeenCalledOnce())
+    runFrames()
+    expect(frames.size).toBe(0)
   })
 
   it('adopts authored normalized spawns and paints gravity and rotation without double offsets', () => {

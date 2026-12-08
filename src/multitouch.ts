@@ -11,14 +11,22 @@ const CONTACT_START_MS = 40
 
 // Mark the actual click handlers from this render, including child game views.
 // Native click handlers stay intact for mouse, keyboard and assistive activation.
-export const withMultitouchClicks = (node: Html): Html => {
+export const withMultitouchClicks = (
+  node: Html,
+  cache?: WeakMap<NonNullable<Html>, NonNullable<Html>>,
+): Html => {
   if (!node) return node
+  const cached = cache?.get(node)
+  if (cached) return cached
   const clickable = node.data?.on?.click !== undefined && node.data?.attrs?.['data-multitouch-owned'] !== 'true'
-  return {
+  const marked = {
     ...node,
     data: clickable ? { ...node.data, attrs: { ...node.data?.attrs, 'data-multitouch-click': '' } } : node.data,
-    children: node.children?.map(child => typeof child === 'string' ? child : withMultitouchClicks(child)!),
+    children: node.children?.map(child => typeof child === 'string' ? child : withMultitouchClicks(child, cache)!),
   }
+  // A reused view node can keep its marked twin, including its patched DOM.
+  cache?.set(node, marked)
+  return marked
 }
 
 type Press = { target: HTMLElement; x: number; y: number; lastX: number; lastY: number; moved: boolean; timeStamp: number; pointerId: string | null; revision: string | null }

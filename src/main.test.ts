@@ -1,4 +1,4 @@
-import { ClickedRandomGame, LandingRandomChosen } from './message'
+import { ClickedRandomGame, LandingRandomChosen, SettingsDragMoved, SettingsDragStarted } from './message'
 import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot } from './message'
 import * as ColorMixing from './games/colorMixing'
 import * as SequenceWords from './games/sequenceWords'
@@ -1611,8 +1611,23 @@ describe('Main', () => {
       const [opened, commands] = Main.update({ ...createModel(), language }, ClickedCharacterLab())
       expect(opened.page._tag).toBe('PageCharacterLab')
       expect(opened.characterLab).toEqual(CharacterLab.init())
-      expect(Main.view(opened).title).toBe(t('pageTitleCharacterLab', language))
       expect(commands).toEqual([])
+      Scene.scene(
+        {
+          update: Main.update,
+          view: model => {
+            const rendered = Main.view(model)
+            expect(rendered.title).toBe(t('pageTitleCharacterLab', language))
+            return rendered
+          },
+        },
+        Scene.with(opened),
+        Scene.Mount.resolveAll(
+          [{ name: 'appRuntime' }, SettingsPersisted()],
+          [{ name: 'characterLabPhysics' }, CharacterLab.SoundPlayed()],
+        ),
+        Scene.Command.expectNone(),
+      )
     }
     Story.story(Main.update, Story.with({ ...createModel(), muted: true }),
       Story.message(ClickedCharacterLab()),
@@ -2954,6 +2969,61 @@ describe('Main', () => {
         Scene.expect(Scene.selector('.landing-random')).toHaveAttr('type', 'button'),
         Scene.expect(Scene.selector('.landing-random')).not.toBeDisabled(),
         Scene.Command.expectNone())
+    })
+
+    it('opens and closes Character Lab settings without remounting the board', () => {
+      const [model] = Main.update({ ...createModel(), language: 'en', muted: true, settingsPanelWidth: 230 }, ClickedCharacterLab())
+      const panel = Scene.selector('.settings-panel')
+      const toggle = Scene.role('button', { name: '⚙' })
+      const piece = Scene.role('button', { name: tf('characterLabPiece', model.language, '一') })
+      const settingsMounts = [
+        [{ name: 'settingsResize' }, SettingsDragEnded()],
+        [{ name: 'landingSettingsPointerReorder' }, LandingSettingsDragEnded()],
+      ] as const
+
+      Scene.scene({ update: Main.update, view: Main.view }, Scene.with(model),
+        Scene.expect(panel).not.toExist(),
+        Scene.Mount.resolveAll(
+          [{ name: 'appRuntime' }, SettingsPersisted()],
+          [{ name: 'characterLabPhysics' }, CharacterLab.SoundPlayed()],
+        ),
+        Scene.Mount.expectNone(),
+        Scene.click(Scene.role('button', { name: tf('characterLabDrop', model.language, '一') })),
+        Scene.expect(piece).toExist(),
+        Scene.click(toggle),
+        Scene.expect(panel).toHaveStyle('width', '230px'),
+        Scene.expectAll(Scene.all.selector('.settings-panel .settings-song-item')).toHaveCount(LANDING_GAME_COUNT),
+        Scene.Mount.resolveAll(...settingsMounts),
+        Scene.Mount.expectNone(),
+        Scene.click(Scene.selector('.settings-close')),
+        Scene.expect(panel).not.toExist(),
+        Scene.expect(piece).toExist(),
+        Scene.Mount.expectEnded({ name: 'settingsResize' }, { name: 'landingSettingsPointerReorder' }),
+        Scene.Mount.expectNone(),
+        Scene.click(toggle),
+        Scene.expect(panel).toHaveStyle('width', '230px'),
+        Scene.expect(piece).toExist(),
+        Scene.Mount.resolveAll(...settingsMounts),
+        Scene.Mount.expectNone(),
+        Scene.Command.expectNone(),
+      )
+    })
+
+    it('ignores late settings drag starts while Character Lab settings are closed', () => {
+      const [model] = Main.update({ ...createModel(), settingsPanelWidth: 230 }, ClickedCharacterLab())
+      Story.story(Main.update, Story.with(model),
+        Story.message(ClickedSettings()),
+        Story.message(SettingsDragStarted({ screenX: 500 })),
+        Story.message(SettingsDragMoved({ screenX: 470 })),
+        Story.message(ClickedSettings()),
+        Story.message(SettingsDragStarted({ screenX: 470 })),
+        Story.message(SettingsDragMoved({ screenX: 460 })),
+        Story.message(LandingSettingsDragStarted({ index: 0 })),
+        Story.model(model => {
+          expect(model).toMatchObject({ isDraggingSettings: false, settingsPanelWidth: 260, landingDragSource: null })
+        }),
+        Story.Command.expectNone(),
+      )
     })
 
     it('removes the multitouch release listener when the stream is interrupted', async () => {

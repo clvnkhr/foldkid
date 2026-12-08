@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import type { Html } from 'foldkit/html'
 import { Scene, Story } from 'foldkit/test'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Audio from '../audio'
@@ -343,6 +344,54 @@ describe('Character Lab commands and accessible controls', () => {
     const colors = characterColors('木')
     expect(colors.light.ink).not.toBe(colors.dark.ink)
     expect(baseComponents('森')).toEqual(['木', '木', '木'])
+  })
+
+  it('reuses the palette and existing tile views throughout a drop burst', () => {
+    const drop = Scene.role('button', { name: tf('characterLabDrop', 'en', '一') })
+    const child = (node: Html, className: string): Html => node?.children?.find(
+      (candidate): candidate is NonNullable<Html> => typeof candidate !== 'string' && Boolean(candidate.data?.class?.[className]),
+    ) ?? null
+    const frames = new Map<number, Html>()
+    Scene.scene({
+      update,
+      view: model => {
+        const rendered = view(model)
+        frames.set(model.pieces.length, rendered)
+        return rendered
+      },
+    }, Scene.with(add(Lab.init(), '一')),
+    Scene.Mount.resolveAll(mounted),
+    ...Array.from({ length: 36 }, () => Scene.click(drop)),
+    Scene.expectAll(Scene.all.selector('.character-lab-piece')).toHaveCount(37),
+    Scene.Command.expectNone())
+
+    const first = child(frames.get(1) ?? null, 'character-lab-card')
+    const last = child(frames.get(37) ?? null, 'character-lab-card')
+    expect(child(first, 'character-lab-palette')).not.toBeNull()
+    expect(child(last, 'character-lab-palette')).toBe(child(first, 'character-lab-palette'))
+    const firstTile = child(child(first, 'character-lab-stage'), 'character-lab-piece')
+    expect(firstTile).not.toBeNull()
+    expect(child(child(last, 'character-lab-stage'), 'character-lab-piece')).toBe(firstTile)
+  })
+
+  it('refreshes the drop controls on reaching capacity and after clearing', () => {
+    let nearlyFull = Lab.init()
+    for (let index = 0; index < Lab.MAX_CHARACTER_LAB_PIECES - 2; index++) nearlyFull = add(nearlyFull, '一')
+    const single = Scene.role('button', { name: tf('characterLabDrop', 'en', '一') })
+    const pair = Scene.role('button', { name: tf('characterLabDrop', 'en', '明') })
+    Scene.scene({ update, view }, Scene.with(nearlyFull),
+      Scene.Mount.resolveAll(mounted),
+      Scene.expect(pair).toBeEnabled(),
+      Scene.click(single),
+      Scene.expect(pair).toBeDisabled(),
+      Scene.expect(single).toBeEnabled(),
+      Scene.click(single),
+      Scene.expect(single).toBeDisabled(),
+      Scene.click(Scene.role('button', { name: t('characterLabClear', 'en') })),
+      Scene.expect(pair).toBeEnabled(),
+      Scene.expect(single).toBeEnabled(),
+      Scene.Command.expectNone(),
+    )
   })
 
   it('searches the large catalogue without changing pieces or physics, preserving Chinese IME input', () => {
