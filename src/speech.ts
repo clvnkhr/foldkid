@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
-import { browserVoices, playTone, retrySpeechOnRelease } from './audio'
-import { hasNativeSpeech, queueNativeSpeech, stopNativeSpeech } from './mobileSpeech'
+import { browserVoices, getContext, playTone, retrySpeechOnRelease } from './audio'
+import { playBundledSpeech, supportsBundledSpeech } from './bundledSpeech'
+import { hasNativeSpeech, prefersBundledSpeech, queueNativeSpeech, stopNativeSpeech } from './mobileSpeech'
 
 export const DEFAULT_SPEECH_RATE = 0.85
 export const DEFAULT_SPEECH_PITCH = 1.1
@@ -26,13 +27,23 @@ export const findVoice = (lang: string): SpeechSynthesisVoice | undefined => {
 }
 
 let currentSpeech: { synth: SpeechSynthesis; owner?: symbol; submitted: boolean } | undefined
+type Recording = { owner?: symbol; stop?: () => void }
+let currentRecording: Recording | undefined
 
-export const stopSpeech = (owner: symbol): void => {
+const stopSystemSpeech = (owner?: symbol): void => {
   stopNativeSpeech(owner)
   const request = currentSpeech
-  if (request?.owner !== owner) return
+  if (!request || (owner !== undefined && request.owner !== owner)) return
   currentSpeech = undefined
   try { if (request.submitted) request.synth.cancel() } catch { /* Speech is optional. */ }
+}
+
+export const stopSpeech = (owner: symbol): void => {
+  if (currentRecording?.owner === owner) {
+    currentRecording.stop?.()
+    currentRecording = undefined
+  }
+  stopSystemSpeech(owner)
 }
 
 export const speakNow = (text: string, options?: SpeechOptions, owner?: symbol): void => {
@@ -44,6 +55,32 @@ export const speakNow = (text: string, options?: SpeechOptions, owner?: symbol):
     pitch: options?.pitch ?? DEFAULT_SPEECH_PITCH,
     lang: options?.lang ?? 'en',
   }
+  currentRecording?.stop?.()
+  currentRecording = undefined
+  const contextForAudio = prefersBundledSpeech() || !getSpeechSynthesis() ? getContext() : undefined
+  if (supportsBundledSpeech(contextForAudio)) {
+    const recording: Recording = { owner }
+    currentRecording = recording
+    const isCurrent = () => currentRecording === recording && valid()
+    // Safari can report a successful system utterance with no audible output.
+    // Use the same unlocked context as the game's click for local speech.
+    void playBundledSpeech(contextForAudio, text, settings, { valid: isCurrent, app, beforeStart: stopSystemSpeech }).then(stop => {
+      if (!isCurrent()) {
+        stop?.()
+        return
+      }
+      if (stop) recording.stop = stop
+      else {
+        currentRecording = undefined
+        speakWithSystem(text, settings, owner, valid)
+      }
+    })
+    return
+  }
+  speakWithSystem(text, settings, owner, valid)
+}
+
+const speakWithSystem = (text: string, settings: Required<SpeechOptions>, owner: symbol | undefined, valid: () => boolean): void => {
   if (hasNativeSpeech()) {
     queueNativeSpeech({
       text, options: settings, owner, valid,

@@ -1,5 +1,6 @@
 import { Effect, MutableRef } from 'effect'
-import { hasNativeSpeech } from './mobileSpeech'
+import { preloadBundledSpeech, supportsBundledSpeech } from './bundledSpeech'
+import { hasNativeSpeech, prefersBundledSpeech } from './mobileSpeech'
 
 const sharedCtx = MutableRef.make<AudioContext | undefined>(undefined)
 let warmedSpeech: SpeechSynthesis | undefined
@@ -51,9 +52,14 @@ export const resetContext = (): void => {
 
 /** Unlock browser audio and speech while still inside a qualifying gesture. */
 export const warmAudio = (): void => {
-  try { getContext() } catch { /* Audio initialization must not interrupt input. */ }
+  let context: AudioContext | undefined
+  try { context = getContext() } catch { /* Audio initialization must not interrupt input. */ }
   const retry = retrySpeech
   retrySpeech = undefined
+  if (!retry && prefersBundledSpeech() && supportsBundledSpeech(context)) {
+    preloadBundledSpeech(context)
+    return
+  }
   if (!retry && hasNativeSpeech()) return
   try { warmSpeech() } catch { /* Speech can be unavailable while Web Audio still works. */ }
   try { retry?.() } catch { /* A speech retry must not interrupt the gesture. */ }

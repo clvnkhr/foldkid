@@ -15,7 +15,11 @@ const publicAsset = (name: string): boolean =>
 
 export const buildOfflineManifest = (base: string, files: ReadonlyArray<OfflineFile>, worker: string): OfflineManifest => {
   if (!base.startsWith('/') || !base.endsWith('/') || base.includes('..') || base.includes('?') || base.includes('#')) throw new Error('Offline assets need an absolute app base path')
-  const entries = files.map(file => ({ url: `${base}${file.fileName}`, revision: hash(file.source), critical: /\.(?:html|css|js)$/.test(file.fileName) })).sort((a, b) => a.url.localeCompare(b.url))
+  const entries = files.map(file => ({
+    url: `${base}${file.fileName}`,
+    revision: hash(file.source),
+    critical: /\.(?:html|css|js)$/.test(file.fileName) || /^audio\/speech\/(?:en|zh)-0-[a-f0-9]+\.mp3$/.test(file.fileName),
+  })).sort((a, b) => a.url.localeCompare(b.url))
   const index = entries.find(entry => entry.url === `${base}index.html`)
   if (!index) throw new Error('Offline assets are missing the built index.html')
   const assets = [{ url: base, revision: index.revision, critical: true }, ...entries]

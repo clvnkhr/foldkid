@@ -10,6 +10,13 @@ const nativeSpeech = registerPlugin<NativeSpeechPlugin>('FoldKidSpeech')
 export const hasNativeSpeech = (): boolean =>
   Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('FoldKidSpeech')
 
+export const prefersBundledSpeech = (): boolean => {
+  if (Capacitor.getPlatform() === 'ios') return true
+  const device = globalThis.navigator
+  return !!device && (/iPhone|iPad|iPod/.test(device.userAgent) ||
+    (device.platform === 'MacIntel' && device.maxTouchPoints > 1))
+}
+
 interface SpeechJob {
   readonly text: string
   readonly options: SpeechOptions
@@ -47,8 +54,8 @@ export const queueNativeSpeech = (job: SpeechJob): void => {
   flush()
 }
 
-export const stopNativeSpeech = (owner: symbol): void => {
-  if (latest?.owner !== owner) return
+export const stopNativeSpeech = (owner?: symbol): void => {
+  if (!latest || (owner !== undefined && latest.owner !== owner)) return
   latest = undefined
   void nativeSpeech.cancel().catch(() => {})
 }

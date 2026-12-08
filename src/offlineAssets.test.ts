@@ -87,6 +87,8 @@ describe('production offline assets build', () => {
       expect(urls).toContain('/foldkid/index.html')
       expect(urls).toContain('/foldkid/icon-192.png')
       expect(urls).toContain('/foldkid/models/lenet-5-emnist-balanced/weights.bin')
+      expect(data.assets.filter(asset => /\/audio\/speech\/(?:en|zh)-0-[a-f0-9]+\.mp3$/.test(asset.url)))
+        .toEqual([expect.objectContaining({ critical: true }), expect.objectContaining({ critical: true })])
       expect(urls.some(url => /bubbles3dRuntime.*\.js$/.test(url))).toBe(true)
       expect(urls.some(url => url.endsWith('.css'))).toBe(true)
       expect(urls.some(url => /sources\.json|SOURCES\.md|\/src\//.test(url))).toBe(false)
@@ -225,8 +227,10 @@ describe('offline worker caching', () => {
     const ready = `${prefix}one`
     const partial = `${prefix}two`
     const oldChunk = '/foldkid/assets/bubbles3d-one.js'
+    const oldSpeech = '/foldkid/audio/speech/en-0-01234567.mp3'
     await app.seed(ready, '/foldkid/', 'working app shell')
     await app.seed(ready, oldChunk, 'working lazy game')
+    await app.seed(ready, oldSpeech, 'old speech pack')
     await app.seed(ready, '/foldkid/__offline_manifest__', JSON.stringify([
       { url: `${origin}/foldkid/`, revision: 'one', critical: true },
       { url: `${origin}${oldChunk}`, revision: 'one', critical: true },
@@ -245,6 +249,7 @@ describe('offline worker caching', () => {
     expect(app.stores.has('another-app-cache')).toBe(true)
     expect(app.stores.has('foldkid-offline:/other/:one')).toBe(true)
     expect(await (await app.request(new Request(`${origin}${oldChunk}`)))?.text()).toBe('working lazy game')
+    expect(await (await app.request(new Request(`${origin}${oldSpeech}`)))?.text()).toBe('old speech pack')
   })
 
   it('keeps previous cached files available when an update download fails', async () => {
