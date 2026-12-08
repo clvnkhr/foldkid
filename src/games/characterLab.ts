@@ -1,16 +1,16 @@
 import { Effect, Match as M, Queue, Schema as S, Stream } from 'effect'
 import { Command, Render } from 'foldkit'
-import { html, type Html } from 'foldkit/html'
+import { html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 import { chime, click, pop } from '../audio'
 import { normalizeLanguage, t, tf } from '../i18n'
 import { speakNow, type SpeechOptions } from '../speech'
 import { baseComponents, canonicalCharacter, CHARACTER_LAB_COMMON_RADICALS, CHARACTER_LAB_PALETTE, characterColors, characterComponentCount, characterHash, isCharacterLabCharacter, mergeGroupCandidates, radicalForms, selectCharacterCombiners, selectCharacterPalette } from './characterLabDomain'
 import { createCharacterLabRuntime } from './characterLabRuntime'
-import { getCharacterLabGlyph } from './characterLabGlyphs'
 
-export const MAX_CHARACTER_LAB_PIECES = 120
+export const MAX_CHARACTER_LAB_PIECES = 60
 export const CHARACTER_LAB_PALETTE_PAGE_SIZE = 8
+export const CHARACTER_LAB_COMBINERS_PER_PAGE = 14
 const dropChoices = [...CHARACTER_LAB_COMMON_RADICALS, ...CHARACTER_LAB_PALETTE]
 const dropChoiceSet = new Set(dropChoices)
 export const Piece = S.Struct({
@@ -23,7 +23,7 @@ const Pose = { x: S.Number, y: S.Number, vx: S.Number, vy: S.Number, angle: S.Nu
 const PendingJoin = S.Struct({ request: S.Number, ids: S.Array(S.Number), ...Pose })
 type PendingJoin = typeof PendingJoin.Type
 export const Model = S.Struct({
-  pieces: S.Array(Piece), nextId: S.Number, revision: S.Number, palettePage: S.Number,
+  pieces: S.Array(Piece), nextId: S.Number, revision: S.Number, palettePage: S.Number, combinerPage: S.Number,
   randomRequest: S.Number, merges: S.Number, lastEvent: S.NullOr(LastEvent), query: S.String,
   joining: S.Array(PendingJoin), joinRequest: S.Number,
 })
@@ -31,6 +31,8 @@ export type Model = typeof Model.Type
 export const DroppedCharacter = m('CharacterLabDroppedCharacter', { character: S.String })
 export const NextPalette = m('CharacterLabNextPalette')
 export const PreviousPalette = m('CharacterLabPreviousPalette')
+export const NextCombiners = m('CharacterLabNextCombiners')
+export const PreviousCombiners = m('CharacterLabPreviousCombiners')
 export const ChangedSearch = m('CharacterLabChangedSearch', { query: S.String })
 export const RequestedRandom = m('CharacterLabRequestedRandom')
 export const RandomChosen = m('CharacterLabRandomChosen', { character: S.String, revision: S.Number, request: S.Number })
@@ -41,10 +43,10 @@ export const TappedPiece = m('CharacterLabTappedPiece', { id: S.Number, ...Pose 
 export const Cleared = m('CharacterLabCleared')
 export const SoundPlayed = m('CharacterLabSoundPlayed')
 export const CharacterSpoken = m('CharacterLabCharacterSpoken')
-export const Message = S.Union([DroppedCharacter, NextPalette, PreviousPalette, ChangedSearch, RequestedRandom, RandomChosen, CollidedPieces, CollidedGroup, JoinChosen, TappedPiece, Cleared, SoundPlayed, CharacterSpoken])
+export const Message = S.Union([DroppedCharacter, NextPalette, PreviousPalette, NextCombiners, PreviousCombiners, ChangedSearch, RequestedRandom, RandomChosen, CollidedPieces, CollidedGroup, JoinChosen, TappedPiece, Cleared, SoundPlayed, CharacterSpoken])
 export type Message = typeof Message.Type
 
-export const init = (): Model => ({ pieces: [], nextId: 0, revision: 0, palettePage: 0, randomRequest: 0, merges: 0, lastEvent: null, query: '', joining: [], joinRequest: 0 })
+export const init = (): Model => ({ pieces: [], nextId: 0, revision: 0, palettePage: 0, combinerPage: 0, randomRequest: 0, merges: 0, lastEvent: null, query: '', joining: [], joinRequest: 0 })
 export const interrupt = (model: Model): Model => ({ ...model, revision: model.revision + 1, randomRequest: model.randomRequest + 1, joining: [], joinRequest: model.joinRequest + 1 })
 export const materialCount = (model: Model): number => model.pieces.reduce((count, piece) => count + piece.atoms.length, 0)
 const fits = (model: Model, character: string): boolean => {
@@ -55,14 +57,15 @@ const validId = (id: number): boolean => Number.isSafeInteger(id) && id >= 0
 const validPose = (pose: { x: number; y: number; vx: number; vy: number; angle: number }): boolean =>
   [pose.x, pose.y, pose.vx, pose.vy, pose.angle].every(Number.isFinite) && pose.x >= 0 && pose.x <= 1 && pose.y >= 0 && pose.y <= 1 &&
   Math.abs(pose.vx) <= 6000 && Math.abs(pose.vy) <= 6000 && Math.abs(pose.angle) < 100000
-const narrate = (character: string, muted: boolean, speech: SpeechOptions): ReadonlyArray<Command.Command<Message>> => muted ? [] : [
-  { name: 'CharacterLabSpeakCharacter', effect: Effect.sync(() => { speakNow(character, { ...speech, lang: 'zh-CN' }); return CharacterSpoken() })
-    .pipe(Effect.catchCause(() => Effect.succeed(CharacterSpoken()))) },
-]
+const pronounce = (character: string, speech: SpeechOptions): Command.Command<Message> => ({
+  name: 'CharacterLabSpeakCharacter',
+  effect: Effect.sync(() => speakNow(character, { ...speech, lang: 'zh-CN' }))
+    .pipe(Effect.as(CharacterSpoken()), Effect.catchCause(() => Effect.succeed(CharacterSpoken()))),
+})
 const feedback = (kind: 'Drop' | 'Merge' | 'Split', character: string, muted: boolean, speech: SpeechOptions): ReadonlyArray<Command.Command<Message>> => muted ? [] : [
   { name: `CharacterLabPlay${kind}Sound`, effect: (kind === 'Merge' ? chime(SoundPlayed()) : kind === 'Split' ? pop(SoundPlayed()) : click(SoundPlayed())).effect
     .pipe(Effect.catchCause(() => Effect.succeed(SoundPlayed()))) },
-  ...narrate(character, muted, speech),
+  pronounce(character, speech),
 ]
 const drop = (model: Model, input: string, muted: boolean, speech: SpeechOptions): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   const character = canonicalCharacter(input)
@@ -123,9 +126,17 @@ export const update = (model: Model, message: Message, _language: string, muted:
       const pages = Math.ceil(selectCharacterPalette(model.query).length / CHARACTER_LAB_PALETTE_PAGE_SIZE)
       return pages > 1 ? [{ ...model, palettePage: (model.palettePage + pages - 1) % pages }, []] : [model, []]
     },
+    CharacterLabNextCombiners: () => {
+      const pages = Math.ceil(selectCharacterCombiners(model.query).length / CHARACTER_LAB_COMBINERS_PER_PAGE)
+      return pages > 1 ? [{ ...model, combinerPage: (model.combinerPage + 1) % pages }, []] : [model, []]
+    },
+    CharacterLabPreviousCombiners: () => {
+      const pages = Math.ceil(selectCharacterCombiners(model.query).length / CHARACTER_LAB_COMBINERS_PER_PAGE)
+      return pages > 1 ? [{ ...model, combinerPage: (model.combinerPage + pages - 1) % pages }, []] : [model, []]
+    },
     CharacterLabChangedSearch: msg => {
       const query = [...msg.query].slice(0, 64).join('')
-      return query === model.query ? [model, []] : [{ ...model, query, palettePage: 0 }, []]
+      return query === model.query ? [model, []] : [{ ...model, query, palettePage: 0, combinerPage: 0 }, []]
     },
     CharacterLabRequestedRandom: () => {
       const remaining = MAX_CHARACTER_LAB_PIECES - materialCount(model)
@@ -153,7 +164,7 @@ export const update = (model: Model, message: Message, _language: string, muted:
       if (model.joining.some(join => join.ids.includes(msg.id))) return [model, []]
       const piece = model.pieces.find(piece => piece.id === msg.id)
       if (!piece) return [model, []]
-      if (piece.atoms.length < 2) return [model, narrate(canonicalCharacter(piece.character), muted, speech)]
+      if (piece.atoms.length < 2) return [model, muted ? [] : [pronounce(canonicalCharacter(piece.character), speech)]]
       const parts = piece.atoms.map(canonicalCharacter)
       const count = parts.length
       const children = parts.map((character, index): Piece => {
@@ -190,56 +201,63 @@ const colorVariables = (character: string): Record<string, string> => {
 }
 export const view = (model: Model, language: string, _muted: boolean) => {
   const h = html<Message>()
-  const number = new Intl.NumberFormat(normalizeLanguage(language))
+  const locale = normalizeLanguage(language)
+  const number = new Intl.NumberFormat(locale)
+  const components = new Intl.ListFormat(locale, { style: 'short', type: 'conjunction' })
   const start = model.palettePage * CHARACTER_LAB_PALETTE_PAGE_SIZE
   const palette = selectCharacterPalette(model.query)
-  const canPage = palette.length > CHARACTER_LAB_PALETTE_PAGE_SIZE
+  const combiners = selectCharacterCombiners(model.query)
+  const combinerStart = model.combinerPage * CHARACTER_LAB_COMBINERS_PER_PAGE
+  const combinerPages = Math.ceil(combiners.length / CHARACTER_LAB_COMBINERS_PER_PAGE)
+  const palettePages = Math.ceil(palette.length / CHARACTER_LAB_PALETTE_PAGE_SIZE)
   const remaining = MAX_CHARACTER_LAB_PIECES - materialCount(model)
-  const available = remaining > 0 && dropChoices.some(character => characterComponentCount(character) <= remaining)
-  const glyph = (character: string): Html | string => {
-    const vector = getCharacterLabGlyph(character)
-    return vector ? h.svg([h.Class('character-lab-vector'), h.ViewBox(vector.viewBox), h.AriaHidden(true), h.Attribute('focusable', 'false')], [
-      h.path([h.D(vector.path), h.Attribute('transform', vector.transform), h.Fill('currentColor'), h.Stroke('none')], []),
-    ]) : character
+  const canDrop = (character: string): boolean => {
+    const size = characterComponentCount(character)
+    return size > 0 && size <= remaining
   }
+  const available = remaining > 0 && dropChoices.some(canDrop)
   const dropButton = (character: string) => {
     const forms = radicalForms(character)
-    const relationship = forms.length > 0 ? tf('characterLabRadicalForms', language, character,
-      new Intl.ListFormat(normalizeLanguage(language), { style: 'short', type: 'conjunction' }).format([...forms])) : ''
+    const relationship = forms.length > 0 ? tf('characterLabRadicalForms', language, character, components.format(forms)) : ''
     return h.button([
       h.Class('character-lab-drop'), h.Key(`character-lab-drop-${character}`), h.Attribute('type', 'button'), h.Attribute('lang', 'zh-CN'),
       h.Attribute('aria-label', tf('characterLabDrop', language, character)), h.Attribute('aria-description', relationship), h.Attribute('title', relationship),
-      h.Disabled(!fits(model, character)), h.Style(colorVariables(character)), h.OnClick(DroppedCharacter({ character })),
-    ], [h.span([h.Class('character-lab-drop-glyph'), h.AriaHidden(true)], [glyph(character)]),
+      h.Disabled(!canDrop(character)), h.Style(colorVariables(character)), h.OnClick(DroppedCharacter({ character })),
+    ], [h.span([h.Class('character-lab-drop-glyph'), h.AriaHidden(true)], [character]),
       ...(forms.length > 0 ? [h.span([h.Class('character-lab-forms'), h.AriaHidden(true), h.Attribute('dir', 'ltr')], [forms[0]!])] : []),
+    ])
+  }
+  const pageControls = (page: number, total: number, back: Message, more: Message, backLabel: string, moreLabel: string) => {
+    const current = number.format(total === 0 ? 0 : page + 1)
+    const count = number.format(total)
+    return h.div([h.Class('character-lab-paging'), h.Key('paging')], [
+      h.button([h.Class('character-lab-pager'), h.Attribute('type', 'button'), h.Disabled(total <= 1), h.OnClick(back)], [backLabel]),
+      h.span([h.Class('character-lab-page-number'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite'),
+        h.Attribute('aria-label', tf('characterLabPage', language, current, count)), h.Attribute('dir', 'ltr')], [`${current} / ${count}`]),
+      h.button([h.Class('character-lab-pager'), h.Attribute('type', 'button'), h.Disabled(total <= 1), h.OnClick(more)], [moreLabel]),
     ])
   }
   const event = model.lastEvent
   const description = event?.kind === 'merged' ? (event.parts.length > 2
-    ? tf('characterLabGroupMerged', language, new Intl.ListFormat(normalizeLanguage(language), { style: 'long', type: 'conjunction' }).format([...event.parts]), event.result)
+    ? tf('characterLabGroupMerged', language, new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(event.parts), event.result)
     : tf('characterLabMerged', language, event.first, event.second, event.result)) : event?.kind === 'split'
-    ? tf('characterLabSplit', language, event.first, new Intl.ListFormat(normalizeLanguage(language), { style: 'short', type: 'conjunction' }).format([...event.parts]))
-    : materialCount(model) >= MAX_CHARACTER_LAB_PIECES ? t('characterLabFull', language) : tf('characterLabCount', language, number.format(model.pieces.length))
-  const feedbackParts: Array<Html | string> = []
-  description.split('𠃓').forEach((part, index) => {
-    if (index > 0) feedbackParts.push(glyph('𠃓'))
-    feedbackParts.push(part)
-  })
+    ? tf('characterLabSplit', language, event.first, components.format(event.parts))
+    : remaining <= 0 ? t('characterLabFull', language) : tf('characterLabCount', language, number.format(model.pieces.length))
   return h.div([h.Class('page character-lab-page'), h.Attribute('data-multitouch-scroll', 'true')], [h.div([h.Class('card character-lab-card')], [
     h.div([h.Class('character-lab-toolbar')], [
       h.h1([h.Class('title')], [t('characterLabTitle', language)]),
       h.div([h.Class('character-lab-actions')], [
-        h.button([h.Class('btn btn-primary character-lab-random'), h.Attribute('type', 'button'), h.Attribute('aria-label', t('characterLabRandom', language)), h.Disabled(!available), h.OnClick(RequestedRandom())], [
-          h.span([h.AriaHidden(true)], ['🎲']), t('characterLabRandom', language),
-        ]),
+        h.button([h.Class('btn btn-secondary'), h.Attribute('type', 'button'), h.Disabled(!available), h.OnClick(RequestedRandom())], [t('characterLabRandom', language)]),
         h.button([h.Class('btn btn-secondary'), h.Attribute('type', 'button'), h.Disabled(model.pieces.length === 0), h.OnClick(Cleared())], [t('characterLabClear', language)]),
       ]),
     ]),
     h.div([h.Class('character-lab-palette'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('characterLabPalette', language))], [
       h.div([h.Class('character-lab-palette-group'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('characterLabCommonRadicals', language))], [
-        h.div([h.Class('character-lab-radicals'), h.Attribute('data-multitouch-scroll', 'true')], selectCharacterCombiners(model.query).map(dropButton)),
+        h.div([h.Class('character-lab-radicals')], [
+          ...combiners.slice(combinerStart, combinerStart + CHARACTER_LAB_COMBINERS_PER_PAGE).map(dropButton),
+          pageControls(model.combinerPage, combinerPages, PreviousCombiners(), NextCombiners(), t('characterLabBack', language), t('characterLabCombinerMore', language)),
+        ]),
       ]),
-      h.hr([h.Class('character-lab-divider')]),
       h.div([h.Class('character-lab-palette-group'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('characterLabCharacters', language))], [
         h.div([h.Class('character-lab-characters')], [
           ...palette.slice(start, start + CHARACTER_LAB_PALETTE_PAGE_SIZE).map(dropButton),
@@ -247,8 +265,7 @@ export const view = (model: Model, language: string, _muted: boolean) => {
             h.Attribute('aria-label', t('characterLabSearch', language)), h.Placeholder(t('characterLabSearch', language)), h.Value(model.query),
             h.Attribute('autocomplete', 'off'), h.Attribute('autocapitalize', 'off'), h.Attribute('spellcheck', 'false'), h.OnInput(query => ChangedSearch({ query })),
           ]),
-          h.button([h.Class('character-lab-pager'), h.Attribute('type', 'button'), h.Disabled(!canPage), h.OnClick(PreviousPalette())], [t('characterLabPrevious', language)]),
-          h.button([h.Class('character-lab-pager'), h.Attribute('type', 'button'), h.Disabled(!canPage), h.OnClick(NextPalette())], [t('characterLabMore', language)]),
+          pageControls(model.palettePage, palettePages, PreviousPalette(), NextPalette(), t('characterLabPrevious', language), t('characterLabMore', language)),
         ]),
       ]),
     ]),
@@ -266,9 +283,9 @@ export const view = (model: Model, language: string, _muted: boolean) => {
         h.Attribute('data-merge-delay', String(piece.delay)),
         h.Style({ ...colorVariables(character), left: `${piece.x * 100}%`, top: `${piece.y * 100}%`, transform: `translate(-50%,-50%) rotate(${piece.angle}rad)` }),
         h.OnClick(TappedPiece({ id: piece.id, x: piece.x, y: piece.y, vx: piece.vx, vy: piece.vy, angle: piece.angle, revision: model.revision })),
-      ], [h.span([h.Class('character-lab-glyph'), h.AriaHidden(true)], [glyph(character)])])
+      ], [h.span([h.Class('character-lab-glyph'), h.AriaHidden(true)], [character])])
       }),
     ]),
-    h.p([h.Class('character-lab-feedback'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite'), h.Attribute('aria-atomic', 'true'), h.Attribute('aria-label', description)], feedbackParts),
+    h.p([h.Class('character-lab-feedback'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite'), h.Attribute('aria-atomic', 'true')], [description]),
   ])])
 }

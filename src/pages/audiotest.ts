@@ -1,10 +1,109 @@
-import { Stream } from 'effect'
+import { Effect, Stream } from 'effect'
 import { html } from 'foldkit/html'
 
+import { getContext } from '../audio'
+import { playBundledSpeech } from '../bundledSpeech'
+import { t } from '../i18n'
 import { ClickedLanding } from '../message'
+import { numberToWord } from '../numberWords'
+import { DEFAULT_SPEECH_PITCH, DEFAULT_SPEECH_RATE } from '../speech'
 
 type AudioTestMessage = ReturnType<typeof ClickedLanding>
-export const AUDIO_DIAGNOSTIC_VERSION = 'v3 - 2026-06-15 phase 1'
+export const AUDIO_DIAGNOSTIC_VERSION = 'v4 - speech check'
+
+type VoiceResult = 'audioTestVoiceFinished' | 'audioTestVoiceFailed' | 'audioTestVoiceTimedOut'
+type VoiceReport = 'audioTestVoiceWaiting' | 'audioTestVoiceStarted' | VoiceResult
+
+export const mountVoiceDiagnostic = (element: Element): Stream.Stream<never> =>
+  Stream.callback(() => Effect.gen(function* () {
+    yield* Effect.acquireRelease(Effect.sync(() => {
+      const status = element.querySelector('[data-voice-result]')
+      let running: AbortController | undefined
+
+      const click = (event: Event): void => {
+        if (!(event.target instanceof Element)) return
+        const kind = event.target.closest('button[data-voice-test]')?.getAttribute('data-voice-test')
+        if (kind !== 'system' && kind !== 'bundled') return
+        running?.abort()
+        const operation = new AbortController()
+        running = operation
+        const signal = operation.signal
+        const language = element.getAttribute('data-voice-language') ?? 'en'
+        const show = (report: VoiceReport): void => {
+          if (!signal.aborted && status) status.textContent = t(report, language)
+        }
+        const finish = (result: VoiceResult): void => {
+          show(result)
+          if (running === operation) running = undefined
+          operation.abort()
+        }
+        show('audioTestVoiceWaiting')
+        const timeout = setTimeout(() => finish('audioTestVoiceTimedOut'), 4000)
+        signal.addEventListener('abort', () => clearTimeout(timeout), { once: true })
+
+        try {
+          if (kind === 'system') {
+            const synth = globalThis.speechSynthesis
+            if (!synth || typeof globalThis.SpeechSynthesisUtterance === 'undefined') {
+              finish('audioTestVoiceFailed')
+              return
+            }
+            const utterance = new SpeechSynthesisUtterance(t('audioTestVoiceWord', language))
+            utterance.lang = language
+            const clear = (): void => {
+              utterance.onstart = utterance.onend = utterance.onerror = null
+            }
+            const stop = (): void => {
+              clear()
+              try { synth.cancel() } catch { /* The system voice may already be gone. */ }
+            }
+            const complete = (result: VoiceResult): void => {
+              signal.removeEventListener('abort', stop)
+              clear()
+              finish(result)
+            }
+            signal.addEventListener('abort', stop, { once: true })
+            utterance.onstart = () => show('audioTestVoiceStarted')
+            utterance.onend = () => complete('audioTestVoiceFinished')
+            utterance.onerror = () => complete('audioTestVoiceFailed')
+            // Bypass the app speech queue. This tests WebKit's direct trusted-click path.
+            synth.speak(utterance)
+            return
+          }
+
+          // Get the shared Web Audio context within the gesture, before loading the sample.
+          const context = getContext()
+          if (!context) {
+            finish('audioTestVoiceFailed')
+            return
+          }
+          const options = { lang: language, rate: DEFAULT_SPEECH_RATE, pitch: DEFAULT_SPEECH_PITCH }
+          void playBundledSpeech(context, numberToWord(1, language), options, {
+            valid: () => !signal.aborted,
+            ended: () => finish('audioTestVoiceFinished'),
+          }).then(stop => {
+            if (signal.aborted) {
+              stop?.()
+              return
+            }
+            if (!stop) {
+              finish('audioTestVoiceFailed')
+              return
+            }
+            signal.addEventListener('abort', stop, { once: true })
+            show('audioTestVoiceStarted')
+          }).catch(() => finish('audioTestVoiceFailed'))
+        } catch { finish('audioTestVoiceFailed') }
+      }
+
+      element.addEventListener('click', click)
+      return () => {
+        element.removeEventListener('click', click)
+        running?.abort()
+      }
+    }), stop => Effect.sync(stop))
+    return yield* Effect.never
+  }))
 
 type AudioSessionLike = { type: string }
 type WebkitAudioWindow = Window & { webkitAudioContext?: typeof AudioContext }
@@ -378,13 +477,23 @@ const viewRow = (
     h.div([h.Class('test-btn')], [label]),
   ])
 
-export const view = (_language: string) => {
+export const view = (language: string) => {
   const h = html<AudioTestMessage>()
 
   return h.div([h.Class('test-container')], [
     h.a([h.Href('/'), h.Class('back-link')], ['← Back']),
     h.h1([], ['AudioContext Diagnostic']),
     h.p([h.Class('test-version')], [AUDIO_DIAGNOSTIC_VERSION]),
+    h.div([
+      h.Attribute('data-voice-language', language),
+      h.OnMount({ name: 'audio-voice-diagnostic', f: mountVoiceDiagnostic }),
+    ], [
+      h.div([h.Class('test-row'), h.Role('group'), h.AriaLabel(t('voiceMode', language))], [
+        h.button([h.Class('test-btn'), h.Attribute('data-voice-test', 'system')], [t('audioTestSystemVoice', language)]),
+        h.button([h.Class('test-btn'), h.Attribute('data-voice-test', 'bundled')], [t('audioTestBundledVoice', language)]),
+      ]),
+      h.p([h.Attribute('data-voice-result', ''), h.Role('status'), h.AriaLive('polite')], []),
+    ]),
     h.p([], [
       'First tap "Diagnose" to check console logs. Then tap each button. If you hear a 440Hz beep, that strategy works.',
       h.button([h.Class('test-btn'), h.Style({ marginLeft: '0.5rem' }), h.OnMount(mountTap('diag', 'pointerdown', 'diagnose', logDiagnostics))], ['Diagnose']),

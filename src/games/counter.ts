@@ -79,8 +79,18 @@ export const update = (
   language: string = 'en',
   muted: boolean = false,
   speech: SpeechOptions = {},
-): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
-  M.value(message).pipe(
+): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  const completePress = (msg: ReturnType<typeof PressedIncrement> | ReturnType<typeof PressedDecrement>, button: PressedButton):
+    readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+    if (!shouldCompletePress(model, msg.button, msg.pointerId, button, msg.duration)) return [model, []]
+    const count = model.count + (button === 'inc' ? 1 : -1)
+    const next = withPresses(model, model.presses.filter(press => press.pointerId !== (msg.pointerId ?? 0)))
+    return [
+      { ...next, count, fontSize: calcFontSize(msg.duration) },
+      muted ? [] : [click(SoundPlayed()), speak(numberToWord(count, language), SoundPlayed(), { ...speech, lang: language })],
+    ]
+  }
+  return M.value(message).pipe(
     M.withReturnType<
       readonly [Model, ReadonlyArray<Command.Command<Message>>]
     >(),
@@ -90,19 +100,12 @@ export const update = (
         if (!Number.isSafeInteger(pointerId) || !Number.isFinite(msg.timeStamp) || model.presses.some(press => press.pointerId === pointerId)) return [model, []]
         return [withPresses(model, [...model.presses, { pointerId, timeStamp: msg.timeStamp, button: msg.button }]), []]
       },
-      CounterPressedIncrement: (msg) => [
-        shouldCompletePress(model, msg.button, msg.pointerId, 'inc', msg.duration)
-          ? { ...withPresses(model, model.presses.filter(press => press.pointerId !== (msg.pointerId ?? 0))), count: model.count + 1, fontSize: calcFontSize(msg.duration) }
-          : model,
-        shouldCompletePress(model, msg.button, msg.pointerId, 'inc', msg.duration) && !muted ? [click(SoundPlayed()), speak(numberToWord(model.count + 1, language), SoundPlayed(), { ...speech, lang: language })] : [],
-      ],
-      CounterPressedDecrement: (msg) => [
-        shouldCompletePress(model, msg.button, msg.pointerId, 'dec', msg.duration)
-          ? { ...withPresses(model, model.presses.filter(press => press.pointerId !== (msg.pointerId ?? 0))), count: model.count - 1, fontSize: calcFontSize(msg.duration) }
-          : model,
-        shouldCompletePress(model, msg.button, msg.pointerId, 'dec', msg.duration) && !muted ? [click(SoundPlayed()), speak(numberToWord(model.count - 1, language), SoundPlayed(), { ...speech, lang: language })] : [],
-      ],
-      CounterPressCancelled: (msg) => [withPresses(model, model.presses.filter(press => press.pointerId !== msg.pointerId)), []],
+      CounterPressedIncrement: (msg) => completePress(msg, 'inc'),
+      CounterPressedDecrement: (msg) => completePress(msg, 'dec'),
+      CounterPressCancelled: (msg) => {
+        const remaining = model.presses.filter(press => press.pointerId !== msg.pointerId)
+        return [remaining.length === model.presses.length ? model : withPresses(model, remaining), []]
+      },
       CounterClickedReset: () => [
         { ...withPresses(model, []), count: 0 },
         muted ? [] : [swoosh(SoundPlayed()), speak(numberToWord(0, language), SoundPlayed(), { ...speech, lang: language })],
@@ -118,6 +121,7 @@ export const update = (
       CounterSoundPlayed: () => [model, []],
     }),
   )
+}
 
 const ballHue = (n: number): [number, number, number] => {
   const hue = (Math.abs(n) * 137.508) % 360
@@ -153,6 +157,8 @@ interface BallState {
   r: number
   el: HTMLElement
   pointerId: number | null
+  paintedX?: number
+  paintedY?: number
 }
 
 interface BallDragState {
@@ -195,7 +201,9 @@ const MAX_FLING_SPEED = 5000
 const FLING_SAMPLE_BLEND = 0.72
 const FLING_RELEASE_GRACE_MS = 32
 const FLING_RELEASE_DECAY_MS = 90
-const SPAWN_INTERVAL = 0.14
+const MAX_ADDITIONS_PER_FRAME = 8
+const MAX_POP_EFFECTS_PER_FRAME = 4
+const MAX_POP_PARTICLES = 48
 const ORIENTATION_DEAD_ZONE = 0.03
 const ORIENTATION_SMOOTHING = 0.18
 
@@ -255,39 +263,42 @@ const currentScreenAngle = (): number => {
   return Number.isFinite(legacyAngle) ? legacyAngle! : 0
 }
 
-const poof = (el: HTMLElement, activeParticles: Set<HTMLElement>): void => {
-  const rect = el.getBoundingClientRect()
-  const cx = rect.left + rect.width / 2
-  const cy = rect.top + rect.height / 2
-  const color = el.style.background || el.style.backgroundColor || '#667eea'
-  const s = rect.width / 16
-  el.remove()
-
-  for (let i = 0; i < 6; i++) {
-    const p = document.createElement('div')
+const poof = (ball: BallState, parent: HTMLElement, activeParticles: Set<() => void>): void => {
+  const color = ball.el.style.background || ball.el.style.backgroundColor || '#667eea'
+  const s = ball.r / 8
+  const particleCount = Math.min(6, MAX_POP_PARTICLES - activeParticles.size)
+  for (let i = 0; i < particleCount; i++) {
+    const p = parent.ownerDocument.createElement('div')
     const ps = (3 + Math.random() * 5) * s
     const angle = (Math.PI * 2 * i) / 6 + (Math.random() - 0.5) * 0.6
     const dist = (25 + Math.random() * 35) * s
     p.style.cssText = [
-      `position:fixed`,
-      `left:${cx - ps / 2}px`,
-      `top:${cy - ps / 2}px`,
+      'position:absolute',
+      `left:${ball.x - ps / 2}px`,
+      `top:${ball.y - ps / 2}px`,
       `width:${ps}px`,
       `height:${ps}px`,
       `border-radius:50%`,
       `background:${color}`,
       `pointer-events:none`,
-      `z-index:1000`,
+      'z-index:3',
     ].join(';')
-    activeParticles.add(p)
-    document.body.appendChild(p)
-    const anim = p.animate([
-      { transform: 'translate(0,0) scale(1)', opacity: 1 },
-      { transform: `translate(${Math.cos(angle) * dist}px,${Math.sin(angle) * dist}px) scale(0.2)`, opacity: 0 },
-    ], { duration: 300 + Math.random() * 100, easing: 'ease-out', fill: 'forwards' })
-    const done = () => { activeParticles.delete(p); p.remove() }
-    anim.onfinish = done
-    anim.finished.then(done).catch(done)
+    parent.appendChild(p)
+    try {
+      const anim = p.animate([
+        { transform: 'translate(0,0) scale(1)', opacity: 1 },
+        { transform: `translate(${Math.cos(angle) * dist}px,${Math.sin(angle) * dist}px) scale(0.2)`, opacity: 0 },
+      ], { duration: 300 + Math.random() * 100, easing: 'ease-out', fill: 'forwards' })
+      const done = (): void => {
+        if (!activeParticles.delete(done)) return
+        clearTimeout(timeout)
+        try { anim.cancel() } catch { /* The animation may already have been discarded. */ }
+        p.remove()
+      }
+      const timeout = setTimeout(done, 450)
+      activeParticles.add(done)
+      void anim.finished.then(done, done)
+    } catch { p.remove() }
   }
 }
 
@@ -338,7 +349,7 @@ interface TickState {
   target: number
   fontSize: number
   dirty: boolean
-  spawnElapsed: number
+  negative: boolean
   lastTime: number
   accumulator: number
   nextHue: number
@@ -462,17 +473,20 @@ const resolveCollision = (a: BallState, b: BallState, aIndex: number, bIndex: nu
 }
 
 const solveCollisions = (balls: BallState[], w: number, h: number): void => {
+  if (balls.length < 2) return
   const maxRadius = balls.reduce((max, ball) => Math.max(max, ball.r), 1)
   const cellSize = maxRadius * 2
+  const columns = Math.floor(w / cellSize) + 1
+  const grid = new Map<number, number[]>()
 
   for (let iteration = 0; iteration < COLLISION_ITERATIONS; iteration++) {
-    const grid = new Map<string, number[]>()
+    grid.clear()
     for (let i = 0; i < balls.length; i++) {
       const ball = balls[i]
       if (!ball) continue
       const column = Math.floor(ball.x / cellSize)
       const row = Math.floor(ball.y / cellSize)
-      const key = `${column}:${row}`
+      const key = row * columns + column
       const cell = grid.get(key)
       if (cell) cell.push(i)
       else grid.set(key, [i])
@@ -484,8 +498,8 @@ const solveCollisions = (balls: BallState[], w: number, h: number): void => {
       const column = Math.floor(ball.x / cellSize)
       const row = Math.floor(ball.y / cellSize)
       for (let y = row - 1; y <= row + 1; y++) {
-        for (let x = column - 1; x <= column + 1; x++) {
-          const neighbours = grid.get(`${x}:${y}`)
+        for (let x = Math.max(0, column - 1); x <= Math.min(columns - 1, column + 1); x++) {
+          const neighbours = grid.get(y * columns + x)
           if (!neighbours) continue
           for (const j of neighbours) {
             if (j <= i) continue
@@ -545,7 +559,14 @@ const cancelBallDrag = (state: TickState, ball: BallState): void => {
   }
 }
 
-const tick = (state: TickState, parent: HTMLElement, activeParticles: Set<HTMLElement>, now: number): void => {
+const paintBall = (ball: BallState): void => {
+  if (ball.paintedX === ball.x && ball.paintedY === ball.y) return
+  ball.paintedX = ball.x
+  ball.paintedY = ball.y
+  ball.el.style.transform = `translate3d(${ball.x - ball.r}px,${ball.y - ball.r}px,0)`
+}
+
+const tick = (state: TickState, parent: HTMLElement, activeParticles: Set<() => void>, now: number, reducedMotion: boolean): void => {
   const elapsed = Math.min(MAX_FRAME_DT, Math.max(0, (now - state.lastTime) / 1000))
   state.lastTime = now
 
@@ -559,23 +580,23 @@ const tick = (state: TickState, parent: HTMLElement, activeParticles: Set<HTMLEl
 
   const target = Math.abs(state.target)
   const negative = state.target < 0
-  while (state.rendered.length > target) {
-    const ball = state.rendered.pop()
-    if (ball) {
-      cancelBallDrag(state, ball)
-      poof(ball.el, activeParticles)
-    }
+  const remaining = negative === state.negative ? target : 0
+  let removed = 0
+  while (state.rendered.length > remaining) {
+    const ball = state.rendered.pop()!
+    cancelBallDrag(state, ball)
+    ball.el.remove()
+    if (!reducedMotion && removed < MAX_POP_EFFECTS_PER_FRAME) poof(ball, parent, activeParticles)
+    removed++
   }
+  state.negative = negative
 
-  state.spawnElapsed += elapsed
-  let spawned = 0
-  while (state.rendered.length < target && state.spawnElapsed >= SPAWN_INTERVAL && spawned < 2) {
-    state.spawnElapsed -= SPAWN_INTERVAL
-    addBall(state, parent, negative)
-    spawned++
-  }
-  if (state.rendered.length >= target) state.spawnElapsed = 0
+  // Show each live result on the next paint. The cap only spreads larger
+  // catch-up batches, such as when reopening a board with many balls.
+  const additions = Math.min(target - state.rendered.length, MAX_ADDITIONS_PER_FRAME)
+  for (let index = 0; index < additions; index++) addBall(state, parent, negative)
 
+  if (state.rendered.length === 0) return
   state.accumulator = Math.min(state.accumulator + elapsed, FIXED_DT * MAX_STEPS_PER_FRAME)
   let steps = 0
   const direction = negative ? -1 : 1
@@ -587,15 +608,13 @@ const tick = (state: TickState, parent: HTMLElement, activeParticles: Set<HTMLEl
     steps++
   }
 
-  for (const ball of state.rendered) {
-    ball.el.style.transform = `translate3d(${ball.x - ball.r}px,${ball.y - ball.r}px,0)`
-  }
+  for (const ball of state.rendered) paintBall(ball)
 }
 
 export const mountCounterBalls = (element: Element): Stream.Stream<never> =>
   Stream.callback<never>(() =>
     Effect.gen(function* () {
-      const activeParticles = new Set<HTMLElement>()
+      const activeParticles = new Set<() => void>()
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const parent = element as HTMLElement
@@ -610,7 +629,7 @@ export const mountCounterBalls = (element: Element): Stream.Stream<never> =>
             target: parseBallCount(parent.getAttribute('data-count')),
             fontSize: parseBallFontSize(parent.getAttribute('data-fontsize')),
             dirty: true,
-            spawnElapsed: SPAWN_INTERVAL,
+            negative: false,
             lastTime: performance.now(),
             accumulator: 0,
             nextHue: 0,
@@ -707,7 +726,7 @@ export const mountCounterBalls = (element: Element): Stream.Stream<never> =>
               drag.ball.vx = drag.velocityX
               drag.ball.vy = drag.velocityY
             }
-            drag.ball.el.style.transform = `translate3d(${drag.ball.x - drag.ball.r}px,${drag.ball.y - drag.ball.r}px,0)`
+            paintBall(drag.ball)
             return true
           }
           const finishDrag = (point: BallDragPoint, cancelled: boolean): boolean => {
@@ -855,9 +874,10 @@ export const mountCounterBalls = (element: Element): Stream.Stream<never> =>
           parent.ownerDocument.addEventListener('visibilitychange', onVisibility)
           window.addEventListener('blur', cancelDrags)
           window.addEventListener('deviceorientation', onOrientation)
+          const reducedMotion = parent.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')
           const loop = (now: number) => {
             if (!state.running) return
-            tick(state, parent, activeParticles, now)
+            tick(state, parent, activeParticles, now, reducedMotion?.matches ?? false)
             state.id = requestAnimationFrame(loop)
           }
           state.id = requestAnimationFrame(loop)
@@ -890,8 +910,7 @@ export const mountCounterBalls = (element: Element): Stream.Stream<never> =>
             cancelBallDrag(state, ball)
             ball.el.remove()
           })
-          activeParticles.forEach(particle => particle.remove())
-          activeParticles.clear()
+          activeParticles.forEach(cleanup => cleanup())
         }),
       )
       return yield* Effect.never
@@ -906,6 +925,7 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
         const presses = new Map<number, { button: PressedButton; element: HTMLElement; timeStamp: number; captured: boolean; pointerId: number; directPointer: boolean; penInput: boolean; touchInput: boolean; clientX: number; clientY: number; nativePointerId?: number }>()
         const nativePointers = new Map<number, number>()
         const nativeTouches = new Map<number, number>()
+        const pointerReleaseFrames = new Map<number, number>()
         let nextNativeId = -1
         const nativeIdFor = (identifier: number): number => {
           // Native touch identifiers are signed. Keep their internal IDs separate
@@ -929,10 +949,15 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
           Queue.offerUnsafe(queue, PointerDown({ pointerId, timeStamp, button }))
           return true
         }
-        const finish = (pointerId: number, timeStamp: number, cancelled: boolean): boolean => {
+        const finish = (pointerId: number, timeStamp: number, cancelled: boolean, inGesture = true): boolean => {
           const press = presses.get(pointerId)
           if (!press) return false
           presses.delete(pointerId)
+          const releaseFrame = pointerReleaseFrames.get(pointerId)
+          if (releaseFrame !== undefined) {
+            pointerReleaseFrames.delete(pointerId)
+            cancelAnimationFrame(releaseFrame)
+          }
           for (const [identifier, id] of nativeTouches) if (id === pointerId) nativeTouches.delete(identifier)
           for (const [alias, nativeId] of nativePointers) if (nativeId === pointerId) nativePointers.delete(alias)
           suppressClicks.set(press.element, { time: Date.now(), touch: press.touchInput, pen: press.penInput })
@@ -941,7 +966,7 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
           }
           if (cancelled) Queue.offerUnsafe(queue, PressCancelled({ pointerId: press.pointerId }))
           else {
-            warmAudio()
+            if (inGesture) warmAudio()
             const payload = { pointerId: press.pointerId, duration: Math.max(0, timeStamp - press.timeStamp), button: press.button }
             Queue.offerUnsafe(queue, press.button === 'inc' ? PressedIncrement(payload) : PressedDecrement(payload))
           }
@@ -953,7 +978,7 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
           if (event.pointerType === 'touch' || event.pointerType === 'pen') {
             if (nativePointers.has(event.pointerId)) return
             const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-counter-button]') : null
-            const native = [...presses].find(([id, press]) => [...nativeTouches.values()].includes(id) && press.nativePointerId === undefined && press.element === button && Math.hypot(press.clientX - event.clientX, press.clientY - event.clientY) <= 1 && Math.abs(press.timeStamp - event.timeStamp) <= 40)
+            const native = [...presses].find(([, press]) => press.touchInput && !press.directPointer && press.nativePointerId === undefined && press.element === button && Math.hypot(press.clientX - event.clientX, press.clientY - event.clientY) <= 1 && Math.abs(press.timeStamp - event.timeStamp) <= 40)
             if (native) { native[1].nativePointerId = event.pointerId; native[1].penInput = event.pointerType === 'pen'; nativePointers.set(event.pointerId, native[0]); return }
           }
           if ((event.pointerType === 'mouse' || event.pointerType === 'pen') && event.target instanceof Element) {
@@ -965,12 +990,22 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
         const onPointerFinish = (event: PointerEvent): void => {
           const nativeId = nativePointers.get(event.pointerId)
           if (nativeId !== undefined) {
+            // Capture can be lost while the native contact is still held.
             if (event.type === 'lostpointercapture') return
-            nativePointers.delete(event.pointerId)
-            if (event.type !== 'pointerup') finish(nativeId, event.timeStamp, true)
-            return
+            if (event.type === 'pointerup') {
+              // Let the paired native release complete the press within WebKit's
+              // gesture. Finish next frame if that release never arrives.
+              if (!pointerReleaseFrames.has(nativeId)) {
+                const { timeStamp } = event
+                pointerReleaseFrames.set(nativeId, requestAnimationFrame(() => {
+                  pointerReleaseFrames.delete(nativeId)
+                  finish(nativeId, timeStamp, false, false)
+                }))
+              }
+              return
+            }
           }
-          if (finish(event.pointerId, event.timeStamp, event.type !== 'pointerup') && event.pointerType === 'touch') event.preventDefault()
+          if (finish(nativeId ?? event.pointerId, event.timeStamp, event.type !== 'pointerup') && event.pointerType === 'touch') event.preventDefault()
         }
         const eachTouch = (event: TouchEvent, fn: (touch: Touch) => boolean): boolean => {
           let handled = false
@@ -981,7 +1016,7 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
           return handled
         }
         const onTouchStart = (event: TouchEvent): void => {
-          eachTouch(event, touch => {
+          if (eachTouch(event, touch => {
             if (!Number.isSafeInteger(touch.identifier) || nativeTouches.has(touch.identifier)) return false
             const id = nativeIdFor(touch.identifier)
             const button = touch.target instanceof Element ? touch.target.closest<HTMLElement>('[data-counter-button]') : null
@@ -996,7 +1031,7 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
             if (!start(id, touch.target, event.timeStamp, false, false, touch.clientX, touch.clientY)) return false
             nativeTouches.set(touch.identifier, id)
             return true
-          })
+          })) event.preventDefault()
         }
         const onTouchFinish = (event: TouchEvent): void => {
           if (eachTouch(event, touch => {
@@ -1011,11 +1046,15 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
           const pendingTouch = button && [...presses.values()].some(press => press.element === button && (press.touchInput || press.nativePointerId !== undefined))
           const pendingPen = button && [...presses.values()].some(press => press.element === button && press.penInput)
           const pointerType = (event as PointerEvent).pointerType
-          const physicalClick = event.detail > 0 || pointerType === 'pen' || pointerType === 'touch'
-          if (physicalClick && ((pointerType === 'pen' && pendingPen) || (pendingTouch && capabilities?.firesTouchEvents !== false) || (release && ((pointerType === 'pen' && release.pen) || !release.touch || capabilities?.firesTouchEvents !== false) && Date.now() - release.time < 800))) {
+          const touchClick = pointerType === 'touch' || capabilities?.firesTouchEvents === true
+          const couldBeTouch = touchClick || capabilities?.firesTouchEvents !== false
+          const physicalClick = event.detail > 0 || pointerType === 'pen' || touchClick
+          if (physicalClick && ((pointerType === 'pen' && pendingPen) || (pendingTouch && couldBeTouch) || (release && ((pointerType === 'pen' && release.pen) || !release.touch || couldBeTouch) && Date.now() - release.time < 800))) {
             event.preventDefault()
             event.stopImmediatePropagation()
-          } else if (button) warmAudio()
+          } else if (button?.dataset.counterButton === 'inc' || button?.dataset.counterButton === 'dec') {
+            warmAudio()
+          }
         }
         const cancelAll = (): void => {
           for (const pointerId of [...presses.keys()]) finish(pointerId, 0, true)
@@ -1026,7 +1065,7 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
         root.addEventListener('lostpointercapture', onPointerFinish)
         root.ownerDocument.addEventListener('pointerup', onPointerFinish, { capture: true, passive: false })
         root.ownerDocument.addEventListener('pointercancel', onPointerFinish, true)
-        root.addEventListener('touchstart', onTouchStart, { passive: true })
+        root.addEventListener('touchstart', onTouchStart, { passive: false })
         root.ownerDocument.addEventListener('touchend', onTouchFinish, { capture: true, passive: false })
         root.ownerDocument.addEventListener('touchcancel', onTouchFinish, { capture: true, passive: false })
         root.addEventListener('click', onClick, { capture: true })
@@ -1073,7 +1112,10 @@ export const view = (model: Model, language: string = 'en') => {
     [
       h.div([h.Class('card counter-card')], [
         h.h1([h.Class('title')], [t('counterTitle', language)]),
-        h.div([h.Class('buttons counter-actions'), h.OnMount({ name: 'counterPresses', f: mountCounterPresses })], [
+        h.div([
+          h.Class('buttons counter-actions'),
+          h.OnMount({ name: 'counterPresses', f: mountCounterPresses }),
+        ], [
           h.button(
             btnAttrs(PressedDecrement({ duration: 0 }), 'dec'),
             ['-1'],

@@ -1,38 +1,68 @@
 import { Effect, MutableRef } from 'effect'
+import { preloadBundledSpeech, supportsBundledSpeech } from './bundledSpeech'
+import { hasNativeSpeech, prefersBundledSpeech } from './mobileSpeech'
 
 const sharedCtx = MutableRef.make<AudioContext | undefined>(undefined)
-let speechWarm = false
+let warmedSpeech: SpeechSynthesis | undefined
+let retrySpeech: (() => void) | undefined
+const speechVoices = new WeakMap<SpeechSynthesis, { voices: readonly SpeechSynthesisVoice[]; retryAfter: number }>()
+
+export const browserVoices = (synth: SpeechSynthesis): readonly SpeechSynthesisVoice[] => {
+  const cached = speechVoices.get(synth)
+  if (cached && (cached.voices.length > 0 || Date.now() < cached.retryAfter)) return cached.voices
+  let voices: readonly SpeechSynthesisVoice[] = []
+  try { voices = synth.getVoices() } catch { /* The browser can still choose a default voice. */ }
+  speechVoices.set(synth, { voices, retryAfter: Date.now() + 1000 })
+  return voices
+}
+
+export const retrySpeechOnRelease = (speak: () => void): void => { retrySpeech = speak }
+
+const warmSpeech = (): void => {
+  const synth = globalThis.speechSynthesis
+  if (!synth || synth === warmedSpeech || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
+  // Initialize the browser voice list and resume the synthesizer before the
+  // silent gesture utterance, as in the working Character Lab releases.
+  browserVoices(synth)
+  synth.resume()
+  const utterance = new SpeechSynthesisUtterance(' ')
+  utterance.volume = 0
+  utterance.rate = 10
+  utterance.pitch = 1
+  synth.speak(utterance)
+  // WebKit sets speaking synchronously on an accepted submission. An ignored
+  // submission leaves both flags clear and can be retried on the next release.
+  if (synth.speaking || synth.pending) warmedSpeech = synth
+}
 
 const isRetiredContext = (ctx: AudioContext): boolean =>
   ctx.state === 'closed' || ctx.state === 'interrupted'
 
-export const resetContext = (): void => {
+const closeContext = (): void => {
   const ctx = MutableRef.get(sharedCtx)
-  if (ctx) {
-    try { ctx.close() } catch { /* ignore */ }
-  }
   MutableRef.set(sharedCtx, undefined)
-  speechWarm = false
+  try { ctx?.close().catch(() => {}) } catch { /* The context may already be closed. */ }
+}
+
+export const resetContext = (): void => {
+  closeContext()
+  warmedSpeech = undefined
+  retrySpeech = undefined
 }
 
 /** Unlock browser audio and speech while still inside a qualifying gesture. */
 export const warmAudio = (): void => {
-  getContext()
-  if (speechWarm || typeof globalThis.speechSynthesis === 'undefined' || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
-  const synth = globalThis.speechSynthesis
-  try {
-    synth.getVoices()
-    synth.resume()
-    const unlock = new SpeechSynthesisUtterance(' ')
-    unlock.volume = 0
-    unlock.rate = 10
-    unlock.pitch = 1
-    unlock.onend = () => {}
-    synth.speak(unlock)
-    speechWarm = true
-  } catch {
-    // A browser may expose speech APIs but still reject the unlock utterance.
+  let context: AudioContext | undefined
+  try { context = getContext() } catch { /* Audio initialization must not interrupt input. */ }
+  const retry = retrySpeech
+  retrySpeech = undefined
+  if (!retry && prefersBundledSpeech() && supportsBundledSpeech(context)) {
+    preloadBundledSpeech(context)
+    return
   }
+  if (!retry && hasNativeSpeech()) return
+  try { warmSpeech() } catch { /* Speech can be unavailable while Web Audio still works. */ }
+  try { retry?.() } catch { /* A speech retry must not interrupt the gesture. */ }
 }
 
 // NOTE (iOS Safari): AudioContext.resume() and osc.start() only actually
@@ -42,7 +72,7 @@ export const warmAudio = (): void => {
 export const getContext = (): AudioContext | undefined => {
   let ctx = MutableRef.get(sharedCtx)
   if (ctx && isRetiredContext(ctx)) {
-    resetContext()
+    closeContext()
     ctx = undefined
   }
   if (!ctx) {
@@ -63,25 +93,35 @@ export const playTone = (
   Effect.sync(() => {
     const ctx = getContext()
     if (!ctx) return
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    osc.type = type
-    osc.frequency.value = frequency
-    gain.gain.setValueAtTime(0.15, ctx.currentTime)
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration)
-    osc.connect(gain)
-    gain.connect(ctx.destination)
-    osc.start()
-    osc.stop(ctx.currentTime + duration)
+    let osc: OscillatorNode | undefined
+    let gain: GainNode | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
     let cleaned = false
     const cleanup = (): void => {
       if (cleaned) return
       cleaned = true
-      osc.disconnect()
-      gain.disconnect()
+      if (timer !== undefined) clearTimeout(timer)
+      if (osc) osc.onended = null
+      try { osc?.disconnect() } catch { /* The context can close during playback. */ }
+      try { gain?.disconnect() } catch { /* Release both nodes independently. */ }
     }
-    osc.onended = cleanup
-    globalThis.setTimeout(cleanup, duration * 1000 + 50)
+    try {
+      osc = ctx.createOscillator()
+      gain = ctx.createGain()
+      osc.type = type
+      osc.frequency.value = frequency
+      gain.gain.setValueAtTime(0.15, ctx.currentTime)
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.onended = cleanup
+      osc.start()
+      osc.stop(ctx.currentTime + duration)
+      if (!cleaned) timer = globalThis.setTimeout(cleanup, duration * 1000 + 50)
+    } catch {
+      try { osc?.stop() } catch { /* The oscillator may not have started. */ }
+      cleanup()
+    }
   })
 
 export const click = <Msg>(msg: Msg) => ({

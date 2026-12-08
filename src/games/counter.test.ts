@@ -1,6 +1,7 @@
 import { Effect, Fiber, Stream } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { Scene, Story } from 'foldkit/test'
+import * as Audio from '../audio'
 import * as Counter from './counter'
 import { numberToWord, parseBallCount, parseBallFontSize } from './counter'
 
@@ -535,6 +536,46 @@ describe('counter ball dragging', () => {
     return [Number(match[1]), Number(match[2])]
   }
 
+  it('shows a new ball on the next frame even during repeated taps and after a sign change', async () => {
+    const parent = document.createElement('div')
+    parent.setAttribute('data-count', '0')
+    parent.getBoundingClientRect = () => new DOMRect(0, 0, 400, 280)
+    document.body.appendChild(parent)
+    let frame: FrameRequestCallback | undefined
+    const raf = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => {
+      frame = callback
+      return 1
+    })
+    const fiber = Effect.runFork(Stream.runDrain(Counter.mountCounterBalls(parent)))
+    const rendered = () => [...parent.querySelectorAll<HTMLElement>('.ball')]
+
+    try {
+      await vi.waitFor(() => expect(frame).toBeDefined())
+      let now = performance.now()
+      frame!(now)
+      for (const count of [1, 2, 3, 4, 5]) {
+        parent.dataset.count = String(count)
+        await new Promise(resolve => setTimeout(resolve, 0))
+        frame!(now += 16)
+        expect(rendered()).toHaveLength(count)
+      }
+
+      // Contacts in one render may take the count across zero before a paint.
+      for (const ball of rendered()) ball.getBoundingClientRect = () => { throw new Error('Ball removal must not read layout') }
+      parent.dataset.count = '-1'
+      parent.dataset.fontsize = '20'
+      await new Promise(resolve => setTimeout(resolve, 0))
+      frame!(now += 16)
+      expect(rendered()).toHaveLength(1)
+      expect(rendered()[0]?.classList.contains('neg')).toBe(true)
+      expect(rendered()[0]?.style.width).toBe('180px')
+    } finally {
+      await Effect.runPromise(Fiber.interrupt(fiber))
+      raf.mockRestore()
+      parent.remove()
+    }
+  })
+
   it('lets a mouse pick up, move, and drop a ball', async () => {
     const parent = document.createElement('div')
     parent.setAttribute('data-count', '1')
@@ -766,6 +807,75 @@ describe('counter button touch controls', () => {
     button.dispatchEvent(event)
   }
 
+  it('warms audio once on the paired native touchend and suppresses its compatibility click', async () => {
+    const root = document.createElement('div')
+    root.innerHTML = '<button data-counter-button="inc">+1</button>'
+    document.body.append(root)
+    const button = root.querySelector<HTMLElement>('button')!
+    const messages: Counter.Message[] = []
+    const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(() => {})
+    const frame = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(42)
+    const cancelFrame = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {})
+    const fiber = Effect.runFork(Stream.runForEach(Counter.mountCounterPresses(root), message => Effect.sync(() => { messages.push(message) })))
+    try {
+      await tick()
+      pointer(button, 'pointerdown', 7, 100)
+      touch(button, 'touchstart', 3, 110)
+      pointer(button, 'pointerup', 7, 150)
+      await tick()
+      expect(frame).toHaveBeenCalledOnce()
+      expect(warm).not.toHaveBeenCalled()
+      expect(messages).toEqual([Counter.PointerDown({ pointerId: 7, button: 'inc', timeStamp: 100 })])
+      expect(touch(button, 'touchend', 3, 151).defaultPrevented).toBe(true)
+      const compatibilityClick = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+      button.dispatchEvent(compatibilityClick)
+      await tick()
+      expect(messages.at(-1)).toEqual(Counter.PressedIncrement({ pointerId: 7, button: 'inc', duration: 51 }))
+      expect(messages).toHaveLength(2)
+      expect(compatibilityClick.defaultPrevented).toBe(true)
+      expect(warm).toHaveBeenCalledOnce()
+      expect(cancelFrame).toHaveBeenCalledExactlyOnceWith(42)
+    } finally {
+      await Effect.runPromise(Fiber.interrupt(fiber))
+      warm.mockRestore()
+      frame.mockRestore()
+      cancelFrame.mockRestore()
+      root.remove()
+    }
+  })
+
+  it('finishes a paired PointerEvent release next frame if touchend is dropped', async () => {
+    const root = document.createElement('div')
+    root.innerHTML = '<button data-counter-button="inc">+1</button>'
+    document.body.append(root)
+    const button = root.querySelector<HTMLElement>('button')!
+    const messages: Counter.Message[] = []
+    const frame = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(42)
+    const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(() => {})
+    const fiber = Effect.runFork(Stream.runForEach(Counter.mountCounterPresses(root), message => Effect.sync(() => { messages.push(message) })))
+    try {
+      await tick()
+      pointer(button, 'pointerdown', 7, 100)
+      touch(button, 'touchstart', 3, 110)
+      pointer(button, 'pointerup', 7, 150)
+      pointer(button, 'pointerup', 7, 155)
+      expect(frame).toHaveBeenCalledOnce()
+      frame.mock.calls[0]![0](160)
+      touch(button, 'touchend', 3, 900)
+      await tick()
+      expect(messages).toEqual([
+        Counter.PointerDown({ pointerId: 7, button: 'inc', timeStamp: 100 }),
+        Counter.PressedIncrement({ pointerId: 7, button: 'inc', duration: 50 }),
+      ])
+      expect(warm).not.toHaveBeenCalled()
+    } finally {
+      await Effect.runPromise(Fiber.interrupt(fiber))
+      frame.mockRestore()
+      warm.mockRestore()
+      root.remove()
+    }
+  })
+
   it('finishes each finger with its own hold duration while another finger stays held', async () => {
     const root = document.createElement('div')
     root.innerHTML = '<button data-counter-button="inc">+1</button><button data-counter-button="dec">-1</button>'
@@ -849,14 +959,18 @@ describe('counter button touch controls', () => {
       try {
         await tick()
         pointer(button, 'pointerdown', 7, 100)
-        if (nativeTouch) touch(button, 'touchstart', 3, 120)
+        if (nativeTouch) expect(touch(button, 'touchstart', 3, 120).defaultPrevented).toBe(true)
         pointer(button, 'pointerup', 7, 600)
         if (nativeTouch) touch(button, 'touchend', 3, 600)
         await tick()
-        expect(messages).toEqual([
+        const expected = [
           Counter.PointerDown({ pointerId: 7, button: 'inc', timeStamp: 100 }),
           Counter.PressedIncrement({ pointerId: 7, button: 'inc', duration: 500 }),
-        ])
+        ]
+        expect(messages).toEqual(expected)
+        if (nativeTouch) touch(button, 'touchend', 3, 1600)
+        await tick()
+        expect(messages).toEqual(expected)
       } finally {
         await Effect.runPromise(Fiber.interrupt(fiber))
         vi.unstubAllGlobals()

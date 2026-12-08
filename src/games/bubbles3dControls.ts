@@ -24,6 +24,7 @@ interface Hold extends Pick<Bubble3dCreation, 'shape' | 'color' | 'revision'> {
   x: number
   y: number
   nativePointerId?: number
+  release?: { at: number; frame: number }
 }
 const revisionOf = (host: HTMLElement): number | undefined => {
   const raw = host.getAttribute('data-bubbles3d-revision')
@@ -102,27 +103,31 @@ export const createBubbles3dControls = (host: HTMLElement, onCreate: (creation: 
     if (holds().length === 0 || reducedMotion) cancelFrame()
     else if (frame === undefined) frame = window?.requestAnimationFrame?.(animate)
   }
-  const emit = (hold: Hold, duration: number): void => {
+  const emit = (hold: Hold, duration: number, inGesture = true): void => {
     if (hold.revision !== revisionOf(host) || !host.contains(hold.button) || hold.button.disabled) return
     const creationId = Math.max(localNextId, nextCreationId())
     if (!Number.isSafeInteger(creationId)) return
     localNextId = creationId + 1
-    try { warmAudio() } catch { /* Sound availability must not prevent creation. */ }
+    if (inGesture) {
+      try { warmAudio() } catch { /* Sound availability must not prevent creation. */ }
+    }
     onCreate({ shape: hold.shape, color: hold.color, revision: hold.revision, creationId, duration: Number.isFinite(duration) ? Math.max(0, Math.min(duration, BUBBLES3D_MAX_HOLD)) : 0 })
   }
-  const finish = <Key extends number | string>(contacts: Map<Key, Hold>, id: Key, canceled: boolean, keyboard = false): boolean => {
+  const finish = <Key extends number | string>(contacts: Map<Key, Hold>, id: Key, canceled: boolean, keyboard = false, inGesture = true): boolean => {
     const held = contacts.get(id)
     if (!held) return false
+    const releasedAt = held.release?.at ?? now()
     contacts.delete(id)
     if (contacts === pointers) {
       pointerTouches.delete(id as number)
       releaseCapture(id as number)
-    } else if (contacts === touches) {
-      if (held.nativePointerId !== undefined) nativePointers.delete(held.nativePointerId)
+    } else if (contacts === touches && held.nativePointerId !== undefined && nativePointers.get(held.nativePointerId) === id) {
+      nativePointers.delete(held.nativePointerId)
     }
+    if (held.release) window?.cancelAnimationFrame(held.release.frame)
     releases.set(held.button, { time: now(), keyboard })
     updateCharge()
-    if (!canceled) emit(held, now() - held.started)
+    if (!canceled) emit(held, releasedAt - held.started, inGesture)
     return true
   }
   const cancelAll = (): void => {
@@ -170,15 +175,26 @@ export const createBubbles3dControls = (host: HTMLElement, onCreate: (creation: 
   }
   const up = (event: PointerEvent): void => {
     const nativeId = nativePointers.get(event.pointerId)
-    if (nativeId !== undefined) {
-      if (event.type === 'lostpointercapture') return
+    if (nativeId !== undefined && event.type === 'lostpointercapture') return
+    const held = nativeId === undefined ? pointers.get(event.pointerId) : touches.get(nativeId)
+    const moved = held?.touchInput && Math.hypot(held.originX - event.clientX, held.originY - event.clientY) > 35
+    const canceled = event.type !== 'pointerup' || !!moved
+    if (nativeId !== undefined && held && !canceled && window) {
+      // Let the paired native release warm speech before creating the shape.
+      // The pointer release preserves the duration if touchend is lost.
       nativePointers.delete(event.pointerId)
-      if (event.type === 'pointercancel') finish(touches, nativeId, true)
+      held.release = {
+        at: now(),
+        frame: window.requestAnimationFrame(() => {
+          if (touches.get(nativeId) === held) finish(touches, nativeId, false, false, false)
+        }),
+      }
       return
     }
-    const held = pointers.get(event.pointerId)
-    const moved = held?.touchInput && Math.hypot(held.originX - event.clientX, held.originY - event.clientY) > 35
-    if (finish(pointers, event.pointerId, event.type !== 'pointerup' || !!moved)) event.preventDefault()
+    const finished = nativeId === undefined
+      ? finish(pointers, event.pointerId, canceled)
+      : finish(touches, nativeId, canceled)
+    if (finished) event.preventDefault()
   }
   const eachTouch = (event: TouchEvent, action: (touch: Touch) => void): void => {
     for (let index = 0; index < event.changedTouches.length; index++) {
@@ -244,7 +260,8 @@ export const createBubbles3dControls = (host: HTMLElement, onCreate: (creation: 
     const button = buttonAt(event.target)
     if (!button) return
     const release = releases.get(button)
-    const touchClick = (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities?.firesTouchEvents
+    const touchClick = (event as PointerEvent).pointerType === 'touch' ||
+      (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities?.firesTouchEvents
     const active = holds().some(held => held.button === button)
     const keyboardHeld = [...keys.values()].some(held => held.button === button)
     const recent = release && now() - release.time < (release.keyboard ? 40 : 800)

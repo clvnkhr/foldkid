@@ -95,7 +95,7 @@ export const CHARACTER_LAB_RECIPES: ReadonlyArray<CharacterRecipe> = Object.free
   return decomposition && decomposition.parts.length === 2 ? [decomposition as CharacterRecipe] : []
 }))
 const decompositions = activeDecompositions
-const pairKey = (a: string, b: string): string => [a, b].sort().join('\u0000')
+const pairKey = (a: string, b: string): string => a <= b ? `${a}\u0000${b}` : `${b}\u0000${a}`
 
 export const CHARACTER_LAB_CHARACTERS: ReadonlyArray<string> = Object.freeze([
   ...CHARACTER_LAB_BASES, ...CHARACTER_LAB_DECOMPOSITIONS.map(recipe => recipe.character),
@@ -239,8 +239,12 @@ export const mergeGroupCandidates = (parts: ReadonlyArray<string>): ReadonlyArra
 }
 
 /** Pair-indexed multi-piece recipes keep the collision runtime independent of catalogue size. */
-export const multiJoinPatterns = (a: string, b: string): ReadonlyArray<CharacterJoinPattern> => known.has(canonicalCharacter(a)) && known.has(canonicalCharacter(b))
-  ? getJoinIndex().patterns.get(pairKey(canonicalCharacter(a), canonicalCharacter(b))) ?? noPatterns : noPatterns
+export const multiJoinPatterns = (a: string, b: string): ReadonlyArray<CharacterJoinPattern> => {
+  const first = canonicalCharacter(a)
+  const second = canonicalCharacter(b)
+  return known.has(first) && known.has(second)
+    ? getJoinIndex().patterns.get(pairKey(first, second)) ?? noPatterns : noPatterns
+}
 
 const componentCounts = new Map<string, ReadonlyMap<string, number>>()
 const countComponents = (character: string): ReadonlyMap<string, number> => {

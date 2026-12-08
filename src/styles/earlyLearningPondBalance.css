@@ -1,0 +1,91 @@
+.early-pond[data-pond-scene='sameAmount'] {
+  --pond-focus: #502e53;
+  background:
+    radial-gradient(ellipse at 48% 9%, #f5edc9, transparent 63%), #d8e2a8;
+}
+.dark .early-pond[data-pond-scene='sameAmount'] {
+  --pond-focus: #fff3c4;
+  background: radial-gradient(ellipse at 45% 15%, #607550, transparent 73%), #314c36;
+}
+.early-pond-balance {
+  display: grid;
+  width: min(95%, 40rem);
+  gap: 1.2rem;
+  padding: 2rem .35rem .6rem;
+}
+.early-pond-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  isolation: isolate;
+  min-height: 8.3rem;
+}
+.early-pond-scale::before {
+  content: '';
+  position: absolute;
+  inset: auto 9% 18%;
+  height: .64rem;
+  border-radius: 2rem;
+  background: linear-gradient(#c59a64, #795747);
+  rotate: var(--pond-lean);
+  transition: rotate .35s cubic-bezier(.16,1.32,.63,1);
+}
+.early-pond-scale::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -8%;
+  width: 16%;
+  height: 43%;
+  translate: -50%;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  background: linear-gradient(90deg, #785347, #d4ac72);
+}
+.early-pond-leaf, .early-pond-scale-tray {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(.14rem, .75vw, .49rem);
+  width: 42%;
+  min-height: 7rem;
+  padding: .7rem .38rem;
+  border-radius: 60% 7% 61% 10%;
+  background: linear-gradient(-39deg, transparent 49%, #dcf1a879 50% 51%, transparent 52%), linear-gradient(24deg, #5c9752, #b5cf7f);
+  box-shadow: inset 0 0 0 1px #285f409d, 0 .25rem #496b4a;
+}
+.early-pond-leaf { translate: 0 calc(0px - var(--pond-lean-height)); transition: translate .35s ease; }
+.early-pond-leaf[data-side='right'] { border-radius: 8% 61% 10% 60%; translate: 0 var(--pond-lean-height); }
+.early-pond-scale-tray {
+  width: min(100%, 24rem);
+  justify-self: center;
+  min-height: 4rem;
+  border-radius: 1rem 2rem;
+  box-shadow: inset 0 0 0 1px #a4796a, 0 .25rem #775649;
+  background: repeating-linear-gradient(35deg, #efcf92 0 9px, #e0bc80 9px 11px);
+}
+.early-pond-leaf-count {
+  position: absolute;
+  inset: -.8rem auto auto;
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-weight: 850;
+  color: #2e4a38;
+  background: #f5f0ce;
+}
+.early-pond .early-pond-ladybird {
+  width: clamp(2.75rem, 8vw, 3.2rem);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  background: transparent;
+}
+.early-pond-ladybird svg { width: 74%; rotate: -10deg; pointer-events: none; }
+.early-pond-ladybird:nth-child(even) svg { rotate: 16deg; }
