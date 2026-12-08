@@ -20,7 +20,6 @@ export const mountSequenceLines = (element: Element): Stream.Stream<LineMessage>
     let recentRelease = 0
     let suppressPhysical = false
     let keyboard = false
-    let hovered: HTMLButtonElement | undefined
     const token = (): number => Number(board.dataset.sequenceToken)
     const enabled = (): boolean => board.isConnected && board.dataset.sequenceStatus === 'matching'
     const endpoint = (target: EventTarget | null): Endpoint | undefined => {
@@ -30,23 +29,6 @@ export const mountSequenceLines = (element: Element): Stream.Stream<LineMessage>
       const side = button.dataset.sequenceSide
       const choice = Number(button.dataset.sequenceChoice)
       return (side === 'number' || side === 'word') && Number.isSafeInteger(choice) && choice >= 0 ? { element: button, side, choice } : undefined
-    }
-    const destinationAt = (origin: Endpoint, x: number, y: number): Endpoint | undefined => {
-      const hit = typeof doc.elementFromPoint === 'function' ? endpoint(doc.elementFromPoint(x, y)) : undefined
-      if (hit) return hit.side === origin.side ? undefined : hit
-      const opposite = origin.side === 'number' ? 'word' : 'number'
-      let closest: Endpoint | undefined
-      let distance = 14
-      for (const button of board.querySelectorAll<HTMLButtonElement>(`button[data-sequence-side="${opposite}"]:not(:disabled)`)) {
-        const rect = button.getBoundingClientRect()
-        if (rect.width <= 0 || rect.height <= 0) continue
-        const gap = Math.hypot(Math.max(0, rect.left - x, x - rect.right), Math.max(0, rect.top - y, y - rect.bottom))
-        if (gap < distance) {
-          distance = gap
-          closest = endpoint(button)
-        }
-      }
-      return closest
     }
     const anchor = (button: HTMLButtonElement): readonly [number, number] | undefined => {
       const dot = button.querySelector<HTMLElement>('[data-sequence-anchor]')
@@ -60,8 +42,6 @@ export const mountSequenceLines = (element: Element): Stream.Stream<LineMessage>
       const active = drag
       drag = undefined
       draft()?.removeAttribute('d')
-      hovered?.removeAttribute('data-sequence-hover')
-      hovered = undefined
       board.classList.remove('sequence-words-board--drawing')
       if (active?.captured && active.pointerId !== undefined) {
         try { if (board.hasPointerCapture(active.pointerId)) board.releasePointerCapture(active.pointerId) } catch { /* Already cancelled by WebKit. */ }
@@ -73,14 +53,6 @@ export const mountSequenceLines = (element: Element): Stream.Stream<LineMessage>
       const start = anchor(drag.origin.element)
       const frame = board.getBoundingClientRect()
       if (start) draft()?.setAttribute('d', path(start[0], start[1], drag.lastX - frame.left, drag.lastY - frame.top))
-      if (drag.moved) {
-        const next = destinationAt(drag.origin, drag.lastX, drag.lastY)?.element
-        if (hovered !== next) {
-          hovered?.removeAttribute('data-sequence-hover')
-          hovered = next
-          hovered?.setAttribute('data-sequence-hover', 'true')
-        }
-      }
     }
     const paint = (): void => {
       const frame = board.getBoundingClientRect()
@@ -119,7 +91,7 @@ export const mountSequenceLines = (element: Element): Stream.Stream<LineMessage>
       return true
     }
     const move = (id: number, x: number, y: number, native: boolean): boolean => {
-      if (!drag || (native ? drag.nativeId !== id : drag.pointerId !== id)) return false
+      if (!drag || (native ? drag.nativeId !== id : drag.pointerId !== id || drag.nativeId !== undefined)) return false
       if (![x, y].every(Number.isFinite)) { recentRelease = Date.now(); suppressPhysical = true; clear(); return false }
       drag.lastX = x; drag.lastY = y
       drag.moved ||= Math.hypot(x - drag.x, y - drag.y) > 8
@@ -128,17 +100,18 @@ export const mountSequenceLines = (element: Element): Stream.Stream<LineMessage>
     }
     const finish = (id: number, x: number, y: number, cancelled: boolean, native: boolean): boolean => {
       if (!drag || (native ? drag.nativeId !== id : drag.pointerId !== id)) return false
+      if (!native && !cancelled && drag.nativeId !== undefined) return false
       const active = drag
       active.moved ||= Math.hypot(x - active.x, y - active.y) > 8
-      const valid = !cancelled && Number.isFinite(x) && Number.isFinite(y) && active.token === token() && enabled()
-      const destination = valid && active.moved ? destinationAt(active.origin, x, y) : undefined
+      const valid = !cancelled && active.token === token() && enabled()
+      const destination = valid && active.moved && typeof doc.elementFromPoint === 'function' ? endpoint(doc.elementFromPoint(x, y)) : undefined
       clear()
       recentRelease = Date.now()
       suppressPhysical = true
-      if (!valid || (active.moved && !destination)) return true
+      if (!valid) return true
       warmAudio()
       if (!active.moved) Queue.offerUnsafe(queue, { _tag: 'SequenceWordsPick', side: active.origin.side, choice: active.origin.choice, token: active.token })
-      else if (destination) Queue.offerUnsafe(queue, {
+      else if (destination && destination.side !== active.origin.side) Queue.offerUnsafe(queue, {
         _tag: 'SequenceWordsConnect', number: active.origin.side === 'number' ? active.origin.choice : destination.choice,
         word: active.origin.side === 'word' ? active.origin.choice : destination.choice, token: active.token,
       })

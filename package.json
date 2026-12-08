@@ -25,7 +25,6 @@
     "effect": "4.0.0-beta.66",
     "foldkit": "0.104.1",
     "n2words": "^5.0.0",
-    "pdfjs-dist": "6.5.438",
     "three": "0.186.1"
   },
   "devDependencies": {

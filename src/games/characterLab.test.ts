@@ -213,6 +213,7 @@ describe('Character Lab composition and material conservation', () => {
   })
 
   it('reserves enough capacity for every piece to split even when the board is full', () => {
+    expect(Lab.MAX_CHARACTER_LAB_PIECES).toBe(120)
     let model = add(Lab.init(), '森')
     for (let index = 3; index < Lab.MAX_CHARACTER_LAB_PIECES; index++) model = add(model, '木')
     expect(Lab.materialCount(model)).toBe(Lab.MAX_CHARACTER_LAB_PIECES)
@@ -280,15 +281,27 @@ describe('Character Lab commands and accessible controls', () => {
     expect(split.pieces.map(piece => piece.character)).toEqual(['木', '木'])
   })
 
-  it('pronounces a single piece on a tap without changing the board', async () => {
-    const speak = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})
-    const board = add(Lab.init(), '氵')
-    const [after, commands] = Lab.update(board, tap(board, 0), 'fr', false, { rate: .7 })
-    expect(after).toBe(board)
-    expect(commands.map(command => command.name)).toEqual(['CharacterLabSpeakCharacter'])
+  it.each([false, true])('speaks an unsplittable piece on tap with mute=%s without changing it', async muted => {
+    const model = add(Lab.init(), '心')
+    const speech = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})
+    const [tapped, commands] = Lab.update(model, tap(model, 0), 'fr', muted, { rate: .7, pitch: 1.25, lang: 'fr' })
+    expect(tapped).toBe(model)
+    expect(tapped.pieces).toBe(model.pieces)
+    expect(commands.map(command => command.name)).toEqual(muted ? [] : ['CharacterLabSpeakCharacter'])
+    if (!muted) {
+      expect(await Effect.runPromise(commands[0]!.effect)).toEqual(Lab.CharacterSpoken())
+      expect(speech).toHaveBeenCalledExactlyOnceWith('心', { rate: .7, pitch: 1.25, lang: 'zh-CN' })
+    } else expect(speech).not.toHaveBeenCalled()
+  })
+
+  it('finishes primitive-tap narration even if speech is unavailable', async () => {
+    vi.spyOn(Speech, 'speakNow').mockImplementation(() => { throw new Error('unavailable') })
+    const model = add(Lab.init(), '木')
+    Story.story((state: Lab.Model, message: Lab.Message) => Lab.update(state, message, 'en', false, {}), Story.with(model),
+      Story.message(tap(model, 0)), Story.Command.resolveAll(spoken), Story.model(state => expect(state).toBe(model)), Story.Command.expectNone(),
+    )
+    const [, commands] = Lab.update(model, tap(model, 0), 'en', false, {})
     expect(await Effect.runPromise(commands[0]!.effect)).toEqual(Lab.CharacterSpoken())
-    expect(speak).toHaveBeenCalledExactlyOnceWith('水', { lang: 'zh-CN', rate: .7 })
-    expect(update(board, tap(board, 0))).toEqual([board, []])
   })
 
   it('acknowledges rejected audio/speech APIs and defines stable command names', async () => {
@@ -311,17 +324,17 @@ describe('Character Lab commands and accessible controls', () => {
       Scene.Mount.resolveAll(mounted),
       Scene.expect(Scene.role('button', { name: t('characterLabClear', 'en') })).toBeDisabled(),
       Scene.expect(Scene.selector('.character-lab-page')).toHaveAttr('data-multitouch-scroll', 'true'),
+      Scene.expect(Scene.selector('hr.character-lab-divider')).toBeVisible(),
+      Scene.expect(Scene.selector('.character-lab-random')).toHaveAttr('aria-label', t('characterLabRandom', 'en')),
       Scene.expectAll(Scene.all.selector('.character-lab-palette-label')).toHaveCount(0),
       Scene.expectAll(Scene.all.selector('.character-lab-hint')).toHaveCount(0),
       Scene.expectAll(Scene.all.selector('.character-lab-empty')).toHaveCount(0),
       Scene.expect(Scene.role('group', { name: t('characterLabCommonRadicals', 'en') })).toBeVisible(),
       Scene.expect(Scene.role('group', { name: t('characterLabCharacters', 'en') })).toBeVisible(),
-      Scene.expectAll(Scene.all.selector('.character-lab-radicals .character-lab-drop')).toHaveCount(Lab.CHARACTER_LAB_COMBINERS_PER_PAGE),
-      Scene.expect(Scene.role('button', { name: t('characterLabCombinerMore', 'en') })).toBeEnabled(),
-      Scene.click(Scene.role('button', { name: t('characterLabCombinerMore', 'en') })),
+      Scene.expectAll(Scene.all.selector('.character-lab-radicals button')).toHaveCount(CHARACTER_LAB_COMMON_RADICALS.length),
+      Scene.expect(Scene.selector('.character-lab-radicals')).toHaveAttr('data-multitouch-scroll', 'true'),
       Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', '心') })).toHaveAttr('title', tf('characterLabRadicalForms', 'en', '心', new Intl.ListFormat('en', { style: 'short', type: 'conjunction' }).format([...radicalForms('心')]))),
       Scene.expectAll(Scene.all.role('button', { name: tf('characterLabDrop', 'en', '忄') })).toHaveCount(0),
-      Scene.click(Scene.role('button', { name: t('characterLabBack', 'en') })),
       Scene.click(Scene.role('button', { name: tf('characterLabDrop', 'en', '木') })),
       Scene.expect(Scene.role('button', { name: t('characterLabClear', 'en') })).not.toBeDisabled(),
       Scene.expect(Scene.role('button', { name: tf('characterLabPiece', 'en', '木') })).toHaveAttr('data-multitouch-owned', 'true'),
@@ -329,8 +342,8 @@ describe('Character Lab commands and accessible controls', () => {
       Scene.expect(Scene.selector('.character-lab-piece')).toHaveAttr('data-x', '0.4'),
       Scene.expect(Scene.selector('.character-lab-feedback[role="status"][aria-live="polite"]')).toHaveText(tf('characterLabCount', 'en', '1')),
       Scene.click(Scene.role('button', { name: t('characterLabMore', 'en') })),
-      Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', '木') })).toBeVisible(),
-      Scene.expectAll(Scene.all.selector('.character-lab-radicals .character-lab-drop')).toHaveCount(Lab.CHARACTER_LAB_COMBINERS_PER_PAGE),
+      Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', '心') })).toBeVisible(),
+      Scene.expectAll(Scene.all.selector('.character-lab-radicals button')).toHaveCount(CHARACTER_LAB_COMMON_RADICALS.length),
       Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', CHARACTER_LAB_PALETTE[8]!) })).toBeVisible(),
       Scene.click(Scene.role('button', { name: t('characterLabPrevious', 'en') })),
       Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', '木') })).toBeVisible(),
@@ -344,12 +357,11 @@ describe('Character Lab commands and accessible controls', () => {
 
   it('searches the large catalogue without changing pieces or physics, preserving Chinese IME input', () => {
     const board = add(Lab.init(), '明')
-    const paged = update(update(board, Lab.NextPalette())[0], Lab.NextCombiners())[0]
+    const paged = update(board, Lab.NextPalette())[0]
     for (const query of ['xin', '心', '忄', ' 日 月 ', '𰻝', '']) {
       const [searched, commands] = update(query === '' ? { ...paged, query: '心' } : paged, Lab.ChangedSearch({ query }))
       expect(searched.query).toBe(query)
       expect(searched.palettePage).toBe(0)
-      expect(searched.combinerPage).toBe(0)
       expect(searched.pieces).toBe(board.pieces)
       expect(searched.revision).toBe(board.revision)
       expect(searched.nextId).toBe(board.nextId)
@@ -365,39 +377,11 @@ describe('Character Lab commands and accessible controls', () => {
     expect(selectCharacterPalette(empty.query)).toEqual([])
     expect(update(empty, Lab.NextPalette())).toEqual([empty, []])
     expect(update(empty, Lab.PreviousPalette())).toEqual([empty, []])
-    expect(update(empty, Lab.NextCombiners())).toEqual([empty, []])
-    expect(update(empty, Lab.PreviousCombiners())).toEqual([empty, []])
     const pages = Math.ceil(CHARACTER_LAB_PALETTE.length / Lab.CHARACTER_LAB_PALETTE_PAGE_SIZE)
     const last = update(Lab.init(), Lab.PreviousPalette())[0]
     expect(last.palettePage).toBe(pages - 1)
     expect(update(last, Lab.NextPalette())[0].palettePage).toBe(0)
     expect(update(empty, Lab.ChangedSearch({ query: '' }))[0].palettePage).toBe(0)
-  })
-
-  it('paginates the top list independently and shows its page number in both directions', () => {
-    const pages = Math.ceil(CHARACTER_LAB_COMMON_RADICALS.length / Lab.CHARACTER_LAB_COMBINERS_PER_PAGE)
-    const pageNumber = Scene.selector('.character-lab-radicals .character-lab-page-number')
-    const first = Scene.role('button', { name: tf('characterLabDrop', 'en', CHARACTER_LAB_COMMON_RADICALS[0]!) })
-    const second = Scene.role('button', { name: tf('characterLabDrop', 'en', CHARACTER_LAB_COMMON_RADICALS[Lab.CHARACTER_LAB_COMBINERS_PER_PAGE]!) })
-    const more = Scene.role('button', { name: t('characterLabCombinerMore', 'en') })
-    const back = Scene.role('button', { name: t('characterLabBack', 'en') })
-    Scene.scene({ update, view }, Scene.with(add(Lab.init(), '明')), Scene.Mount.resolveAll(mounted),
-      Scene.expect(first).toBeVisible(),
-      Scene.expect(pageNumber).toHaveText(`1 / ${pages}`),
-      Scene.click(more),
-      Scene.expect(pageNumber).toHaveText(`2 / ${pages}`),
-      Scene.expect(first).not.toExist(),
-      Scene.expect(second).toBeVisible(),
-      Scene.expect(Scene.selector('.character-lab-characters .character-lab-page-number')).toHaveAttr(
-        'aria-label', tf('characterLabPage', 'en', '1', String(Math.ceil(CHARACTER_LAB_PALETTE.length / Lab.CHARACTER_LAB_PALETTE_PAGE_SIZE))),
-      ),
-      Scene.click(back), Scene.click(back),
-      Scene.expect(pageNumber).toHaveText(`${pages} / ${pages}`),
-      Scene.click(more),
-      Scene.expect(first).toBeVisible(),
-      Scene.expect(Scene.role('button', { name: tf('characterLabPiece', 'en', '明') })).toBeVisible(),
-      Scene.Command.expectNone(),
-    )
   })
 
   it('searches both combiner and character rows while keeping a compact paginated catalogue', () => {
@@ -407,9 +391,8 @@ describe('Character Lab commands and accessible controls', () => {
       Scene.type(Scene.label(label), '心'),
       Scene.expect(Scene.label(label)).toHaveValue('心'),
       Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', '情') })).toBeVisible(),
-      Scene.expectAll(Scene.all.selector('.character-lab-radicals .character-lab-drop')).toHaveCount(selectCharacterCombiners('心').length),
+      Scene.expectAll(Scene.all.selector('.character-lab-radicals button')).toHaveCount(selectCharacterCombiners('心').length),
       Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', '心') })).toBeVisible(),
-      Scene.expect(Scene.role('button', { name: t('characterLabCombinerMore', 'en') })).toBeDisabled(),
       Scene.type(Scene.label(label), 'no results'),
       Scene.expectAll(Scene.all.selector('.character-lab-characters .character-lab-drop')).toHaveCount(0),
       Scene.expect(Scene.role('button', { name: t('characterLabMore', 'en') })).toBeDisabled(),
@@ -418,8 +401,8 @@ describe('Character Lab commands and accessible controls', () => {
       Scene.click(Scene.role('button', { name: tf('characterLabDrop', 'en', '心') })),
       Scene.expect(Scene.role('button', { name: tf('characterLabPiece', 'en', '心') })).toBeVisible(),
       Scene.type(Scene.label(label), ''),
-      Scene.expectAll(Scene.all.selector('.character-lab-radicals .character-lab-drop')).toHaveCount(Lab.CHARACTER_LAB_COMBINERS_PER_PAGE),
-      Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', CHARACTER_LAB_COMMON_RADICALS[0]!) })).toBeVisible(),
+      Scene.expectAll(Scene.all.selector('.character-lab-radicals button')).toHaveCount(CHARACTER_LAB_COMMON_RADICALS.length),
+      Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', '青') })).toBeVisible(),
       Scene.expectAll(Scene.all.selector('.character-lab-characters .character-lab-drop')).toHaveCount(8),
       Scene.Command.expectNone(),
     )
@@ -429,10 +412,24 @@ describe('Character Lab commands and accessible controls', () => {
     Scene.scene({ update, view }, Scene.with(Lab.init()),
       Scene.Mount.resolveAll(mounted),
       Scene.type(Scene.label(t('characterLabSearch', 'en')), '疒'),
-      Scene.expect(Scene.selector('.character-lab-radicals .character-lab-drop')).toHaveAttr('aria-label', tf('characterLabDrop', 'en', '疒')),
+      Scene.expect(Scene.selector('.character-lab-radicals button')).toHaveAttr('aria-label', tf('characterLabDrop', 'en', '疒')),
       Scene.expectAll(Scene.all.role('button', { name: tf('characterLabDrop', 'en', '疒') })).toHaveCount(1),
       Scene.click(Scene.role('button', { name: tf('characterLabDrop', 'en', '疒') })),
       Scene.expect(Scene.role('button', { name: tf('characterLabPiece', 'en', '疒') })).toBeVisible(),
+      Scene.Command.expectNone(),
+    )
+  })
+
+  it('draws the simplified 杨 component without relying on platform font coverage', () => {
+    const initial = add(Lab.init(), '杨')
+    const split = update(initial, tap(initial, 0))[0]
+    Scene.scene({ update, view }, Scene.with(split),
+      Scene.Mount.resolveAll(mounted),
+      Scene.expect(Scene.role('button', { name: tf('characterLabPiece', 'en', '𠃓') })).toBeVisible(),
+      Scene.expect(Scene.selector('.character-lab-piece .character-lab-vector')).toHaveAttr('focusable', 'false'),
+      Scene.expect(Scene.selector('.character-lab-piece .character-lab-vector')).toHaveAttr('viewBox', '414 -775 550 822'),
+      Scene.expect(Scene.selector('.character-lab-feedback .character-lab-vector')).toHaveAttr('aria-hidden', 'true'),
+      Scene.expect(Scene.selector('.character-lab-feedback')).toHaveAttr('aria-label', tf('characterLabSplit', 'en', '杨', new Intl.ListFormat('en', { style: 'short', type: 'conjunction' }).format(['木', '𠃓']))),
       Scene.Command.expectNone(),
     )
   })

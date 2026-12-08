@@ -1,152 +1,131 @@
 .phoneme-page {
-  justify-content: flex-start;
-  min-height: 100dvh;
-  padding-top: calc(4.5rem + var(--safe-top));
-  padding-bottom: max(1rem, var(--safe-bottom));
+  padding-top: calc(5rem + var(--safe-top));
 }
 
 .phoneme-card {
-  width: min(100%, 49rem);
-  display: grid;
-  gap: clamp(.6rem, 2vw, 1rem);
-  padding: clamp(.65rem, 2.8vw, 1.35rem);
-  color: var(--text-primary);
-  background:
-    radial-gradient(ellipse at 0% 100%, color-mix(in srgb, #78bc83 24%, transparent), transparent 65%),
-    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, #f0c47a 20%, transparent), transparent 60%),
-    var(--card-bg);
-}
-
-.phoneme-card .title {
-  margin: 0;
-  font-size: clamp(1.4rem, 5.3vw, 2.5rem);
+  width: min(920px, calc(100vw - 2rem));
+  max-height: calc(100vh - 7rem - var(--safe-top));
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
 }
 
 .phoneme-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(.34rem, 1.9vw, .85rem);
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.85rem;
+  overflow-y: auto;
+  padding: 0.15rem 0.2rem 0.35rem;
+  -webkit-overflow-scrolling: touch;
 }
 
 .phoneme-tile {
-  --petal: #ed91a9;
-  --seed: #fff2e9;
-  display: grid;
-  gap: .2rem;
-  padding: clamp(.2rem, 1.25vw, .55rem);
-  min-width: 0;
-  border: 1px solid color-mix(in srgb, var(--petal) 44%, var(--card-bg));
-  border-radius: clamp(.85rem, 3vw, 1.45rem);
-  background: color-mix(in srgb, var(--petal) 13%, var(--card-bg));
-}
-
-.phoneme-tile:nth-child(3n + 2) { --petal: #b2a1eb; --seed: #f4efff; }
-.phoneme-tile:nth-child(3n) { --petal: #f3bd68; --seed: #fff3c8; }
-.phoneme-tile:nth-child(n+4):nth-child(-n+6) { --petal: #79bbdd; --seed: #eaf8ff; }
-.phoneme-tile:nth-child(n+7):nth-child(-n+8) { --petal: #7abf9c; --seed: #eaffef; }
-
-.phoneme-sound,
-.phoneme-example {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  width: 100%;
-  min-height: 2.75rem;
-  border: 0;
-  border-radius: .65rem;
-  font: inherit;
+  min-height: 10.5rem;
+  padding: 0;
+  border: 2px solid rgba(74, 85, 104, 0.16);
+  border-radius: 0.5rem;
+  background: linear-gradient(145deg, #fef3c7, #dcfce7 58%, #dbeafe);
+  color: var(--text-primary);
   cursor: pointer;
+  font-family: inherit;
+  box-shadow: 0 8px 24px rgba(20, 30, 60, 0.16);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
   touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
 }
 
-.phoneme-sound {
-  min-height: clamp(3.4rem, 18vw, 6rem);
-  isolation: isolate;
-  background: transparent;
-  color: #29253b;
+.phoneme-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(20, 30, 60, 0.2);
 }
 
-.phoneme-petals {
-  position: absolute;
-  z-index: -1;
-  width: clamp(2.5rem, 12vw, 4.45rem);
-  aspect-ratio: 1;
-  border-radius: 33%;
-  transform: rotate(-11deg);
-  background: var(--petal);
-  box-shadow: inset 0 .1rem color-mix(in srgb, white 48%, transparent);
+.phoneme-tile:focus-visible {
+  outline: 3px solid #22c55e;
+  outline-offset: 3px;
 }
 
-.phoneme-petals::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--petal);
-  border-radius: inherit;
-  transform: rotate(45deg);
+.phoneme-tile--flipped {
+  background: linear-gradient(145deg, #ffffff, #e0f2fe);
+  border-color: rgba(14, 165, 233, 0.45);
 }
 
-.phoneme-tile--bloomed .phoneme-petals {
-  animation: phoneme-bloom .32s ease-out both;
+.phoneme-tile-inner,
+.phoneme-front,
+.phoneme-example {
+  width: 100%;
+  min-height: 10.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.phoneme-tile--bloomed .phoneme-petals::after {
-  content: '';
-  position: absolute;
-  inset: auto .06em -.15em auto;
-  width: .8rem;
-  height: .42rem;
-  border-radius: 80% 10% 80% 10%;
-  background: #479d70;
-  transform: rotate(-24deg);
-}
-
-@keyframes phoneme-bloom {
-  from { transform: rotate(-11deg) scale(.82); }
-  60% { transform: rotate(8deg) scale(1.09); }
-  to { transform: rotate(8deg) scale(1); }
+.phoneme-front,
+.phoneme-example {
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.8rem;
 }
 
 .phoneme-label {
-  display: grid;
-  place-items: center;
-  width: clamp(1.85rem, 8.7vw, 3.25rem);
-  aspect-ratio: 1;
-  border-radius: 100%;
-  background: var(--seed);
-  font-size: clamp(1rem, 4.65vw, 1.85rem);
+  font-size: 2rem;
   font-weight: 900;
-  line-height: 1;
+  line-height: 1.05;
+  text-align: center;
 }
 
-.phoneme-example {
-  min-height: clamp(2.75rem, 12vw, 4.2rem);
-  background: color-mix(in srgb, var(--card-bg) 78%, transparent);
-  box-shadow: 0 .1rem color-mix(in srgb, var(--petal) 45%, var(--card-bg));
+.phoneme-ipa {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #2563eb;
+}
+
+.phoneme-name {
+  max-width: 100%;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  color: var(--text-secondary);
+  text-align: center;
 }
 
 .phoneme-picture {
-  font-size: clamp(1.55rem, 7.2vw, 2.8rem);
+  font-size: 3.1rem;
   line-height: 1;
 }
 
-.phoneme-sound:active,
-.phoneme-example:active { transform: translateY(2px); }
-
-.phoneme-sound:focus-visible,
-.phoneme-example:focus-visible {
-  outline: 3px solid var(--text-primary);
-  outline-offset: 1px;
+.phoneme-word {
+  font-size: 1.45rem;
+  font-weight: 900;
+  line-height: 1.1;
 }
 
 @media (max-width: 560px) {
-  .phoneme-page { padding-inline: .45rem; }
-}
+  .phoneme-page {
+    padding-top: calc(4.5rem + var(--safe-top));
+  }
 
-@media (prefers-reduced-motion: reduce) {
-  .phoneme-tile--bloomed .phoneme-petals { animation: none; }
-  .phoneme-sound:active,
-  .phoneme-example:active { transform: none; }
+  .phoneme-card {
+    width: min(100%, calc(100vw - 1rem));
+    max-height: calc(100vh - 5.75rem - var(--safe-top));
+    padding: 0.85rem;
+  }
+
+  .phoneme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .phoneme-tile,
+  .phoneme-tile-inner,
+  .phoneme-front,
+  .phoneme-example {
+    min-height: 9.25rem;
+  }
+
+  .phoneme-label {
+    font-size: 1.65rem;
+  }
+
+  .phoneme-picture {
+    font-size: 2.6rem;
+  }
 }

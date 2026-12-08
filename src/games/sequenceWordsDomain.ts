@@ -36,7 +36,7 @@ export const wordsFor = (group: Group, language: string): readonly string[] => {
 
 export interface Board { readonly numbers: readonly number[]; readonly words: readonly number[]; readonly seed: number }
 export const INITIAL_SEED = 0x73a9bd1
-export const generateBoard = (sourceSeed: number, group: Group, count: number, score = 0): Board => {
+export const generateBoard = (sourceSeed: number, group: Group, count: number): Board => {
   let seed = Number.isSafeInteger(sourceSeed) && sourceSeed >= 0 && sourceSeed <= 0xffffffff ? sourceSeed : INITIAL_SEED
   const random = (size: number): number => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -49,14 +49,10 @@ export const generateBoard = (sourceSeed: number, group: Group, count: number, s
     }
     return values
   }
-  // Start with familiar positions and introduce one more after every two easy boards.
-  const learned = Number.isSafeInteger(score) && score > 0 ? Math.floor(score / 4) : 0
-  const range = count === 2 ? Math.min(GROUP_SIZES[group], 2 + learned) : GROUP_SIZES[group]
-  const numbers = shuffle(Array.from({ length: range }, (_, index) => index)).slice(0, count)
-  if (count === 2) numbers.sort((a, b) => a - b)
+  const numbers = shuffle(Array.from({ length: GROUP_SIZES[group] }, (_, index) => index)).slice(0, Math.min(count, GROUP_SIZES[group]))
   let words = shuffle([...numbers])
   // A worksheet should invite connecting across rows, rather than giving every
   // answer away through its horizontal alignment.
-  if (count > 2 && words.every((value, index) => value === numbers[index])) words = [...words.slice(1), words[0]!]
+  if (words.every((value, index) => value === numbers[index])) words = [...words.slice(1), words[0]!]
   return { numbers, words, seed }
 }

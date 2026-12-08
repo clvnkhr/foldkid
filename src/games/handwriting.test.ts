@@ -40,8 +40,8 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('Handwriting mounted mobile tracing', () => {
   it.each(['native', 'pointer', 'paired'] as const)('completes a real guide through the mounted %s finger stream', async input => {
-    let model = target(HANDWRITING_LETTERS.indexOf('d'), 'lower')
-    const points = Handwriting.currentGuide(model).strokes.flat()
+    let model = target(HANDWRITING_LETTERS.indexOf('l'))
+    const points = Handwriting.currentGuide(model).strokes[0]!
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     svg.setAttribute('viewBox', '0 0 100 160')
     svg.setAttribute('data-handwriting-revision', String(model.revision))
@@ -323,31 +323,6 @@ describe('Handwriting model and tracing', () => {
     )
   })
 
-  it('moves a held finger onto the next strokes across blank space without crediting a crossing', () => {
-    const model = Handwriting.init()
-    const [left, right, bar] = Handwriting.currentGuide(model).strokes
-    Story.story(update, Story.with(model),
-      Story.message(Handwriting.PenStarted({ id: 1, ...left![0]!, revision: 0 })),
-      Story.message(Handwriting.PenMoved({ id: 1, points: [...left!.slice(1), ...left!.slice().reverse()], revision: 0 })),
-      Story.model(next => expect(next.progress).toEqual([left!.length, 0, 0])),
-      Story.message(Handwriting.PenMoved({ id: 1, points: right!.slice(1), revision: 0 })),
-      Story.model(next => {
-        expect(next.progress).toEqual([left!.length, right!.length, 0])
-        expect(next.contacts[0]?.stroke).toBe(1)
-      }),
-      Story.message(Handwriting.PenMoved({ id: 1, points: bar!, revision: 0 })),
-      Story.model(next => {
-        expect(Handwriting.isComplete(next)).toBe(true)
-        expect(next.contacts[0]?.stroke).toBe(2)
-        expect(next.celebrated).toBe(false)
-      }),
-      Story.Command.expectNone(),
-      Story.message(Handwriting.PenEnded({ id: 1, revision: 0 })),
-      Story.Command.resolveAll(sound, spoken),
-      Story.Command.expectNone(),
-    )
-  })
-
   it('resumes a fast uppercase L trace at its corner and completes the horizontal leg on release', () => {
     const model = target(11)
     const stroke = Handwriting.currentGuide(model).strokes[0]!
@@ -571,8 +546,7 @@ describe('Handwriting model and tracing', () => {
 
 describe('Handwriting feedback and navigation', () => {
   it.each([
-    [target(0, 'upper'), 'capital A'],
-    [target(0, 'lower'), 'little a'],
+    [target(0, 'lower'), 'A'],
     [target(0, 'lower', 'words'), 'cat'],
     [target(8, 'upper', 'numbers'), '8'],
   ] as const)('speaks the completed English target with root voice settings: %s', async (model, text) => {
@@ -722,7 +696,7 @@ describe('Handwriting feedback and navigation', () => {
       const result = await Effect.runPromise(command.effect)
       expect(update(complete, result)).toEqual([complete, []])
     }
-    expect(speak).toHaveBeenCalledExactlyOnceWith('capital L', { lang: 'en' })
+    expect(speak).toHaveBeenCalledExactlyOnceWith('L', { lang: 'en' })
     expect(update(complete, Handwriting.PenEnded({ id: 2, revision: interrupted.revision }))).toEqual([complete, []])
     expect(update(complete, Handwriting.PenStarted({ id: 3, ...endpoint, revision: interrupted.revision }))).toEqual([complete, []])
   })

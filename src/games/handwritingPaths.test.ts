@@ -347,7 +347,7 @@ describe('natural handwriting formation', () => {
 
   it.each([
     { text: 'o', letterCase: 'upper' as const }, { text: 'q', letterCase: 'upper' as const },
-    { text: 'o', letterCase: 'lower' as const },
+    ...['a', 'd', 'g', 'o', 'q'].map(text => ({ text, letterCase: 'lower' as const })),
   ])('starts $letterCase $text counters at the upper right and curves anticlockwise', ({ text, letterCase }) => {
     const counter = letter(text, letterCase)[0]!
     const centerX = (Math.min(...counter.map(point => point.x)) + Math.max(...counter.map(point => point.x))) / 2
@@ -357,18 +357,6 @@ describe('natural handwriting formation', () => {
     expect(counter[1]!.x).toBeLessThan(counter[0]!.x)
     expect(counter[1]!.y).toBeLessThan(counter[0]!.y)
     expect(distance(counter[0]!, counter.at(-1)!)).toBeLessThan(0.02)
-  })
-
-  it.each(['a', 'g', 'q'])('traces the lowercase %s bowl into its downstroke without a lift', text => {
-    const [points, ...otherStrokes] = letter(text, 'lower')
-    expect(otherStrokes).toEqual([])
-    const start = points![0]!
-    const junction = points!.findIndex((point, index) => index > 15 && distance(start, point) < 3)
-    expect(points![1]!.x).toBeLessThan(start.x)
-    expect(points![1]!.y).toBeLessThan(start.y)
-    expect(junction).toBeGreaterThan(15)
-    expect(points![junction + 2]!.y).toBeGreaterThan(start.y)
-    expect(points!.at(-1)!.y).toBeGreaterThanOrEqual(115)
   })
 
   it.each(['b', 'h', 'm', 'n', 'p', 'r'])('keeps the lowercase %s downstroke and retraced arch connected', text => {
@@ -390,9 +378,8 @@ describe('natural handwriting formation', () => {
   it('continues uppercase G from its open curve into the inward crossbar without another start', () => {
     const [points] = letter('g')
     expect(letter('g')).toHaveLength(1)
-    expect(points![0]).toEqual({ x: 74, y: 39 })
-    expect(points!.at(-1)).toEqual({ x: 52, y: 78 })
-    expect(Math.max(...points!.map(point => point.y))).toBeGreaterThan(115)
+    expect(points![0]).toEqual(letter('c')[0]![0])
+    expect(points!.at(-1)).toEqual({ x: 50, y: 78 })
     const end = points!.slice(-3)
     expect(end.every(point => point.y === 78)).toBe(true)
     expect(end[1]!.x).toBeLessThan(end[0]!.x)

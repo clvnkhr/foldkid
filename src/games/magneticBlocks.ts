@@ -1,19 +1,15 @@
-import { Effect, Match as M, Queue, Schema as S, Stream } from 'effect'
-import { Command, Render } from 'foldkit'
+import { Effect, Schema as S, Stream } from 'effect'
 import { html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 
 import { arithmeticExpressionForSpeech } from '../arithmeticSpeech'
 import { getContext, warmAudio } from '../audio'
-import { normalizeLanguage, t, tf } from '../i18n'
+import { t } from '../i18n'
 import { speakNow, type SpeechOptions } from '../speech'
-import { arrangeNextRectangle, centerMagneticView, rectangleForGroup } from './magneticBlocksRectangles'
 
 const INITIAL_BLOCKS = 8
 const MAX_BLOCKS = 48
 const SNAP_DISTANCE_FACTOR = 0.42
-const TAP_SLOP = 9
-const DOUBLE_TAP_MS = 350
 export const DEFAULT_BREAK_SPEED = 950
 export const MIN_BREAK_SPEED = 500
 export const MAX_BREAK_SPEED = 1500
@@ -21,47 +17,23 @@ export const MAX_BREAK_SPEED = 1500
 export const normalizeBreakSpeed = (value: number): number =>
   Math.round(Math.max(MIN_BREAK_SPEED, Math.min(MAX_BREAK_SPEED, value)))
 
-export const Model = S.Struct({ spawnId: S.Number, removeId: S.Number, centerId: S.Number, breakSpeed: S.Number })
+export const Model = S.Struct({ spawnId: S.Number, removeId: S.Number, breakSpeed: S.Number })
 export type Model = typeof Model.Type
-export const init: Model = { spawnId: 0, removeId: 0, centerId: 0, breakSpeed: DEFAULT_BREAK_SPEED }
+export const init: Model = { spawnId: 0, removeId: 0, breakSpeed: DEFAULT_BREAK_SPEED }
 
 export const SpawnBlocks = m('MagneticBlocksSpawn')
 export const RemoveBlock = m('MagneticBlocksRemove')
-export const CenterView = m('MagneticBlocksCenterView')
-export const TappedGroup = m('MagneticBlocksTappedGroup', {
-  count: S.Number,
-  rectangle: S.NullOr(S.Struct({ rows: S.Number, columns: S.Number })),
-})
-export const CountSpoken = m('MagneticBlocksCountSpoken')
 export const SetBreakSpeed = m('MagneticBlocksSetBreakSpeed', { value: S.Number })
-export const Message = S.Union([SpawnBlocks, RemoveBlock, CenterView, TappedGroup, CountSpoken, SetBreakSpeed])
+export const Message = S.Union([SpawnBlocks, RemoveBlock, SetBreakSpeed])
 export type Message = typeof Message.Type
 
-export const update = (
-  model: Model, message: Message, language = 'en', muted = false, speech: SpeechOptions = {},
-): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
-  M.value(message).pipe(M.withReturnType<readonly [Model, ReadonlyArray<Command.Command<Message>>]>(), M.tagsExhaustive({
-    MagneticBlocksSpawn: () => [{ ...model, spawnId: model.spawnId + 1 }, []],
-    MagneticBlocksRemove: () => [{ ...model, removeId: model.removeId + 1 }, []],
-    MagneticBlocksCenterView: () => [{ ...model, centerId: model.centerId + 1 }, []],
-    MagneticBlocksSetBreakSpeed: msg => Number.isFinite(msg.value) ? [{ ...model, breakSpeed: normalizeBreakSpeed(msg.value) }, []] : [model, []],
-    MagneticBlocksTappedGroup: ({ count, rectangle }) => {
-      if (muted || !Number.isSafeInteger(count) || count < 1 || count > MAX_BLOCKS) return [model, []]
-      if (rectangle &&
-        (!Number.isSafeInteger(rectangle.rows) || !Number.isSafeInteger(rectangle.columns) ||
-          rectangle.rows < 1 || rectangle.columns < 1 || rectangle.rows * rectangle.columns !== count)) return [model, []]
-      return [model, [{ name: 'MagneticBlocksSpeakCount', effect: Effect.sync(() => {
-        const { format } = new Intl.NumberFormat(normalizeLanguage(language))
-        const total = format(count)
-        const text = rectangle
-          ? tf('magneticBlocksSpokenRectangle', language, total, format(rectangle.rows), format(rectangle.columns), rectangle.rows === rectangle.columns)
-          : total
-        speakNow(text, { ...speech, lang: language })
-        return CountSpoken()
-      }).pipe(Effect.catchCause(() => Effect.succeed(CountSpoken()))) }]]
-    },
-    MagneticBlocksCountSpoken: () => [model, []],
-  }))
+export const update = (model: Model, message: Message): readonly [Model, readonly []] => {
+  switch (message._tag) {
+    case 'MagneticBlocksSpawn': return [{ ...model, spawnId: model.spawnId + 1 }, []]
+    case 'MagneticBlocksRemove': return [{ ...model, removeId: model.removeId + 1 }, []]
+    case 'MagneticBlocksSetBreakSpeed': return [{ ...model, breakSpeed: normalizeBreakSpeed(message.value) }, []]
+  }
+}
 
 export interface MagneticBlock {
   readonly id: number
@@ -95,7 +67,7 @@ interface DragState {
   readonly touchPointer: boolean
   readonly fromPointer: boolean
   paired: boolean
-  readonly grabbedId: number | null
+  readonly grabbedId: number
   ids: number[]
   offsets: Map<number, { x: number; y: number }>
   lastX: number
@@ -104,7 +76,6 @@ interface DragState {
   readonly startClientX: number
   readonly startClientY: number
   readonly startedAt: number
-  moved: boolean
   brokeApart: boolean
 }
 
@@ -400,7 +371,7 @@ const findLocalJoinPlan = (
   movingIds: readonly number[],
   cell: number,
   snapDistance: number,
-  bounds: BoardBounds | undefined,
+  bounds: BoardBounds,
   heldIds: ReadonlySet<number>,
 ): LocalJoinPlan | undefined => {
   if (snapDistance < 0) return undefined
@@ -448,7 +419,7 @@ const findLocalJoinPlan = (
       const translation = translations.get(block.id)
       return translation ? { ...block, x: block.x + translation.dx, y: block.y + translation.dy } : block
     }
-    const insideBoard = !bounds || blocks.every(block => {
+    const insideBoard = blocks.every(block => {
       if (!affected.has(block.id)) return true
       const planned = atPlannedPosition(block)
       return planned.x >= cell / 2 && planned.y >= cell / 2
@@ -492,7 +463,7 @@ export const snapTogether = (
   movingIds: readonly number[],
   cell: number,
   snapDistance: number,
-  bounds?: BoardBounds,
+  bounds: BoardBounds,
   heldId: number = movingIds[0] ?? -1,
   heldIds: ReadonlySet<number> = new Set(),
 ): { bonds: MagneticBond[]; ids: number[]; joins: MagneticJoin[]; summands: number[] } => {
@@ -733,12 +704,17 @@ const playMagnetClick = (kind: 'join' | 'release', joins: number = 1): void => {
 const boardCellSize = (bounds: BoardBounds): number =>
   clamp(Math.min(bounds.width / 8.2, bounds.height / 5.6), 42, 76)
 
-const createBlockElement = (document: Document, id: number): HTMLButtonElement => {
-  const el = document.createElement('button')
-  el.type = 'button'
+const pagePoint = (event: Pick<PointerEvent, 'clientX' | 'clientY'>, board: HTMLElement): { x: number; y: number } => {
+  const rect = board.getBoundingClientRect()
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+}
+
+const createBlockElement = (id: number): HTMLElement => {
+  const el = document.createElement('div')
   el.className = 'magnetic-block'
   el.setAttribute('data-magnetic-id', id.toString())
-  el.setAttribute('aria-keyshortcuts', 'Shift+Enter')
+  el.setAttribute('role', 'button')
+  el.setAttribute('aria-label', 'Magnetic block')
   const face = document.createElement('span')
   face.className = 'magnetic-block-face'
   face.setAttribute('aria-hidden', 'true')
@@ -757,20 +733,17 @@ const createBlockElement = (document: Document, id: number): HTMLButtonElement =
   }
   const mouth = document.createElement('span')
   mouth.className = 'magnetic-block-mouth'
-  const cheeks = document.createElement('span')
-  cheeks.className = 'magnetic-block-cheeks'
-  face.append(eyes, cheeks, mouth)
+  face.append(eyes, mouth)
   const count = document.createElement('span')
   count.className = 'magnetic-block-count'
   el.append(face, count)
   return el
 }
 
-export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
-  Stream.callback<Message>(queue =>
+export const mountMagneticBlocks = (element: Element): Stream.Stream<never> =>
+  Stream.callback<never>(() =>
     Effect.gen(function* () {
       const board = element as HTMLElement
-      yield* Render.afterCommit
 
       yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -779,15 +752,10 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
           let nextId = 0
           let nextTouchId = Number.MIN_SAFE_INTEGER
           const doc = board.ownerDocument
-          const world = doc.createElement('div')
-          world.className = 'magnetic-blocks-world'
-          board.appendChild(world)
           const drags = new Map<number, DragState>()
           const nativeTouches = new Map<number, number>()
           const adoptedPointers = new Map<number, number>()
           const snapTimers = new Set<number>()
-          let camera = { x: 0, y: 0, scale: 1 }
-          let lastTap: { key: string; x: number; y: number; time: number } | undefined
           const cancelDrag = (pointerId: number): void => {
             const drag = drags.get(pointerId)
             if (!drag) return
@@ -795,35 +763,15 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
             for (const [id, dragId] of adoptedPointers) if (dragId === pointerId) adoptedPointers.delete(id)
             for (const [touchId, id] of nativeTouches) if (id === pointerId) nativeTouches.delete(touchId)
             for (const id of drag.ids) blocks.find(block => block.id === id)?.el.classList.remove('magnetic-block--dragging')
-            if (drag.grabbedId === null) board.classList.remove('magnetic-blocks-board--panning')
             if (drag.captured) {
               try { if (board.hasPointerCapture(pointerId)) board.releasePointerCapture(pointerId) } catch { /* Capture may already be gone. */ }
             }
           }
-          const bounds = (): BoardBounds => {
-            const rect = board.getBoundingClientRect()
-            return { width: board.clientWidth || rect.width, height: board.clientHeight || rect.height }
-          }
-          let previousBounds = bounds()
-          let cell = boardCellSize(previousBounds)
-          const worldPoint = ({ clientX, clientY }: Pick<PointerEvent, 'clientX' | 'clientY'>) => {
-            const rect = board.getBoundingClientRect()
-            return {
-              x: (clientX - rect.left - board.clientLeft - camera.x) / camera.scale,
-              y: (clientY - rect.top - board.clientTop - camera.y) / camera.scale,
-            }
-          }
-          const paintCamera = (): void => {
-            world.style.transform = `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`
-            const grid = `${camera.x % 32}px ${camera.y % 32}px`
-            board.style.backgroundPosition = `center, ${grid}, ${grid}, center`
-          }
+          let cell = boardCellSize(board.getBoundingClientRect())
           const readBreakSpeed = (): number =>
             normalizeBreakSpeed(Number(board.getAttribute('data-magnetic-break-speed') ?? DEFAULT_BREAK_SPEED))
           let breakSpeed = readBreakSpeed()
           let muted = board.getAttribute('data-magnetic-muted') === 'true'
-          let language = normalizeLanguage(board.getAttribute('data-magnetic-language') ?? 'en')
-          let formatNumber = new Intl.NumberFormat(language)
           let faces = new Map<number, BlockFace>()
           let labels = new Map<number, MagneticLabelCorner>()
 
@@ -835,6 +783,11 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
               ...(Number.isFinite(pitch) && pitch > 0 ? { pitch } : {}),
               lang: board.getAttribute('data-magnetic-language') ?? 'en',
             }
+          }
+
+          const bounds = (): BoardBounds => {
+            const rect = board.getBoundingClientRect()
+            return { width: rect.width, height: rect.height }
           }
 
           const colorBlocks = (): void => {
@@ -879,21 +832,18 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
               face.classList.toggle('magnetic-block-face--visible', faceVariant !== undefined)
               if (faceVariant) face.setAttribute('data-magnetic-face', faceVariant)
               else face.removeAttribute('data-magnetic-face')
-              block.el.querySelector('.magnetic-block-count')!.textContent = labelCorner ? formatNumber.format(size) : ''
+              block.el.querySelector('.magnetic-block-count')!.textContent = labelCorner ? size.toString() : ''
               block.el.classList.toggle('magnetic-block--has-count', labelCorner !== undefined)
               if (labelCorner) block.el.setAttribute('data-magnetic-label-corner', labelCorner)
               else block.el.removeAttribute('data-magnetic-label-corner')
-              block.el.setAttribute('aria-label', tf('magneticBlocksGroup', language, formatNumber.format(size)))
+              block.el.title = size > 1 ? `${size} blocks snapped together` : '1 block'
             }
           }
 
-          const paintBlocks = (): void => {
+          const render = (): void => {
             for (const block of blocks) {
               block.el.style.transform = `translate3d(${block.x - cell / 2}px, ${block.y - cell / 2}px, 0)`
             }
-          }
-          const render = (): void => {
-            paintBlocks()
             colorBlocks()
           }
 
@@ -913,33 +863,23 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
           }
 
           const addBlock = (x: number, y: number): void => {
-            const block: MountedBlock = { id: nextId, x, y, el: createBlockElement(doc, nextId) }
-            nextId++
+            const block: MountedBlock = { id: nextId++, x, y, el: createBlockElement(nextId - 1) }
             blocks.push(block)
-            world.appendChild(block.el)
+            board.appendChild(block.el)
           }
 
           const randomPosition = (): { x: number; y: number } | undefined => {
             const area = bounds()
-            const width = area.width / camera.scale
-            const height = area.height / camera.scale
-            if (width < cell || height < cell) return undefined
-            const left = -camera.x / camera.scale + cell / 2
-            const top = -camera.y / camera.scale + cell / 2
             const isOpen = (x: number, y: number): boolean =>
               blocks.every(block => Math.abs(x - block.x) >= cell || Math.abs(y - block.y) >= cell)
             for (let attempt = 0; attempt < 160; attempt++) {
-              const x = left + Math.random() * (width - cell)
-              const y = top + Math.random() * (height - cell)
+              const x = cell / 2 + Math.random() * Math.max(0, area.width - cell)
+              const y = cell / 2 + Math.random() * Math.max(0, area.height - cell)
               if (isOpen(x, y)) return { x, y }
             }
             const gridPositions: Array<{ x: number; y: number }> = []
-            const columns = Math.min(MAX_BLOCKS + 1, Math.floor(width / cell))
-            const rows = Math.min(MAX_BLOCKS + 1, Math.floor(height / cell))
-            for (let row = 0; row < rows; row++) {
-              for (let column = 0; column < columns; column++) {
-                const x = left + column * Math.max(cell, (width - cell) / Math.max(1, columns - 1))
-                const y = top + row * Math.max(cell, (height - cell) / Math.max(1, rows - 1))
+            for (let y = cell / 2; y <= area.height - cell / 2; y += cell) {
+              for (let x = cell / 2; x <= area.width - cell / 2; x += cell) {
                 if (isOpen(x, y)) gridPositions.push({ x, y })
               }
             }
@@ -970,62 +910,6 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
           const componentFor = (id: number): number[] =>
             componentsFor(blocks, bonds).find(component => component.includes(id)) ?? [id]
 
-          const blockIdAt = (target: EventTarget | null): number | null | undefined => {
-            if (!(target instanceof Element) || !board.contains(target)) return undefined
-            const block = target.closest('[data-magnetic-id]')
-            return block ? Number(block.getAttribute('data-magnetic-id')) : null
-          }
-
-          const arrange = (ids: readonly number[]): void => {
-            if ([...drags.values()].some(drag => drag.ids.some(id => ids.includes(id)))) return
-            const next = arrangeNextRectangle(blocks, bonds, ids, cell)
-            if (!next) return
-            for (const point of next.positions) {
-              const block = blocks.find(block => block.id === point.id)!
-              block.x = point.x
-              block.y = point.y
-            }
-            bonds = [...next.bonds]
-            render()
-            showSnap(ids)
-          }
-
-          const announceGroup = (ids: readonly number[]): void => {
-            if (board.getAttribute('data-magnetic-muted') === 'true') return
-            const rectangle = rectangleForGroup(blocks.filter(block => ids.includes(block.id)), cell) ?? null
-            try { warmAudio() } catch { /* Narration can still be attempted. */ }
-            Queue.offerUnsafe(queue, TappedGroup({ count: ids.length, rectangle }))
-          }
-
-          const tap = (id: number, event: Pick<PointerEvent, 'clientX' | 'clientY' | 'timeStamp'>): void => {
-            const ids = componentFor(id)
-            const key = [...ids].sort((a, b) => a - b).join(',')
-            const { clientX: x, clientY: y, timeStamp: time } = event
-            if (lastTap?.key === key && time >= lastTap.time && time - lastTap.time <= DOUBLE_TAP_MS &&
-              Math.hypot(x - lastTap.x, y - lastTap.y) <= Math.max(24, cell * camera.scale)) {
-              lastTap = undefined
-              arrange(ids)
-            } else {
-              lastTap = { key, x, y, time }
-              announceGroup(ids)
-            }
-          }
-
-          const onBlockClick = (event: MouseEvent): void => {
-            // Native pointer and touch releases are handled by the drag stream.
-            if (event.detail !== 0) return
-            const id = blockIdAt(event.target)
-            if (typeof id === 'number' && blocks.some(block => block.id === id)) announceGroup(componentFor(id))
-          }
-
-          const onBlockKey = (event: KeyboardEvent): void => {
-            if (event.key !== 'Enter' || !event.shiftKey || event.repeat) return
-            const id = blockIdAt(event.target)
-            if (typeof id !== 'number' || !blocks.some(block => block.id === id)) return
-            event.preventDefault()
-            arrange(componentFor(id))
-          }
-
           const offsetsFor = (ids: readonly number[], x: number, y: number): Map<number, { x: number; y: number }> =>
             new Map(ids.flatMap(id => {
               const block = blocks.find(candidate => candidate.id === id)
@@ -1033,7 +917,6 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
             }))
 
           const moveDraggedBlocks = (drag: DragState, point: { x: number; y: number }): void => {
-            if (drag.grabbedId === null) return
             const grabbed = blocks.find(block => block.id === drag.grabbedId)
             const grabbedOffset = drag.offsets.get(drag.grabbedId)
             if (!grabbed || !grabbedOffset) return
@@ -1041,22 +924,31 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
             const desiredY = point.y + grabbedOffset.y
             const rawDx = desiredX - grabbed.x
             const rawDy = desiredY - grabbed.y
-            for (const block of blocks) {
-              if (!drag.ids.includes(block.id)) continue
-              block.x += rawDx
-              block.y += rawDy
+            const area = bounds()
+            const draggedBlocks = blocks.filter(block => drag.ids.includes(block.id))
+            const minDx = Math.max(...draggedBlocks.map(block => cell / 2 - block.x))
+            const maxDx = Math.min(...draggedBlocks.map(block => area.width - cell / 2 - block.x))
+            const minDy = Math.max(...draggedBlocks.map(block => cell / 2 - block.y))
+            const maxDy = Math.min(...draggedBlocks.map(block => area.height - cell / 2 - block.y))
+            const dx = clamp(rawDx, minDx, maxDx)
+            const dy = clamp(rawDy, minDy, maxDy)
+            for (const block of draggedBlocks) {
+              block.x += dx
+              block.y += dy
             }
             render()
           }
 
           const startDrag = (event: Pick<PointerEvent, 'pointerId' | 'pointerType' | 'button' | 'target' | 'clientX' | 'clientY' | 'timeStamp'>, fromPointer = true): boolean => {
             if (drags.has(event.pointerId) || event.button !== 0) return false
-            const id = blockIdAt(event.target)
-            if (id === undefined || ![event.clientX, event.clientY, event.timeStamp].every(Number.isFinite)) return false
-            if (id !== null && !blocks.some(block => block.id === id)) return false
-            const point = id === null ? { x: event.clientX, y: event.clientY } : worldPoint(event)
-            const ids = id === null ? [] : componentFor(id)
-            if ([...drags.values()].some(drag => id === null ? drag.grabbedId === null : drag.ids.some(draggedId => ids.includes(draggedId)))) return false
+            if (!(event.target instanceof Element)) return false
+            const target = event.target.closest('[data-magnetic-id]') as HTMLElement | null
+            if (!target || !board.contains(target)) return false
+            const id = Number(target.getAttribute('data-magnetic-id'))
+            if (!Number.isInteger(id) || !blocks.some(block => block.id === id)) return false
+            const point = pagePoint(event, board)
+            const ids = componentFor(id)
+            if ([...drags.values()].some(drag => drag.ids.some(draggedId => ids.includes(draggedId)))) return false
             let captured = false
             if (event.pointerType !== 'touch') {
               try { board.setPointerCapture(event.pointerId); captured = true } catch { /* Document listeners keep the drag active. */ }
@@ -1076,10 +968,8 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
               startClientX: event.clientX,
               startClientY: event.clientY,
               startedAt: event.timeStamp,
-              moved: false,
               brokeApart: false,
             })
-            if (id === null) board.classList.add('magnetic-blocks-board--panning')
             for (const draggedId of ids) blocks.find(block => block.id === draggedId)?.el.classList.add('magnetic-block--dragging')
             return true
           }
@@ -1087,37 +977,10 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
           const moveDrag = (event: Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY' | 'timeStamp'>): boolean => {
             const drag = drags.get(event.pointerId)
             if (!drag) return false
-            if (event.timeStamp < drag.lastTime || ![event.clientX, event.clientY, event.timeStamp].every(Number.isFinite)) return true
-            if (drag.grabbedId === null) {
-              const dx = event.clientX - drag.lastX
-              const dy = event.clientY - drag.lastY
-              camera = { ...camera, x: camera.x + dx, y: camera.y + dy }
-              for (const other of drags.values()) {
-                if (other.grabbedId === null) continue
-                // Keep another finger's held blocks under that finger while the board pans.
-                for (const block of blocks) if (other.ids.includes(block.id)) {
-                  block.x -= dx / camera.scale
-                  block.y -= dy / camera.scale
-                }
-                other.lastX -= dx / camera.scale
-                other.lastY -= dy / camera.scale
-              }
-              drag.lastX = event.clientX
-              drag.lastY = event.clientY
-              drag.lastTime = event.timeStamp
-              if (dx !== 0 || dy !== 0) {
-                lastTap = undefined
-                paintCamera()
-                paintBlocks()
-              }
-              return true
-            }
-            if (!drag.moved && Math.hypot(event.clientX - drag.startClientX, event.clientY - drag.startClientY) <= TAP_SLOP) return true
-            drag.moved = true
-            lastTap = undefined
-            const point = worldPoint(event)
+            if (event.timeStamp < drag.lastTime) return true
+            const point = pagePoint(event, board)
             const elapsed = event.timeStamp - drag.lastTime
-            const speed = elapsed > 12 ? Math.hypot(point.x - drag.lastX, point.y - drag.lastY) * camera.scale * 1000 / elapsed : 0
+            const speed = elapsed > 12 ? Math.hypot(point.x - drag.lastX, point.y - drag.lastY) * 1000 / elapsed : 0
             if (speed > breakSpeed && drag.ids.length > 1 && !drag.brokeApart) {
               const split = splitComponentAtBestBond(blocks, bonds, drag.grabbedId, point.x - drag.lastX, point.y - drag.lastY)
               if (split) {
@@ -1148,29 +1011,13 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
             if (!drag) return false
             if (event.type !== 'pointerup') {
               cancelDrag(event.pointerId)
-              lastTap = undefined
               return true
             }
-            if (![event.clientX, event.clientY, event.timeStamp].every(Number.isFinite) || event.timeStamp < drag.startedAt) {
-              cancelDrag(event.pointerId)
-              return true
-            }
-            if (drag.grabbedId === null) {
-              moveDrag(event)
-              cancelDrag(event.pointerId)
-              return true
-            }
-            if (!drag.moved && Math.hypot(event.clientX - drag.startClientX, event.clientY - drag.startClientY) <= TAP_SLOP) {
-              cancelDrag(event.pointerId)
-              if (event.timeStamp - drag.startedAt <= 500) tap(drag.grabbedId, event)
-              return true
-            }
-            lastTap = undefined
-            if (event.timeStamp >= drag.lastTime) moveDraggedBlocks(drag, worldPoint(event))
+            if (event.timeStamp >= drag.lastTime) moveDraggedBlocks(drag, pagePoint(event, board))
             cancelDrag(event.pointerId)
             const heldIds = new Set([...drags.values()].flatMap(other => other.ids))
             // Held shapes remain collision obstacles, but cannot be snap targets.
-            const snapped = snapTogether(blocks, bonds, drag.ids, cell, cell * SNAP_DISTANCE_FACTOR, undefined, drag.grabbedId, heldIds)
+            const snapped = snapTogether(blocks, bonds, drag.ids, cell, cell * SNAP_DISTANCE_FACTOR, bounds(), drag.grabbedId, heldIds)
             bonds = snapped.bonds
             const joins = snapped.joins.length
             const equation = joins > 0 ? joinEquation(snapped.summands) : undefined
@@ -1192,8 +1039,8 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
             Math.hypot(drag.startClientX - touch.clientX, drag.startClientY - touch.clientY) <= 1 && Math.abs(drag.startedAt - time) <= 40
           const onPointerDown = (event: PointerEvent): void => {
             if (event.button !== 0) return
-            if (event.pointerType === 'touch') {
-              const blockId = blockIdAt(event.target)
+            if (event.pointerType === 'touch' && event.target instanceof Element) {
+              const blockId = Number(event.target.closest('[data-magnetic-id]')?.getAttribute('data-magnetic-id'))
               const native = [...drags.values()].find(drag => !drag.fromPointer && !drag.paired && drag.grabbedId === blockId && sameStart(drag, event, event.timeStamp))
               if (native) {
                 native.paired = true
@@ -1226,9 +1073,10 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
             if (handled) event.preventDefault()
           }
           const touchStart = (event: TouchEvent): void => eachTouch(event, touch => {
-            if (nativeTouches.has(touch.identifier)) return false
-            const blockId = blockIdAt(touch.target)
-            if (blockId === undefined) return false
+            if (nativeTouches.has(touch.identifier) || !(touch.target instanceof Element)) return false
+            const target = touch.target.closest('[data-magnetic-id]')
+            if (!target || !board.contains(target)) return false
+            const blockId = Number(target.getAttribute('data-magnetic-id'))
             const pointer = [...drags.values()].find(drag => drag.touchPointer && drag.fromPointer && ![...nativeTouches.values()].includes(drag.pointerId)
               && drag.grabbedId === blockId && sameStart(drag, touch, event.timeStamp))
             if (pointer) {
@@ -1252,7 +1100,6 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
 
           const cancelDrags = (): void => {
             for (const pointerId of drags.keys()) cancelDrag(pointerId)
-            lastTap = undefined
           }
           const onVisibility = (): void => { if (doc.hidden) cancelDrags() }
 
@@ -1260,35 +1107,30 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
             cancelDrags()
             for (const timer of snapTimers) window.clearTimeout(timer)
             snapTimers.clear()
-            world.remove()
-            board.style.removeProperty('background-position')
+            for (const block of blocks) block.el.remove()
           }
 
-          let initialSpawned = false
           const onResize = (): void => {
+            cancelDrags()
+            const previousCell = cell
+            cell = boardCellSize(bounds())
+            const scale = cell / previousCell
             const area = bounds()
-            if (area.width <= 0 || area.height <= 0) return
-            if (!initialSpawned) {
-              previousBounds = area
-              cell = boardCellSize(area)
-              initialSpawned = true
-              paintCamera()
-              spawn(INITIAL_BLOCKS)
-            } else if (area.width !== previousBounds.width || area.height !== previousBounds.height) {
-              cancelDrags()
-              camera = { ...camera, x: camera.x + (area.width - previousBounds.width) / 2, y: camera.y + (area.height - previousBounds.height) / 2 }
-              previousBounds = area
-              paintCamera()
+            for (const block of blocks) {
+              block.x = clamp(block.x * scale, cell / 2, area.width - cell / 2)
+              block.y = clamp(block.y * scale, cell / 2, area.height - cell / 2)
             }
+            const settled = settleOverlappingBlocks(blocks, bonds, cell, area)
+            bonds = settled.bonds
+            if (settled.ids.length > 0) showSnap(settled.ids)
+            render()
           }
 
           let spawnedFor = Number(board.getAttribute('data-magnetic-spawn-id')) || 0
           let removedFor = Number(board.getAttribute('data-magnetic-remove-id')) || 0
-          let centeredFor = Number(board.getAttribute('data-magnetic-center-id')) || 0
           const onBoardRequest = (): void => {
             const nextSpawnId = Number(board.getAttribute('data-magnetic-spawn-id')) || 0
             const nextRemoveId = Number(board.getAttribute('data-magnetic-remove-id')) || 0
-            const nextCenterId = Number(board.getAttribute('data-magnetic-center-id')) || 0
             breakSpeed = readBreakSpeed()
             muted = board.getAttribute('data-magnetic-muted') === 'true'
             if (nextSpawnId !== spawnedFor) {
@@ -1299,26 +1141,12 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
               removedFor = nextRemoveId
               removeNewestBlock()
             }
-            if (nextCenterId !== centeredFor) {
-              centeredFor = nextCenterId
-              cancelDrags()
-              camera = centerMagneticView(blocks, cell, bounds())
-              paintCamera()
-            }
-            const nextLanguage = normalizeLanguage(board.getAttribute('data-magnetic-language') ?? 'en')
-            if (nextLanguage !== language) {
-              language = nextLanguage
-              formatNumber = new Intl.NumberFormat(language)
-              colorBlocks()
-            }
           }
           const resizeObserver = new ResizeObserver(onResize)
           const spawnObserver = new MutationObserver(onBoardRequest)
           resizeObserver.observe(board)
-          spawnObserver.observe(board, { attributes: true, attributeFilter: ['data-magnetic-spawn-id', 'data-magnetic-remove-id', 'data-magnetic-center-id', 'data-magnetic-break-speed', 'data-magnetic-muted', 'data-magnetic-language'] })
+          spawnObserver.observe(board, { attributes: true, attributeFilter: ['data-magnetic-spawn-id', 'data-magnetic-remove-id', 'data-magnetic-break-speed', 'data-magnetic-muted'] })
           board.addEventListener('pointerdown', onPointerDown)
-          board.addEventListener('click', onBlockClick)
-          board.addEventListener('keydown', onBlockKey)
           doc.addEventListener('pointermove', onPointerMove, { capture: true })
           doc.addEventListener('pointerup', finishDrag, { capture: true })
           doc.addEventListener('pointercancel', finishDrag, { capture: true })
@@ -1329,16 +1157,14 @@ export const mountMagneticBlocks = (element: Element): Stream.Stream<Message> =>
           doc.addEventListener('touchcancel', touchEnd, { capture: true, passive: false })
           doc.addEventListener('visibilitychange', onVisibility)
           doc.defaultView?.addEventListener('blur', cancelDrags)
-          onResize()
+          spawn(INITIAL_BLOCKS)
 
-          return { doc, resizeObserver, spawnObserver, onPointerDown, onBlockClick, onBlockKey, onPointerMove, finishDrag, touchStart, touchMove, touchEnd, onVisibility, cancelDrags, cleanup }
+          return { doc, resizeObserver, spawnObserver, onPointerDown, onPointerMove, finishDrag, touchStart, touchMove, touchEnd, onVisibility, cancelDrags, cleanup }
         }),
-        ({ doc, resizeObserver, spawnObserver, onPointerDown, onBlockClick, onBlockKey, onPointerMove, finishDrag, touchStart, touchMove, touchEnd, onVisibility, cancelDrags, cleanup }) => Effect.sync(() => {
+        ({ doc, resizeObserver, spawnObserver, onPointerDown, onPointerMove, finishDrag, touchStart, touchMove, touchEnd, onVisibility, cancelDrags, cleanup }) => Effect.sync(() => {
           resizeObserver.disconnect()
           spawnObserver.disconnect()
           board.removeEventListener('pointerdown', onPointerDown)
-          board.removeEventListener('click', onBlockClick)
-          board.removeEventListener('keydown', onBlockKey)
           doc.removeEventListener('pointermove', onPointerMove, { capture: true })
           doc.removeEventListener('pointerup', finishDrag, { capture: true })
           doc.removeEventListener('pointercancel', finishDrag, { capture: true })
@@ -1371,15 +1197,12 @@ export const view = (model: Model, language: string = 'en', muted: boolean = fal
           h.div([h.Class('magnetic-blocks-actions')], [
             h.button([h.Class(`btn btn-primary magnetic-blocks-spawn${model.spawnId > 0 ? ' magnetic-blocks-spawn--active' : ''}`), h.OnClick(SpawnBlocks()), h.Key(model.spawnId.toString())], [t('magneticBlocksSpawn', language)]),
             h.button([h.Class('btn btn-secondary magnetic-blocks-remove'), h.OnClick(RemoveBlock()), h.Key(model.removeId.toString())], [t('magneticBlocksRemove', language)]),
-            h.button([h.Class('btn btn-secondary magnetic-blocks-center'), h.Attribute('type', 'button'), h.OnClick(CenterView())], [t('magneticBlocksCenter', language)]),
           ]),
         ]),
         h.div([
           h.Class('magnetic-blocks-board'),
           h.Attribute('data-magnetic-spawn-id', model.spawnId.toString()),
           h.Attribute('data-magnetic-remove-id', model.removeId.toString()),
-          h.Attribute('data-magnetic-center-id', model.centerId.toString()),
-          h.Attribute('data-multitouch-owned', 'true'),
           h.Attribute('data-magnetic-break-speed', model.breakSpeed.toString()),
           h.Attribute('data-magnetic-muted', muted.toString()),
           h.Attribute('data-magnetic-speech-rate', String(speech.rate ?? '')),
@@ -1387,7 +1210,7 @@ export const view = (model: Model, language: string = 'en', muted: boolean = fal
           h.Attribute('data-magnetic-language', speech.lang ?? language),
           h.OnMount({ name: 'magneticBlocks', f: mountMagneticBlocks }),
         ], []),
-        h.p([h.Class('magnetic-blocks-key')], [t('magneticBlocksTap', language)]),
+        h.p([h.Class('magnetic-blocks-key')], ['Same-sized colour = one magnetic shape. Snap blocks edge-to-edge!']),
       ]),
     ],
   )

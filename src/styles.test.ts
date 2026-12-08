@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { LANDING_GAME_COUNT } from './pages/landing'
-import { EarlyLearningGame, EarlyLearningRoom } from './games/earlyLearningCatalogue'
 
 const srcDir = dirname(fileURLToPath(import.meta.url))
 const stylesEntryPath = join(srcDir, 'styles.css')
@@ -32,12 +31,10 @@ const stylesEntry = readFileSync(stylesEntryPath, 'utf8')
 const NON_GAME_OVERHEAD = { lines: 800, bytes: 15000, gzip: 5000 }
 const PER_GAME_CONTRIBUTION = { lines: 210, bytes: 6000, gzip: 1100 }
 
-// A room is one landing card but budgets for each of its playable activities.
-const playableActivityCount = LANDING_GAME_COUNT - EarlyLearningRoom.literals.length + EarlyLearningGame.literals.length
 const appWideStylesheetBudget = {
-  lines: NON_GAME_OVERHEAD.lines + playableActivityCount * PER_GAME_CONTRIBUTION.lines,
-  bytes: NON_GAME_OVERHEAD.bytes + playableActivityCount * PER_GAME_CONTRIBUTION.bytes,
-  gzipBytes: NON_GAME_OVERHEAD.gzip + playableActivityCount * PER_GAME_CONTRIBUTION.gzip,
+  lines: NON_GAME_OVERHEAD.lines + LANDING_GAME_COUNT * PER_GAME_CONTRIBUTION.lines,
+  bytes: NON_GAME_OVERHEAD.bytes + LANDING_GAME_COUNT * PER_GAME_CONTRIBUTION.bytes,
+  gzipBytes: NON_GAME_OVERHEAD.gzip + LANDING_GAME_COUNT * PER_GAME_CONTRIBUTION.gzip,
 }
 
 const readSourceFiles = (dir: string): string[] =>
@@ -109,10 +106,15 @@ describe('styles.css invariants', () => {
     expect(styles.match(/(?:^|\n)\.character-lab-piece\s*\{([^}]*)\}/)?.[1]).toContain('touch-action: none')
     expect(cssRule('.character-lab-drop')).toContain('touch-action: manipulation')
     expect(cssRule('.character-lab-palette')).toContain('flex-direction: column')
-    const paletteControls = cssRule('.character-lab-toolbar, .character-lab-actions, .character-lab-characters, .character-lab-radicals')
-    expect(paletteControls).toContain('flex-wrap: wrap')
-    expect(paletteControls).not.toContain('overflow')
-    expect(cssRule('.character-lab-card')).toContain('minmax(220px, 1fr)')
+    expect(cssRule('.character-lab-toolbar, .character-lab-actions, .character-lab-characters')).toContain('flex-wrap: wrap')
+    expect(cssRule('.character-lab-radicals')).toContain('overflow-y: auto')
+    expect(cssRule('.character-lab-radicals')).toContain('touch-action: pan-y')
+    expect(cssRule('.character-lab-radicals')).toContain('-webkit-overflow-scrolling: touch')
+    expect(cssRule('.character-lab-card')).toContain('minmax(0, 1fr)')
+    expect(cssRule('.character-lab-card')).toContain('overflow: hidden')
+    expect(cssRule('body:has(.character-lab-page), .app:has(.character-lab-page)')).toContain('height: 100dvh')
+    expect(cssRule('.character-lab-divider')).toContain('border-top: 1px solid')
+    expect(cssRule('.character-lab-actions .character-lab-random')).toContain('font-weight: 800')
     expect(cssRule('.character-lab-forms')).toContain('pointer-events: none')
     expect(cssRule('.character-lab-forms')).toContain('position: absolute')
     expect(cssRule('.character-lab-search')).toContain('font-size: 1rem')

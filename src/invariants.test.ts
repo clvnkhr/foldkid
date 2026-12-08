@@ -10,14 +10,10 @@ import * as Bubbles from './games/bubbles'
 import * as Bubbles3d from './games/bubbles3d'
 import * as ChineseHandwriting from './games/chineseHandwriting'
 import * as CharacterLab from './games/characterLab'
-import * as MagneticBlocks from './games/magneticBlocks'
 import * as Handwriting from './games/handwriting'
 import * as DotShapes from './games/dotShapes'
 import * as ShapeMatch from './games/shapeMatch'
 import * as PicnicBasket from './games/picnicBasket'
-import * as EarlyLearning from './games/earlyLearning'
-import * as Storybook from './games/storybook'
-import * as ReadingLessons from './games/readingLessons'
 import { HANDWRITING_LETTERS, HANDWRITING_NUMBERS, HANDWRITING_WORDS } from './games/handwritingPaths'
 import { BUBBLE3D_SHAPES } from './games/bubbles3dShapes'
 import * as Counter from './games/counter'
@@ -261,7 +257,7 @@ describe('codebase invariants', () => {
     const piece = { id: 0, character: '木', atoms: ['木'], x: .5, y: .1, vx: 0, vy: 0, angle: 0, spin: 0, delay: 0 }
     const pendingJoin = { request: 1, ids: [0, 1], x: .5, y: .5, vx: 0, vy: 0, angle: 0, revision: 0 }
     expect(Option.isSome(S.decodeUnknownOption(CharacterLab.Model)({ ...initial, pieces: [piece] }))).toBe(true)
-    for (const invalid of [{ ...initial, revision: '0' }, { ...initial, combinerPage: '0' }, { ...initial, query: 1 }, { ...initial, joinRequest: '0' }, { ...initial, joining: 1 }, { ...initial, pieces: [{ ...piece, id: '0' }] },
+    for (const invalid of [{ ...initial, revision: '0' }, { ...initial, query: 1 }, { ...initial, joinRequest: '0' }, { ...initial, joining: 1 }, { ...initial, pieces: [{ ...piece, id: '0' }] },
       { ...initial, joining: [{ ...pendingJoin, request: '1' }] }, { ...initial, joining: [{ ...pendingJoin, ids: [0, '1'] }] },
       { ...initial, joining: [{ ...pendingJoin, angle: '0' }] }, { ...initial, joining: [{ ...pendingJoin, revision: '0' }] },
       { ...initial, pieces: [{ ...piece, character: 1 }] }, { ...initial, pieces: [{ ...piece, angle: '0' }] },
@@ -280,17 +276,6 @@ describe('codebase invariants', () => {
       { _tag: 'CharacterLabCollidedGroup', ids: [0, 1, 2], x: .5, y: .5, vx: 0, vy: 0, angle: 0, revision: '0' },
       { _tag: 'CharacterLabTappedPiece', id: 0, x: .5, y: .5, vx: 0, vy: 0, angle: 0, revision: '0' },
     ]) expect(Option.isNone(S.decodeUnknownOption(Main.Message)(invalid))).toBe(true)
-  })
-
-  it('rejects malformed Magnetic Blocks camera requests and group counts at schema boundaries', () => {
-    const invalid = { ...MagneticBlocks.init, centerId: '0' }
-    expect(Option.isNone(S.decodeUnknownOption(MagneticBlocks.Model)(invalid))).toBe(true)
-    expect(Option.isNone(S.decodeUnknownOption(Main.Model)({ ...Main.init()[0], magneticBlocks: invalid }))).toBe(true)
-    for (const invalid of [
-      { count: '6', rectangle: null },
-      { count: 6, rectangle: { rows: '2', columns: 3 } },
-      { count: 6, rectangle: { rows: 2 } },
-    ]) expect(Option.isNone(S.decodeUnknownOption(Main.Message)({ _tag: 'MagneticBlocksTappedGroup', ...invalid }))).toBe(true)
   })
 
   it('every 3D shape has a localized name and valid schema identity', () => {
@@ -323,13 +308,9 @@ describe('codebase invariants', () => {
       ['Handwriting', Handwriting.Model, Handwriting.init()],
       ['Chinese Handwriting', ChineseHandwriting.Model, ChineseHandwriting.init()],
       ['Character Lab', CharacterLab.Model, CharacterLab.init()],
-      ['Magnetic Blocks', MagneticBlocks.Model, MagneticBlocks.init],
       ['Dot Shapes', DotShapes.Model, DotShapes.init()],
       ['Shape Match', ShapeMatch.Model, ShapeMatch.init()],
       ['Picnic Basket', PicnicBasket.Model, PicnicBasket.init()],
-      ['Early Learning', EarlyLearning.Model, EarlyLearning.init()],
-      ['Storybook', Storybook.Model, Storybook.init],
-      ['Reading Lessons', ReadingLessons.Model, ReadingLessons.init],
       ['ColorMixing', ColorMixing.Model, ColorMixing.init()],
       ['SequenceWords', SequenceWords.Model, SequenceWords.init()],
       ['Tarot', Tarot.Model, Tarot.init()],
@@ -388,8 +369,6 @@ describe('codebase invariants', () => {
       ['Picnic Basket memory', Main.Message, { _tag: 'PicnicBasketSetRemember', remember: 'yes' }],
       ['Picnic Basket repeat token', Main.Message, { _tag: 'PicnicBasketRepeatOrder', round: 0, token: '1' }],
       ['Picnic Basket feedback round', Main.Message, { _tag: 'PicnicBasketFeedbackFinished', round: '0', token: 1 }],
-      ['Early Learning unknown room', Main.Message, { _tag: 'ClickedEarlyLearning', room: 'unknown' }],
-      ['Early Learning malformed step', Main.Message, { _tag: 'EarlyLearningPicked', room: 'pond', round: 0, step: .5, choice: '1' }],
       ['Shape Match index', Main.Message, { _tag: 'ShapeMatchPickHome', index: '0', round: 0, token: 0 }],
       ['Shape Match round', Main.Message, { _tag: 'ShapeMatchPickHome', index: 0, round: '0', token: 0 }],
       ['Shape Match mode', Main.Message, { _tag: 'ShapeMatchSetMode', mode: 'expert' }],
@@ -416,15 +395,7 @@ describe('codebase invariants', () => {
       ['Memory card id', Memory.Message, { _tag: 'MemoryClickedCard', id: '0' }],
       ['MusicBox song index', MusicBox.Message, { _tag: 'MusicBoxToggleSongVisibility', index: '1' }],
       ['Growing Numbers choice', GrowingNumbers.Message, { _tag: 'GrowingNumbersChooseGrowth', amount: '1' }],
-      ['Growing Numbers crop', Main.Message, { _tag: 'GrowingNumbersTendCrop', crop: 'unknown' }],
-      ['Growing Numbers planting amount', Main.Message, { _tag: 'GrowingNumbersSetGardenAmount', amount: 4 }],
       ['Shape Workshop piece', ShapeWorkshop.Message, { _tag: 'ShapeWorkshopTapPiece', index: '0' }],
-      ['Storybook selection', Main.Message, { _tag: 'StorybookOpened', book: 'unknown', revision: 0 }],
-      ['Storybook turn', Main.Message, { _tag: 'StorybookTurned', direction: 'next', revision: 0.5 }],
-      ['Reading Lesson index', Main.Message, { _tag: 'ReadingLessonsSelected', lesson: '1', revision: 0 }],
-      ['Reading Lesson collection', Main.Message, { _tag: 'ReadingLessonsCollectionSelected', collection: 'unknown', revision: 0 }],
-      ['Reading Lesson pointing target', Main.Message, { _tag: 'ReadingLessonsPointed', row: 0, word: '1', revision: 0 }],
-      ['Reading Lesson outcome', Main.Message, { _tag: 'ReadingLessonsSettled', outcome: 'unknown', revision: 0 }],
       ['Main nested FindIt message', Main.Message, { _tag: 'FindItSetEmojiPackEnabled', key: 'space', value: true }],
     ] as const
 

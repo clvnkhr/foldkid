@@ -64,7 +64,7 @@ const localPoint = (svg: SVGSVGElement, client: ClientPoint): HandwritingPoint |
   return { x: viewBox.x + (client.clientX - rect.left - offsetX) / scale, y: viewBox.y + (client.clientY - rect.top - offsetY) / scale }
 }
 
-/** Keep each finger's samples together while native touch can adopt either event order. */
+/** One semantic stroke per finger; native touch can adopt either event order. */
 export const createHandwritingRuntime = (svg: SVGSVGElement, handlers: HandwritingHandlers): (() => void) => {
   const document = svg.ownerDocument
   const window = document.defaultView

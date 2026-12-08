@@ -12,9 +12,6 @@ interface Body extends CharacterLabBody {
   readonly originalLeft: string
   readonly originalTop: string
   readonly originalTransform: string
-  paintedX?: number
-  paintedY?: number
-  paintedAngle?: number
 }
 interface ClientPoint { readonly clientX: number; readonly clientY: number }
 interface ContactGraph {
@@ -98,10 +95,6 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
   }
   const cancelAll = (): void => { for (const key of [...contacts.keys()]) removeContact(key, true); nativeOwners.clear() }
   const paint = (body: Body): void => {
-    if (body.x === body.paintedX && body.y === body.paintedY && body.angle === body.paintedAngle) return
-    body.paintedX = body.x
-    body.paintedY = body.y
-    body.paintedAngle = body.angle
     body.element.style.transform = `translate3d(${body.x - body.r}px,${body.y - body.r}px,0) rotate(${body.angle}rad)`
   }
   const restoreStyles = (body: Body): void => {
@@ -121,7 +114,6 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
       if (height > 0) body.y *= nextHeight / height
       const diameter = body.element.offsetWidth || body.r * 2
       body.r = bounded(diameter / 2, 16, 64)
-      body.paintedX = undefined
       constrainCharacterLabBody(body, nextWidth, nextHeight)
     }
     width = nextWidth
@@ -142,7 +134,6 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
     measure()
     if (width <= 0 || height <= 0) return
     const present = new Set<number>()
-    const adopted: Body[] = []
     for (const element of stage.querySelectorAll<HTMLElement>('.character-lab-piece[data-character-lab-id]')) {
       const id = numberAttribute(element, 'data-character-lab-id', -1)
       const character = element.getAttribute('data-character-lab-character')
@@ -150,6 +141,7 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
       present.add(id)
       const old = bodies.get(id)
       if (old?.element === element && old.character === character) continue
+      if (old) for (const [key, contact] of contacts) if (contact.body === old) removeContact(key, true)
       const diameter = element.offsetWidth || element.getBoundingClientRect().width || 64
       const body: Body = {
         id, character, element, r: bounded(diameter / 2, 16, 64), held: false,
@@ -165,7 +157,11 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
         readyAt: now() + bounded(numberAttribute(element, 'data-merge-delay', 0), 0, 5000),
       }
       constrainCharacterLabBody(body, width, height)
-      adopted.push(body)
+      bodies.set(id, body)
+      element.style.left = '0px'
+      element.style.top = '0px'
+      pending.delete(id)
+      paint(body)
     }
     for (const [id, body] of bodies) if (!present.has(id)) {
       for (const [key, contact] of contacts) if (contact.body === body) removeContact(key, true)
@@ -173,23 +169,6 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
       bodies.delete(id)
       pending.delete(id)
     }
-    // Read all incoming sizes before writing any transforms. A batch of drops
-    // or a large split should only require one layout to measure its new tiles.
-    for (const body of adopted) {
-      const old = bodies.get(body.id)
-      if (old) for (const [key, contact] of contacts) if (contact.body === old) removeContact(key, true)
-      bodies.set(body.id, body)
-      body.element.style.left = '0px'
-      body.element.style.top = '0px'
-      pending.delete(body.id)
-      paint(body)
-    }
-  }
-  const syncInput = (): void => {
-    // Input can arrive before the observer's microtask. Reconcile only when
-    // there are unapplied DOM changes and never scan the stage for unrelated taps.
-    if (!mutationObserver || mutationObserver.takeRecords().length > 0 || width <= 0 || height <= 0) sync()
-    else measure()
   }
   const pieceAt = (target: EventTarget | null): Body | undefined => {
     const element = target instanceof Element ? target.closest<HTMLElement>('.character-lab-piece[data-character-lab-id]') : null
@@ -223,7 +202,7 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
     return contactGraph
   }
   const joinedGroup = (a: Body, b: Body, ax: number, ay: number, time: number): boolean => {
-    if (!handlers.groupCollision || bodies.size < 3) return false
+    if (!handlers.groupCollision) return false
     const patterns = multiJoinPatterns(a.character, b.character)
     if (patterns.length === 0) return false
     const graph = graphFor(a, ax, ay, time)
@@ -247,8 +226,7 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
       counts.set(character, (counts.get(character) ?? 0) + 1)
     }
     for (const pattern of patterns) {
-      // The index orders recipes by length, so nothing after this can fit.
-      if (pattern.parts.length > nearby.length) break
+      if (pattern.parts.length > nearby.length) continue
       let requiredCounts = patternCounts.get(pattern)
       if (!requiredCounts) {
         const frequencies = new Map<string, number>()
@@ -284,7 +262,8 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
     }
     return false
   }
-  const merged = (a: Body, b: Body, time: number, ax = a.x, ay = a.y): boolean => {
+  const merged = (a: Body, b: Body, ax = a.x, ay = a.y): boolean => {
+    const time = now()
     if (width <= 0 || height <= 0 || !canJoin(a, b, time)) return false
     if (joinedGroup(a, b, ax, ay, time)) return true
     if (mergeCharacters(a.character, b.character) === undefined) return false
@@ -301,23 +280,23 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
     const time = now()
     contactGraph = undefined
     for (const other of bodies.values()) {
-      if (!canJoin(body, other, time)) continue
+      if (!canJoin(body, other, time) || mergeCharacters(body.character, other.character) === undefined &&
+        (!handlers.groupCollision || multiJoinPatterns(body.character, other.character).length === 0)) continue
       const t = length === 0 ? 0 : bounded(((other.x - fromX) * dx + (other.y - fromY) * dy) / length, 0, 1)
       const x = fromX + t * dx
       const y = fromY + t * dy
-      if ((other.x - x) ** 2 + (other.y - y) ** 2 > (body.r + other.r) ** 2) continue
-      if (mergeCharacters(body.character, other.character) !== undefined ||
-        (handlers.groupCollision && multiJoinPatterns(body.character, other.character).length > 0)) hits.push({ body: other, t, x, y })
+      if ((other.x - x) ** 2 + (other.y - y) ** 2 <= (body.r + other.r) ** 2) hits.push({ body: other, t, x, y })
     }
     hits.sort((a, b) => a.t - b.t)
-    for (const hit of hits) if (merged(body, hit.body, time, hit.x, hit.y)) break
+    for (const hit of hits) if (merged(body, hit.body, hit.x, hit.y)) break
   }
   const sameStart = (contact: Contact, body: Body, point: ClientPoint, time: number): boolean => contact.body === body &&
     Math.abs(contact.startedAt - time) <= 40 && Math.min(Math.hypot(contact.startX - point.clientX, contact.startY - point.clientY), Math.hypot(contact.x - point.clientX, contact.y - point.clientY)) <= 1
-  const start = (key: string, point: ClientPoint, body: Body, time: number, touchPointer: boolean, captureId?: number): boolean => {
-    if (contacts.has(key) || body.held || !Number.isFinite(time) || width <= 0 || height <= 0) return false
+  const start = (key: string, point: ClientPoint, target: EventTarget | null, time: number, touchPointer: boolean, captureId?: number): boolean => {
+    sync()
+    const body = pieceAt(target)
     const position = local(point)
-    if (!position) return false
+    if (!body || !position || contacts.has(key) || body.held || !Number.isFinite(time) || width <= 0 || height <= 0) return false
     const contact: Contact = {
       body, revision, startedAt: time, startX: point.clientX, startY: point.clientY,
       x: point.clientX, y: point.clientY, offsetX: position.x - body.x, offsetY: position.y - body.y,
@@ -333,12 +312,10 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
     return true
   }
   const move = (key: string, point: ClientPoint, time: number, sample = true): boolean => {
-    if (!contacts.has(key)) return false
-    syncInput()
+    sync()
     const contact = contacts.get(key)
-    if (!contact || !Number.isFinite(time) || time < contact.time || contact.revision !== revision) return false
     const position = local(point)
-    if (!position) return false
+    if (!contact || !position || !Number.isFinite(time) || time < contact.time || contact.revision !== revision) return false
     const body = contact.body
     const fromX = body.x
     const fromY = body.y
@@ -371,8 +348,7 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
     handlers.tapped(body.id, revision, bounded(body.x / width, 0, 1), bounded(body.y / height, 0, 1), body.vx, body.vy, body.angle)
   }
   const finish = (key: string, point: ClientPoint, time: number, cancelled: boolean): boolean => {
-    if (!contacts.has(key)) return false
-    syncInput()
+    sync()
     const contact = contacts.get(key)
     if (!contact) return false
     if (!cancelled) {
@@ -389,14 +365,13 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
   const pointerKey = (id: number): string => `pointer:${id}`
   const down = (event: PointerEvent): void => {
     if (event.button !== 0 || !validId(event.pointerId) || nativeOwners.has(event.pointerId)) return
-    syncInput()
+    sync()
     const body = pieceAt(event.target)
-    if (!body) return
-    if (event.pointerType === 'touch') {
+    if (event.pointerType === 'touch' && body) {
       const native = [...contacts].find(([key, contact]) => key.startsWith('touch:') && !contact.paired && sameStart(contact, body, event, event.timeStamp))
       if (native) { native[1].paired = true; nativeOwners.set(event.pointerId, native[0]); event.preventDefault(); return }
     }
-    if (start(pointerKey(event.pointerId), event, body, event.timeStamp, event.pointerType === 'touch', event.pointerType === 'touch' ? undefined : event.pointerId)) event.preventDefault()
+    if (start(pointerKey(event.pointerId), event, event.target, event.timeStamp, event.pointerType === 'touch', event.pointerType === 'touch' ? undefined : event.pointerId)) event.preventDefault()
   }
   const pointerMove = (event: PointerEvent): void => {
     if (nativeOwners.has(event.pointerId)) { event.preventDefault(); return }
@@ -429,11 +404,10 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
     if (handled) event.preventDefault()
   }
   const touchStart = (event: TouchEvent): void => eachTouch(event, (key, point) => {
+    sync()
     if (contacts.has(key)) return false
-    syncInput()
     const body = pieceAt(point.target)
-    if (!body) return false
-    const pointer = [...contacts].find(([key, contact]) => key.startsWith('pointer:') && contact.touchPointer && !contact.paired && sameStart(contact, body, point, event.timeStamp))
+    const pointer = body && [...contacts].find(([key, contact]) => key.startsWith('pointer:') && contact.touchPointer && !contact.paired && sameStart(contact, body, point, event.timeStamp))
     if (pointer) {
       contacts.delete(pointer[0])
       pointer[1].paired = true
@@ -442,12 +416,12 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
       releaseCapture(pointer[1])
       return true
     }
-    return start(key, point, body, event.timeStamp, false)
+    return start(key, point, point.target, event.timeStamp, false)
   })
   const touchMove = (event: TouchEvent): void => eachTouch(event, (key, point) => move(key, point, event.timeStamp))
   const touchFinish = (event: TouchEvent): void => eachTouch(event, (key, point) => finish(key, point, event.timeStamp, event.type !== 'touchend'))
   const click = (event: MouseEvent): void => {
-    syncInput()
+    sync()
     const body = pieceAt(event.target)
     if (!body) return
     const releasedAt = recent.get(body.element)
@@ -487,10 +461,9 @@ export const createCharacterLabRuntime = (stage: HTMLElement, handlers: Characte
     accumulator = Math.min(accumulator + Math.max(0, Math.min(.08, (time - lastTime) / 1000)), CHARACTER_LAB_FIXED_STEP * 8)
     lastTime = time
     const active = [...bodies.values()]
-    const contactTime = now()
     while (accumulator >= CHARACTER_LAB_FIXED_STEP) {
       contactGraph = undefined
-      if (width > 0 && height > 0) stepCharacterLabPhysics(active, width, height, CHARACTER_LAB_FIXED_STEP, (a, b) => merged(a as Body, b as Body, contactTime))
+      if (width > 0 && height > 0) stepCharacterLabPhysics(active, width, height, CHARACTER_LAB_FIXED_STEP, (a, b) => merged(a as Body, b as Body))
       accumulator -= CHARACTER_LAB_FIXED_STEP
     }
     for (const body of active) paint(body)
