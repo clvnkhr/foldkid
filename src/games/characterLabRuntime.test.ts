@@ -95,6 +95,36 @@ const pose = (piece: HTMLElement) => {
 }
 
 describe('Character Lab physics runtime', () => {
+  it('leaves stage reconciliation and layout untouched during fast touches on palette controls', () => {
+    const { stage, handlers } = fixture()
+    const reconcile = vi.spyOn(stage, 'querySelectorAll')
+    const measure = vi.spyOn(stage, 'getBoundingClientRect')
+    const paletteButton = document.createElement('button')
+    document.body.append(paletteButton)
+    for (let id = 1; id <= 8; id++) {
+      const point = { identifier: id, target: paletteButton, clientX: 30, clientY: 20 }
+      pointer(paletteButton, 'pointerdown', id, 30, 20)
+      native(paletteButton, 'touchstart', [point])
+      pointer(paletteButton, 'pointermove', id, 31, 21)
+      native(paletteButton, 'touchmove', [point])
+      pointer(paletteButton, 'pointerup', id, 31, 21)
+      native(paletteButton, 'touchend', [point])
+    }
+    expect(handlers.tapped).not.toHaveBeenCalled()
+    expect(reconcile).not.toHaveBeenCalled()
+    expect(measure).not.toHaveBeenCalled()
+  })
+
+  it('adopts a new piece on its first tap before the mutation observer callback', () => {
+    const { add, stage, handlers } = fixture()
+    const reconcile = vi.spyOn(stage, 'querySelectorAll')
+    const added = add({ id: 1, character: '水', x: .6, y: .22 })
+    pointer(added, 'pointerdown', 2, 310, 130)
+    pointer(document, 'pointerup', 2, 310, 130)
+    expect(reconcile).toHaveBeenCalledOnce()
+    expect(handlers.tapped).toHaveBeenCalledExactlyOnceWith(1, 7, .6, .22, 0, 0, .2)
+  })
+
   it('adopts authored normalized spawns and paints gravity and rotation without double offsets', () => {
     const { pieces } = fixture()
     const piece = pieces.get(0)!

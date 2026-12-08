@@ -1,6 +1,7 @@
 import { Effect, Fiber, Stream } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { Scene, Story } from 'foldkit/test'
+import * as Audio from '../audio'
 import * as Counter from './counter'
 import { numberToWord, parseBallCount, parseBallFontSize } from './counter'
 
@@ -535,6 +536,46 @@ describe('counter ball dragging', () => {
     return [Number(match[1]), Number(match[2])]
   }
 
+  it('shows a new ball on the next frame even during repeated taps and after a sign change', async () => {
+    const parent = document.createElement('div')
+    parent.setAttribute('data-count', '0')
+    parent.getBoundingClientRect = () => new DOMRect(0, 0, 400, 280)
+    document.body.appendChild(parent)
+    let frame: FrameRequestCallback | undefined
+    const raf = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => {
+      frame = callback
+      return 1
+    })
+    const fiber = Effect.runFork(Stream.runDrain(Counter.mountCounterBalls(parent)))
+    const rendered = () => [...parent.querySelectorAll<HTMLElement>('.ball')]
+
+    try {
+      await vi.waitFor(() => expect(frame).toBeDefined())
+      let now = performance.now()
+      frame!(now)
+      for (const count of [1, 2, 3, 4, 5]) {
+        parent.dataset.count = String(count)
+        await new Promise(resolve => setTimeout(resolve, 0))
+        frame!(now += 16)
+        expect(rendered()).toHaveLength(count)
+      }
+
+      // Contacts in one render may take the count across zero before a paint.
+      for (const ball of rendered()) ball.getBoundingClientRect = () => { throw new Error('Ball removal must not read layout') }
+      parent.dataset.count = '-1'
+      parent.dataset.fontsize = '20'
+      await new Promise(resolve => setTimeout(resolve, 0))
+      frame!(now += 16)
+      expect(rendered()).toHaveLength(1)
+      expect(rendered()[0]?.classList.contains('neg')).toBe(true)
+      expect(rendered()[0]?.style.width).toBe('180px')
+    } finally {
+      await Effect.runPromise(Fiber.interrupt(fiber))
+      raf.mockRestore()
+      parent.remove()
+    }
+  })
+
   it('lets a mouse pick up, move, and drop a ball', async () => {
     const parent = document.createElement('div')
     parent.setAttribute('data-count', '1')
@@ -749,13 +790,14 @@ describe('counter wall reflection', () => {
 })
 
 describe('counter button touch controls', () => {
-  const touch = (target: HTMLElement, type: string, identifier: number, timeStamp: number): Event => {
+  const touch = (target: HTMLElement, type: string, identifier: number, timeStamp: number, trusted = false): Event => {
     const point = { identifier, target, clientX: 20, clientY: 20 } as unknown as Touch
     const event = new Event(type, { bubbles: true, cancelable: true })
     Object.defineProperties(event, {
       changedTouches: { value: { length: 1, item: (index: number) => index === 0 ? point : null } },
       timeStamp: { value: timeStamp },
     })
+    if (trusted) Object.defineProperty(event, 'isTrusted', { value: true })
     target.dispatchEvent(event)
     return event
   }
@@ -765,6 +807,40 @@ describe('counter button touch controls', () => {
     Object.defineProperty(event, 'timeStamp', { value: timeStamp })
     button.dispatchEvent(event)
   }
+
+  it('offers the same localized number on pointer and native releases without repeating the action', async () => {
+    const root = document.createElement('div')
+    root.dataset.counterCount = '4'
+    root.dataset.counterLanguage = 'fr'
+    root.innerHTML = '<button data-counter-button="inc">+1</button><button data-counter-button="dec">-1</button><button data-counter-reset>Reset</button>'
+    document.body.append(root)
+    const [increment, decrement, reset] = [...root.querySelectorAll<HTMLElement>('button')]
+    const cues: unknown[] = []
+    const messages: Counter.Message[] = []
+    const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(cue => { cues.push(cue?.()) })
+    const fiber = Effect.runFork(Stream.runForEach(Counter.mountCounterPresses(root), message => Effect.sync(() => { messages.push(message) })))
+    try {
+      await tick()
+      pointer(increment!, 'pointerdown', 7, 100)
+      touch(increment!, 'touchstart', 3, 110)
+      expect(cues).toEqual([])
+      pointer(increment!, 'pointerup', 7, 150)
+      root.dataset.counterCount = '5'
+      touch(increment!, 'touchend', 3, 151, true)
+      increment!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+      await tick()
+      expect(messages.filter(message => message._tag === 'CounterPressedIncrement')).toHaveLength(1)
+      expect(cues).toEqual([{ text: 'cinq', lang: 'fr' }, { text: 'cinq', lang: 'fr' }])
+      decrement!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }))
+      expect(cues.at(-1)).toEqual({ text: 'quatre', lang: 'fr' })
+      reset!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }))
+      expect(cues.at(-1)).toEqual({ text: 'zéro', lang: 'fr' })
+    } finally {
+      await Effect.runPromise(Fiber.interrupt(fiber))
+      warm.mockRestore()
+      root.remove()
+    }
+  })
 
   it('finishes each finger with its own hold duration while another finger stays held', async () => {
     const root = document.createElement('div')

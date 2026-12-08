@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import { afterSpeechWarmup, playTone } from './audio'
+import { hasNativeSpeech, isAppleMobile, queueMobileSpeech, stopMobileSpeech } from './mobileSpeech'
 
 export const DEFAULT_SPEECH_RATE = 0.85
 export const DEFAULT_SPEECH_PITCH = 1.1
@@ -27,20 +28,13 @@ export const findVoice = (lang: string): SpeechSynthesisVoice | undefined => {
   } catch { return undefined }
 }
 
-const useMobilePlaybackSession = (): void => {
-  try {
-    const nav = navigator as Navigator & { audioSession?: { type: string } }
-    const appleMobile = /iPhone|iPad|iPod/.test(nav.userAgent) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1)
-    // iPadOS can advertise a desktop user agent. Spoken feedback is media playback.
-    if (appleMobile && nav.audioSession && ['auto', 'ambient'].includes(nav.audioSession.type)) {
-      nav.audioSession.type = 'playback'
-    }
-  } catch { /* AudioSession support varies by browser. */ }
-}
-
 let currentSpeech: { synth: SpeechSynthesis; owner?: symbol; submitted: boolean } | undefined
 
 export const stopSpeech = (owner: symbol): void => {
+  if (isAppleMobile() || hasNativeSpeech()) {
+    stopMobileSpeech(owner)
+    return
+  }
   const request = currentSpeech
   if (request?.owner !== owner) return
   currentSpeech = undefined
@@ -48,17 +42,21 @@ export const stopSpeech = (owner: symbol): void => {
 }
 
 export const speakNow = (text: string, options?: SpeechOptions, owner?: symbol): void => {
+  const app = globalThis.document?.querySelector('[data-speech-context]')
+  const context = app?.getAttribute('data-speech-context')
+  const valid = () => !app || (app.isConnected && app.getAttribute('data-speech-context') === context)
+  if (isAppleMobile() || hasNativeSpeech()) {
+    queueMobileSpeech({ text, options: withSpeechDefaults(options), owner, valid })
+    return
+  }
   const synth = getSpeechSynthesis()
   if (!synth || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
   const request = { synth, owner, submitted: false }
-  const app = globalThis.document?.querySelector('[data-speech-context]')
-  const context = app?.getAttribute('data-speech-context')
-  const isCurrent = () => currentSpeech === request && (!app || (app.isConnected && app.getAttribute('data-speech-context') === context))
+  const isCurrent = () => currentSpeech === request && valid()
   currentSpeech = request
   afterSpeechWarmup(synth, () => {
     if (!isCurrent()) return
     try {
-      useMobilePlaybackSession()
       if (synth.speaking || synth.pending || synth.paused) synth.cancel()
       if (synth.paused) synth.resume()
       const lang = options?.lang ?? 'en'
@@ -82,6 +80,12 @@ export const speakNow = (text: string, options?: SpeechOptions, owner?: symbol):
     } catch { /* Some browsers expose speech but reject playback. */ }
   })
 }
+
+const withSpeechDefaults = (options?: SpeechOptions): SpeechOptions => ({
+  rate: options?.rate ?? DEFAULT_SPEECH_RATE,
+  pitch: options?.pitch ?? DEFAULT_SPEECH_PITCH,
+  lang: options?.lang ?? 'en',
+})
 
 // Gesture handlers call warmAudio() synchronously before this Command runs.
 export const speak = <Msg>(

@@ -57,11 +57,15 @@ const validId = (id: number): boolean => Number.isSafeInteger(id) && id >= 0
 const validPose = (pose: { x: number; y: number; vx: number; vy: number; angle: number }): boolean =>
   [pose.x, pose.y, pose.vx, pose.vy, pose.angle].every(Number.isFinite) && pose.x >= 0 && pose.x <= 1 && pose.y >= 0 && pose.y <= 1 &&
   Math.abs(pose.vx) <= 6000 && Math.abs(pose.vy) <= 6000 && Math.abs(pose.angle) < 100000
+const pronounce = (character: string, speech: SpeechOptions): Command.Command<Message> => ({
+  name: 'CharacterLabSpeakCharacter',
+  effect: Effect.sync(() => speakNow(character, { ...speech, lang: 'zh-CN' }))
+    .pipe(Effect.as(CharacterSpoken()), Effect.catchCause(() => Effect.succeed(CharacterSpoken()))),
+})
 const feedback = (kind: 'Drop' | 'Merge' | 'Split', character: string, muted: boolean, speech: SpeechOptions): ReadonlyArray<Command.Command<Message>> => muted ? [] : [
   { name: `CharacterLabPlay${kind}Sound`, effect: (kind === 'Merge' ? chime(SoundPlayed()) : kind === 'Split' ? pop(SoundPlayed()) : click(SoundPlayed())).effect
     .pipe(Effect.catchCause(() => Effect.succeed(SoundPlayed()))) },
-  { name: 'CharacterLabSpeakCharacter', effect: Effect.sync(() => { speakNow(character, { ...speech, lang: 'zh-CN' }); return CharacterSpoken() })
-    .pipe(Effect.catchCause(() => Effect.succeed(CharacterSpoken()))) },
+  pronounce(character, speech),
 ]
 const drop = (model: Model, input: string, muted: boolean, speech: SpeechOptions): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   const character = canonicalCharacter(input)
@@ -159,7 +163,8 @@ export const update = (model: Model, message: Message, _language: string, muted:
       if (msg.revision !== model.revision || !validId(msg.id) || !validPose(msg)) return [model, []]
       if (model.joining.some(join => join.ids.includes(msg.id))) return [model, []]
       const piece = model.pieces.find(piece => piece.id === msg.id)
-      if (!piece || piece.atoms.length < 2) return [model, []]
+      if (!piece) return [model, []]
+      if (piece.atoms.length < 2) return [model, muted ? [] : [pronounce(canonicalCharacter(piece.character), speech)]]
       const parts = piece.atoms.map(canonicalCharacter)
       const count = parts.length
       const children = parts.map((character, index): Piece => {
@@ -196,7 +201,9 @@ const colorVariables = (character: string): Record<string, string> => {
 }
 export const view = (model: Model, language: string, _muted: boolean) => {
   const h = html<Message>()
-  const number = new Intl.NumberFormat(normalizeLanguage(language))
+  const locale = normalizeLanguage(language)
+  const number = new Intl.NumberFormat(locale)
+  const components = new Intl.ListFormat(locale, { style: 'short', type: 'conjunction' })
   const start = model.palettePage * CHARACTER_LAB_PALETTE_PAGE_SIZE
   const palette = selectCharacterPalette(model.query)
   const combiners = selectCharacterCombiners(model.query)
@@ -204,15 +211,19 @@ export const view = (model: Model, language: string, _muted: boolean) => {
   const combinerPages = Math.ceil(combiners.length / CHARACTER_LAB_COMBINERS_PER_PAGE)
   const palettePages = Math.ceil(palette.length / CHARACTER_LAB_PALETTE_PAGE_SIZE)
   const remaining = MAX_CHARACTER_LAB_PIECES - materialCount(model)
-  const available = remaining > 0 && dropChoices.some(character => characterComponentCount(character) <= remaining)
+  const canDrop = (character: string): boolean => {
+    const size = characterComponentCount(character)
+    return size > 0 && size <= remaining
+  }
+  const available = remaining > 0 && dropChoices.some(canDrop)
   const dropButton = (character: string) => {
     const forms = radicalForms(character)
-    const relationship = forms.length > 0 ? tf('characterLabRadicalForms', language, character,
-      new Intl.ListFormat(normalizeLanguage(language), { style: 'short', type: 'conjunction' }).format([...forms])) : ''
+    const relationship = forms.length > 0 ? tf('characterLabRadicalForms', language, character, components.format(forms)) : ''
     return h.button([
       h.Class('character-lab-drop'), h.Key(`character-lab-drop-${character}`), h.Attribute('type', 'button'), h.Attribute('lang', 'zh-CN'),
       h.Attribute('aria-label', tf('characterLabDrop', language, character)), h.Attribute('aria-description', relationship), h.Attribute('title', relationship),
-      h.Disabled(!fits(model, character)), h.Style(colorVariables(character)), h.OnClick(DroppedCharacter({ character })),
+      h.Attribute('data-gesture-speech', canonicalCharacter(character)), h.Attribute('data-gesture-speech-language', 'zh-CN'),
+      h.Disabled(!canDrop(character)), h.Style(colorVariables(character)), h.OnClick(DroppedCharacter({ character })),
     ], [h.span([h.Class('character-lab-drop-glyph'), h.AriaHidden(true)], [character]),
       ...(forms.length > 0 ? [h.span([h.Class('character-lab-forms'), h.AriaHidden(true), h.Attribute('dir', 'ltr')], [forms[0]!])] : []),
     ])
@@ -229,10 +240,10 @@ export const view = (model: Model, language: string, _muted: boolean) => {
   }
   const event = model.lastEvent
   const description = event?.kind === 'merged' ? (event.parts.length > 2
-    ? tf('characterLabGroupMerged', language, new Intl.ListFormat(normalizeLanguage(language), { style: 'long', type: 'conjunction' }).format([...event.parts]), event.result)
+    ? tf('characterLabGroupMerged', language, new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(event.parts), event.result)
     : tf('characterLabMerged', language, event.first, event.second, event.result)) : event?.kind === 'split'
-    ? tf('characterLabSplit', language, event.first, new Intl.ListFormat(normalizeLanguage(language), { style: 'short', type: 'conjunction' }).format([...event.parts]))
-    : materialCount(model) >= MAX_CHARACTER_LAB_PIECES ? t('characterLabFull', language) : tf('characterLabCount', language, number.format(model.pieces.length))
+    ? tf('characterLabSplit', language, event.first, components.format(event.parts))
+    : remaining <= 0 ? t('characterLabFull', language) : tf('characterLabCount', language, number.format(model.pieces.length))
   return h.div([h.Class('page character-lab-page'), h.Attribute('data-multitouch-scroll', 'true')], [h.div([h.Class('card character-lab-card')], [
     h.div([h.Class('character-lab-toolbar')], [
       h.h1([h.Class('title')], [t('characterLabTitle', language)]),

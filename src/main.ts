@@ -688,7 +688,7 @@ const updateCounter = (
   message: Counter.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   const [next, cmds] = Counter.update(model.counter, message, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch })
-  return [{ ...model, counter: next }, cmds]
+  return [next === model.counter ? model : { ...model, counter: next }, cmds]
 }
 
 const updateFindIt = (
@@ -737,7 +737,7 @@ const updateChineseHandwriting = (
 const updateCharacterLab = (model: Model, message: CharacterLab.Message): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   if (model.page._tag !== 'PageCharacterLab') return [model, []]
   const [next, commands] = CharacterLab.update(model.characterLab, message, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch })
-  return [{ ...model, characterLab: next }, commands]
+  return [next === model.characterLab ? model : { ...model, characterLab: next }, commands]
 }
 
 const updateColorMixing = (model: Model, message: ColorMixing.Message): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
@@ -1541,6 +1541,9 @@ export const update = (
   message: Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   const [updated, commands] = _update(model, message)
+  if (updated === model) {
+    return shouldPersistSettings(message) ? [model, [...commands, persistSettings(model)]] : [model, commands]
+  }
   const interrupted = model.page._tag !== updated.page._tag || (model.showSettings && !updated.showSettings)
   const next = interrupted
     ? { ...updated, landingDragIndex: -1, landingDragSource: null, musicBox: { ...updated.musicBox, dragIndex: -1 } }

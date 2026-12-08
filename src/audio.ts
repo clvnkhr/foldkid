@@ -1,4 +1,5 @@
 import { Effect, MutableRef } from 'effect'
+import { activateMobileSpeech, hasNativeSpeech, isAppleMobile, type GestureSpeechCue } from './mobileSpeech'
 
 const sharedCtx = MutableRef.make<AudioContext | undefined>(undefined)
 let unlockedSpeech: SpeechSynthesis | undefined
@@ -70,8 +71,11 @@ export const resetContext = (): void => {
 }
 
 /** Unlock browser audio and speech while still inside a qualifying gesture. */
-export const warmAudio = (): void => {
-  try { warmSpeech() } catch { /* Speech can be unavailable while Web Audio still works. */ }
+export const warmAudio = (cue?: () => GestureSpeechCue | undefined): void => {
+  try {
+    if (isAppleMobile()) activateMobileSpeech(cue)
+    else if (!hasNativeSpeech()) warmSpeech()
+  } catch { /* Speech can be unavailable while Web Audio still works. */ }
   try { getContext() } catch { /* Audio initialization must not interrupt input. */ }
 }
 

@@ -235,11 +235,4 @@ describe('speech', () => {
     expect(speak.mock.calls[1]![0]).toMatchObject({ text: 'deux', lang: 'fr-FR', rate: 0.75, pitch: 1.2, voice: null })
   })
 
-  it('routes spoken media through playback on an iPad with a desktop user agent', () => {
-    const audioSession = { type: 'auto' }
-    vi.stubGlobal('navigator', { userAgent: 'Safari', platform: 'MacIntel', maxTouchPoints: 5, audioSession })
-    speakNow('one')
-    expect(audioSession.type).toBe('playback')
-    expect(lastSpokenText).toBe('one')
-  })
 })

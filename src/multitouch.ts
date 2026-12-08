@@ -46,6 +46,12 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
         }
         const available = (target: HTMLElement): boolean =>
           target.isConnected && root.contains(target) && !target.matches(':disabled, [aria-disabled="true"]') && !target.closest('[inert]')
+        const warmControlAudio = (target: HTMLElement): void => warmAudio(
+          target.hasAttribute('data-gesture-speech') ? () => ({
+            text: target.getAttribute('data-gesture-speech') ?? '',
+            lang: target.getAttribute('data-gesture-speech-language') ?? undefined,
+          }) : undefined,
+        )
         const start = (id: string, target: EventTarget | null, x: number, y: number, timeStamp: number): void => {
           if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(timeStamp)) return
           const control = targetFrom(target)
@@ -82,7 +88,7 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
           // Prevent the browser's primary-finger click; deliver one activation
           // per successful release even while other fingers remain down.
           event.preventDefault()
-          if (!warmed) warmAudio()
+          if (!warmed || press.target.hasAttribute('data-gesture-speech')) warmControlAudio(press.target)
           const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1 })
           generatedClicks.add(click)
           press.target.dispatchEvent(click)
@@ -178,7 +184,7 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
           const capabilities = (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities
           const touchClick = (event as PointerEvent).pointerType === 'touch' || capabilities?.firesTouchEvents === true
           if (event.detail === 0 && !touchClick) {
-            if (target && available(target)) warmAudio()
+            if (target && available(target)) warmControlAudio(target)
             return
           }
           const ended = target && recentReleases.get(target)
@@ -189,7 +195,7 @@ export const multitouchClickStream = (element: Element): Stream.Stream<never> =>
             event.stopImmediatePropagation()
           } else if (target && available(target)) {
             mouseTargets.delete(target)
-            warmAudio()
+            warmControlAudio(target)
           }
         }
         const clear = (): void => {

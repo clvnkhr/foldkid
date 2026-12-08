@@ -280,6 +280,17 @@ describe('Character Lab commands and accessible controls', () => {
     expect(split.pieces.map(piece => piece.character)).toEqual(['木', '木'])
   })
 
+  it('pronounces a single piece on a tap without changing the board', async () => {
+    const speak = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})
+    const board = add(Lab.init(), '氵')
+    const [after, commands] = Lab.update(board, tap(board, 0), 'fr', false, { rate: .7 })
+    expect(after).toBe(board)
+    expect(commands.map(command => command.name)).toEqual(['CharacterLabSpeakCharacter'])
+    expect(await Effect.runPromise(commands[0]!.effect)).toEqual(Lab.CharacterSpoken())
+    expect(speak).toHaveBeenCalledExactlyOnceWith('水', { lang: 'zh-CN', rate: .7 })
+    expect(update(board, tap(board, 0))).toEqual([board, []])
+  })
+
   it('acknowledges rejected audio/speech APIs and defines stable command names', async () => {
     vi.spyOn(Audio, 'chime').mockReturnValue({ name: 'PlayChime', effect: Effect.die(new Error('missing audio')) })
     vi.spyOn(Speech, 'speakNow').mockImplementation(() => { throw new Error('missing speech') })
@@ -309,6 +320,8 @@ describe('Character Lab commands and accessible controls', () => {
       Scene.expect(Scene.role('button', { name: t('characterLabCombinerMore', 'en') })).toBeEnabled(),
       Scene.click(Scene.role('button', { name: t('characterLabCombinerMore', 'en') })),
       Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', '心') })).toHaveAttr('title', tf('characterLabRadicalForms', 'en', '心', new Intl.ListFormat('en', { style: 'short', type: 'conjunction' }).format([...radicalForms('心')]))),
+      Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', '心') })).toHaveAttr('data-gesture-speech', '心'),
+      Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', CHARACTER_LAB_PALETTE[0]!) })).toHaveAttr('data-gesture-speech-language', 'zh-CN'),
       Scene.expectAll(Scene.all.role('button', { name: tf('characterLabDrop', 'en', '忄') })).toHaveCount(0),
       Scene.click(Scene.role('button', { name: t('characterLabBack', 'en') })),
       Scene.click(Scene.role('button', { name: tf('characterLabDrop', 'en', '木') })),
