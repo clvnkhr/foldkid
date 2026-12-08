@@ -320,8 +320,6 @@ describe('Character Lab commands and accessible controls', () => {
       Scene.expect(Scene.role('button', { name: t('characterLabCombinerMore', 'en') })).toBeEnabled(),
       Scene.click(Scene.role('button', { name: t('characterLabCombinerMore', 'en') })),
       Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', '心') })).toHaveAttr('title', tf('characterLabRadicalForms', 'en', '心', new Intl.ListFormat('en', { style: 'short', type: 'conjunction' }).format([...radicalForms('心')]))),
-      Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', '心') })).toHaveAttr('data-gesture-speech', '心'),
-      Scene.expect(Scene.role('button', { name: tf('characterLabDrop', 'en', CHARACTER_LAB_PALETTE[0]!) })).toHaveAttr('data-gesture-speech-language', 'zh-CN'),
       Scene.expectAll(Scene.all.role('button', { name: tf('characterLabDrop', 'en', '忄') })).toHaveCount(0),
       Scene.click(Scene.role('button', { name: t('characterLabBack', 'en') })),
       Scene.click(Scene.role('button', { name: tf('characterLabDrop', 'en', '木') })),

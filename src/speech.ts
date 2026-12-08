@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
-import { afterSpeechWarmup, playTone } from './audio'
-import { hasNativeSpeech, isAppleMobile, queueMobileSpeech, stopMobileSpeech } from './mobileSpeech'
+import { browserVoices, playTone, retrySpeechOnRelease } from './audio'
+import { hasNativeSpeech, queueNativeSpeech, stopNativeSpeech } from './mobileSpeech'
 
 export const DEFAULT_SPEECH_RATE = 0.85
 export const DEFAULT_SPEECH_PITCH = 1.1
@@ -17,24 +17,18 @@ const getSpeechSynthesis = (): SpeechSynthesis | undefined =>
 export const findVoice = (lang: string): SpeechSynthesisVoice | undefined => {
   const synth = getSpeechSynthesis()
   if (!synth) return undefined
-  try {
-    const voices = synth.getVoices()
-    const locale = lang.toLowerCase()
-    const base = locale.split('-')[0]
-    const matching = voices.filter(voice => voice.lang.toLowerCase().split('-')[0] === base)
-    const exact = matching.filter(voice => voice.lang.toLowerCase() === locale)
-    const local = matching.find(voice => voice.localService)
-    return exact.find(voice => voice.localService) ?? (locale === base ? local : exact[0]) ?? local ?? matching[0]
-  } catch { return undefined }
+  const locale = lang.toLowerCase()
+  const base = locale.split('-')[0]
+  const matching = browserVoices(synth).filter(voice => voice.lang.toLowerCase().split('-')[0] === base)
+  const exact = matching.filter(voice => voice.lang.toLowerCase() === locale)
+  const local = matching.find(voice => voice.localService)
+  return exact.find(voice => voice.localService) ?? (locale === base ? local : exact[0]) ?? local ?? matching[0]
 }
 
 let currentSpeech: { synth: SpeechSynthesis; owner?: symbol; submitted: boolean } | undefined
 
 export const stopSpeech = (owner: symbol): void => {
-  if (isAppleMobile() || hasNativeSpeech()) {
-    stopMobileSpeech(owner)
-    return
-  }
+  stopNativeSpeech(owner)
   const request = currentSpeech
   if (request?.owner !== owner) return
   currentSpeech = undefined
@@ -45,47 +39,59 @@ export const speakNow = (text: string, options?: SpeechOptions, owner?: symbol):
   const app = globalThis.document?.querySelector('[data-speech-context]')
   const context = app?.getAttribute('data-speech-context')
   const valid = () => !app || (app.isConnected && app.getAttribute('data-speech-context') === context)
-  if (isAppleMobile() || hasNativeSpeech()) {
-    queueMobileSpeech({ text, options: withSpeechDefaults(options), owner, valid })
+  const settings = {
+    rate: options?.rate ?? DEFAULT_SPEECH_RATE,
+    pitch: options?.pitch ?? DEFAULT_SPEECH_PITCH,
+    lang: options?.lang ?? 'en',
+  }
+  if (hasNativeSpeech()) {
+    queueNativeSpeech({
+      text, options: settings, owner, valid,
+      unavailable: stillCurrent => retrySpeechOnRelease(() => speakInBrowser(text, settings, owner, stillCurrent)),
+    })
     return
   }
+  speakInBrowser(text, settings, owner, valid)
+}
+
+const speakInBrowser = (
+  text: string,
+  settings: Required<SpeechOptions>,
+  owner: symbol | undefined,
+  valid: () => boolean,
+): void => {
   const synth = getSpeechSynthesis()
-  if (!synth || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
+  if (!valid() || !synth || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
   const request = { synth, owner, submitted: false }
   const isCurrent = () => currentSpeech === request && valid()
   currentSpeech = request
-  afterSpeechWarmup(synth, () => {
+  const submit = (voice: SpeechSynthesisVoice | undefined, canRetry: boolean): void => {
     if (!isCurrent()) return
     try {
-      if (synth.speaking || synth.pending || synth.paused) synth.cancel()
-      if (synth.paused) synth.resume()
-      const lang = options?.lang ?? 'en'
-      const submit = (voice?: SpeechSynthesisVoice): void => {
-        const utterance = new SpeechSynthesisUtterance(text)
-        utterance.rate = options?.rate ?? DEFAULT_SPEECH_RATE
-        utterance.pitch = options?.pitch ?? DEFAULT_SPEECH_PITCH
-        utterance.lang = lang
-        if (voice) {
-          utterance.voice = voice
-          utterance.onerror = ({ error }) => {
-            if (!isCurrent() || !['voice-unavailable', 'synthesis-failed'].includes(error)) return
-            utterance.onerror = null
-            try { submit() } catch { /* The browser default can also be unavailable. */ }
-          }
+      // Replace any queued speech without waiting on a silent primer callback.
+      synth.cancel()
+      const utterance = new SpeechSynthesisUtterance(text)
+      utterance.lang = settings.lang
+      utterance.rate = settings.rate
+      utterance.pitch = settings.pitch
+      if (voice) utterance.voice = voice
+      const retry = () => retrySpeechOnRelease(() => submit(voice, false))
+      utterance.onerror = ({ error }) => {
+        if (!isCurrent()) return
+        utterance.onerror = null
+        if (error === 'not-allowed' && canRetry) retry()
+        else if (voice && (error === 'voice-unavailable' || error === 'synthesis-failed')) {
+          submit(undefined, canRetry)
         }
-        request.submitted = true
-        synth.speak(utterance)
       }
-      submit(findVoice(lang))
+      synth.speak(utterance)
+      request.submitted = synth.speaking || synth.pending
+      // iOS can reject a cold asynchronous call without emitting any event.
+      if (!request.submitted && canRetry) retry()
     } catch { /* Some browsers expose speech but reject playback. */ }
-  })
+  }
+  submit(findVoice(settings.lang), true)
 }
-
-const withSpeechDefaults = (options?: SpeechOptions): SpeechOptions => ({
-  rate: options?.rate ?? DEFAULT_SPEECH_RATE,
-  pitch: options?.pitch ?? DEFAULT_SPEECH_PITCH,
-  lang: options?.lang ?? 'en',
-})
 
 // Gesture handlers call warmAudio() synchronously before this Command runs.
 export const speak = <Msg>(
@@ -94,8 +100,9 @@ export const speak = <Msg>(
   options?: SpeechOptions,
 ) => ({
   name: 'Speak',
-  effect: Effect.sync(() => speakNow(text, options)).pipe(
-    Effect.andThen(playTone(800, 0.06, 'square')),
+  effect: playTone(800, 0.06, 'square').pipe(
+    Effect.catchCause(() => Effect.void),
+    Effect.andThen(Effect.sync(() => speakNow(text, options))),
     Effect.as(msg),
     Effect.catchCause(() => Effect.succeed(msg)),
   ),

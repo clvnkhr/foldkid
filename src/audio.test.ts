@@ -91,12 +91,13 @@ afterEach(() => {
 
 describe('audio', () => {
   it('retries a gesture unlock after speech silently ignores the first request', () => {
-    vi.useFakeTimers()
     let gesture = false
     let speaking = false
     const speak = vi.fn((_utterance: SpeechSynthesisUtterance) => { if (gesture) speaking = true })
-    const getVoices = vi.fn()
-    vi.stubGlobal('speechSynthesis', { get speaking() { return speaking }, pending: false, paused: false, speak, getVoices })
+    const getVoices = vi.fn(() => [])
+    const resume = vi.fn()
+    globalThis.AudioContext = MockAudioContext as unknown as typeof AudioContext
+    vi.stubGlobal('speechSynthesis', { get speaking() { return speaking }, pending: false, speak, getVoices, resume })
     vi.stubGlobal('SpeechSynthesisUtterance', class {
       volume = 1
       constructor(readonly text: string) {}
@@ -107,11 +108,12 @@ describe('audio', () => {
     warmAudio()
     expect(speaking).toBe(true)
     expect(speak).toHaveBeenCalledTimes(2)
-    expect(speak.mock.calls[1]?.[0]).toMatchObject({ text: 'a', volume: 0 })
-    expect(getVoices).not.toHaveBeenCalled()
+    expect(speak.mock.calls[1]?.[0]).toMatchObject({ text: ' ', volume: 0, rate: 10, pitch: 1 })
+    expect(MockAudioContext.created).toBe(1)
+    expect(getVoices).toHaveBeenCalledOnce()
+    expect(getVoices.mock.invocationCallOrder[0]).toBeLessThan(resume.mock.invocationCallOrder[0]!)
+    expect(resume.mock.invocationCallOrder[0]).toBeLessThan(speak.mock.invocationCallOrder[0]!)
     speaking = false
-    const completed = speak.mock.calls[1]![0]
-    completed.onend?.(new Event('end') as SpeechSynthesisEvent)
     warmAudio()
     expect(speak).toHaveBeenCalledTimes(2)
   })

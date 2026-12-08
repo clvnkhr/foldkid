@@ -402,7 +402,7 @@ export const mountColorSelector = (element: Element): Stream.Stream<Message> =>
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         const root = element as HTMLElement
-        const presses = new Map<string, { startTime: number; timeStamp: number; color: string; button: HTMLElement; captured: boolean; pointerId: number; touchPointer: boolean; touchInput: boolean; clientX: number; clientY: number; nativePointerId?: number }>()
+        const presses = new Map<string, { startTime: number; timeStamp: number; color: string; button: HTMLElement; captured: boolean; pointerId: number; touchPointer: boolean; touchInput: boolean; clientX: number; clientY: number; nativePointerId?: number; release?: { at: number; frame: number } }>()
         const nativePointers = new Map<number, string>()
         const suppressClicks = new Map<HTMLElement, { time: number; touch: boolean }>()
         const frame = { id: 0 }
@@ -431,11 +431,15 @@ export const mountColorSelector = (element: Element): Stream.Stream<Message> =>
           paintCharge()
           if (frame.id === 0) frame.id = requestAnimationFrame(animate)
         }
-        const finish = (id: string, cancelled: boolean): boolean => {
+        const finish = (id: string, cancelled: boolean, inGesture = true): boolean => {
           const press = presses.get(id)
           if (!press) return false
+          const releasedAt = press.release?.at ?? performance.now()
           presses.delete(id)
-          if (press.nativePointerId !== undefined) nativePointers.delete(press.nativePointerId)
+          if (press.nativePointerId !== undefined && nativePointers.get(press.nativePointerId) === id) {
+            nativePointers.delete(press.nativePointerId)
+          }
+          if (press.release) cancelAnimationFrame(press.release.frame)
           suppressClicks.set(press.button, { time: Date.now(), touch: press.touchInput })
           if (press.captured) {
             try { if (root.hasPointerCapture(press.pointerId)) root.releasePointerCapture(press.pointerId) } catch { /* Capture can already be gone after cancellation. */ }
@@ -443,8 +447,8 @@ export const mountColorSelector = (element: Element): Stream.Stream<Message> =>
           paintCharge()
           if (presses.size === 0) { cancelAnimationFrame(frame.id); frame.id = 0 }
           if (!cancelled) {
-            warmAudio()
-            Queue.offerUnsafe(queue, ClickedColor({ color: press.color, duration: Math.max(0, performance.now() - press.startTime) }))
+            if (inGesture) warmAudio()
+            Queue.offerUnsafe(queue, ClickedColor({ color: press.color, duration: Math.max(0, releasedAt - press.startTime) }))
           }
           return true
         }
@@ -464,7 +468,22 @@ export const mountColorSelector = (element: Element): Stream.Stream<Message> =>
         }
         const onPointerFinish = (event: PointerEvent): void => {
           const nativeId = nativePointers.get(event.pointerId)
-          if (nativeId !== undefined && event.type === 'lostpointercapture') return
+          if (nativeId !== undefined) {
+            if (event.type === 'lostpointercapture') return
+            const press = presses.get(nativeId)
+            if (event.type === 'pointerup' && press) {
+              // Prefer the native release for speech. Keep the pointer-up time
+              // and finish next frame if the native event is missing.
+              nativePointers.delete(event.pointerId)
+              press.release = {
+                at: performance.now(),
+                frame: requestAnimationFrame(() => {
+                  if (presses.get(nativeId) === press) finish(nativeId, false, false)
+                }),
+              }
+              return
+            }
+          }
           if (finish(nativeId ?? `pointer:${event.pointerId}`, event.type !== 'pointerup') && event.pointerType === 'touch') event.preventDefault()
         }
         const onTouchStart = (event: TouchEvent): void => {

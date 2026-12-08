@@ -1469,7 +1469,7 @@ const _update = (
       MusicBoxSongDragStarted: (msg) => updateMusicBox(model, msg),
       MusicBoxSongDroppedOn: (msg) => updateMusicBox(model, msg),
       MusicBoxSongDragEnded: (msg) => updateMusicBox(model, msg),
-      SettingsDragStarted: (msg) => model.isDraggingSettings || !Number.isFinite(msg.screenX) ? [model, []] : [
+      SettingsDragStarted: (msg) => !model.showSettings || model.isDraggingSettings || !Number.isFinite(msg.screenX) ? [model, []] : [
         { ...model, isDraggingSettings: true, settingsDragStartMouseX: msg.screenX },
         [],
       ],
@@ -1689,6 +1689,12 @@ export const view = (model: Model): Document => {
   const isLanding = model.page._tag === 'PageLanding'
   const isDark = model.darkMode === 'dark' || (model.darkMode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   const darkLabel = model.darkMode === 'auto' ? '🌗' : model.darkMode === 'light' ? '☀️' : '🌙'
+  const settingsButton = () => h.button([
+    h.OnClick(ClickedSettings()), h.Class('back-btn'), h.AriaLabel(t('settings', model.language)), h.AriaExpanded(model.showSettings),
+  ], ['⚙'])
+  const onlyOneVisibleGame = model.showSettings && model.landingOrder.filter(i => !model.landingHiddenGames[i]).length <= 1
+  const onlyOneVisibleSong = model.showSettings && model.page._tag === 'PageMusicBox' &&
+    model.musicBox.songOrder.filter(i => !model.musicBox.hiddenSongs[i]).length <= 1
 
   return {
     title: pageTitle(model),
@@ -1709,10 +1715,7 @@ export const view = (model: Model): Document => {
                   [t('backToGames', model.language)],
                 ),
                 h.div([h.Class('nav-right')], [
-                  h.button(
-                    [h.OnClick(ClickedSettings()), h.Class('back-btn')],
-                    ['⚙'],
-                  ),
+                  settingsButton(),
                   h.button(
                     [h.OnClick(ClickedDarkMode()), h.Class('back-btn')],
                     [darkLabel],
@@ -1724,10 +1727,7 @@ export const view = (model: Model): Document => {
               [h.Class('nav-bar nav-bar--landing')],
               [
                 h.div([h.Class('nav-right')], [
-                  h.button(
-                    [h.OnClick(ClickedSettings()), h.Class('back-btn')],
-                    ['⚙'],
-                  ),
+                  settingsButton(),
                   h.button(
                     [h.OnClick(ClickedDarkMode()), h.Class('back-btn')],
                     [darkLabel],
@@ -1735,7 +1735,7 @@ export const view = (model: Model): Document => {
                 ]),
               ],
             ),
-        h.div([h.Class('settings-panel'), h.Style({ display: model.showSettings ? '' : 'none', width: `${model.settingsPanelWidth}px` })], [
+        model.showSettings ? h.div([h.Key('settings-panel'), h.Class('settings-panel'), h.Style({ width: `${model.settingsPanelWidth}px` })], [
           h.div([
             h.Class('settings-drag-handle'),
             h.OnMount({ name: 'settingsResize', f: settingsResizeStream }),
@@ -2139,7 +2139,7 @@ export const view = (model: Model): Document => {
                   .map((songIdx, displayIdx) => {
                     const song = MusicBox.SONGS[songIdx]!
                     const isHidden = model.musicBox.hiddenSongs[songIdx]
-                    const isLastVisibleSong = !isHidden && model.musicBox.songOrder.filter(i => !model.musicBox.hiddenSongs[i]).length <= 1
+                    const isLastVisibleSong = !isHidden && onlyOneVisibleSong
                     const isDragged = model.musicBox.dragIndex === displayIdx
                     const songKey = MusicBox.SONG_TKEYS[song.key]
                     return h.div(
@@ -2186,7 +2186,7 @@ export const view = (model: Model): Document => {
                 .map((gameIdx, displayIdx) => {
                   const game = LANDING_GAMES[gameIdx]!
                   const isHidden = model.landingHiddenGames[gameIdx] === true
-                  const isLastVisibleGame = !isHidden && model.landingOrder.filter(i => !model.landingHiddenGames[i]).length <= 1
+                  const isLastVisibleGame = !isHidden && onlyOneVisibleGame
                   const isDragged = model.landingDragSource === 'settings' && model.landingDragIndex === displayIdx
                   return h.div(
                     [
@@ -2246,7 +2246,7 @@ export const view = (model: Model): Document => {
               : null,
           ]),
           h.p([h.Class('settings-note')], [t('voiceNote', model.language)]),
-        ]),
+        ]) : null,
           M.value(model.page).pipe(
             M.tagsExhaustive({
               PageLanding: () => landingView([...model.landingOrder], model.landingHiddenGames, model.language, model.landingDragSource === 'landing' ? model.landingDragIndex : -1),

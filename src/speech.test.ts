@@ -52,6 +52,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  Audio.resetContext()
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -76,7 +77,7 @@ const simulateGestureGate = () => {
     if (utterance.volume !== 0) spoken.push(utterance)
   })
   vi.stubGlobal('speechSynthesis', {
-    speak: attempt, cancel, paused: false, pending: false, get speaking() { return Boolean(pending) }, getVoices: () => [],
+    speak: attempt, cancel, resume: () => {}, pending: false, get speaking() { return Boolean(pending) }, getVoices: () => [],
   })
   const gesture = () => {
     active = true
@@ -157,48 +158,33 @@ describe('speech', () => {
     expect(lastSpokenText).toBe('bonjour')
   })
 
-  it('keeps the accepted silent warmup queued until it ends, then says only the latest word', () => {
-    const browser = simulateGestureGate()
-    browser.gesture()
-    speakNow('one')
-    speakNow('two')
-    expect(browser.cancel).not.toHaveBeenCalled()
-    expect(browser.spoken).toEqual([])
-    browser.end()
-    expect(browser.spoken.map(utterance => utterance.text)).toEqual(['two'])
-    browser.end()
-    browser.gesture()
-    expect(browser.attempt).toHaveBeenCalledTimes(2)
-  })
-
   it('retains the first word when the pointer release is ignored and a later native release unlocks speech', async () => {
     const browser = simulateGestureGate()
     Audio.warmAudio()
     expect(await Effect.runPromise(speak('one', 'done').effect)).toBe('done')
     expect(browser.spoken).toEqual([])
     browser.gesture()
-    browser.end()
     expect(browser.spoken.map(utterance => utterance.text)).toEqual(['one'])
+    browser.end()
   })
 
-  it('recovers from a warmup that never reports completion without delaying the game command', async () => {
+  it('speaks the first word without waiting for the silent warmup to report completion', async () => {
     const browser = simulateGestureGate()
     browser.gesture()
     expect(await Effect.runPromise(speak('one', 'done').effect)).toBe('done')
-    expect(browser.spoken).toEqual([])
-    vi.runAllTimers()
-    expect(browser.cancel).toHaveBeenCalledOnce()
     expect(browser.spoken.map(utterance => utterance.text)).toEqual(['one'])
+    expect(browser.cancel).toHaveBeenCalledOnce()
+    browser.end()
+    browser.gesture()
+    expect(browser.attempt).toHaveBeenCalledTimes(2)
   })
 
-  it('can stop narration while it is waiting for the warmup without cancelling the warmup itself', () => {
+  it('can cancel narration pending its first trusted release', () => {
     const browser = simulateGestureGate()
     const owner = Symbol()
-    browser.gesture()
     speakNow('Once upon a time', {}, owner)
     stopSpeech(owner)
-    browser.end()
-    expect(browser.cancel).not.toHaveBeenCalled()
+    browser.gesture()
     expect(browser.spoken).toEqual([])
   })
 
@@ -208,10 +194,9 @@ describe('speech', () => {
     app.setAttribute('data-speech-context', 'counter')
     document.body.append(app)
     try {
-      browser.gesture()
       speakNow('one')
       app.setAttribute('data-speech-context', 'muted')
-      browser.end()
+      browser.gesture()
       expect(browser.spoken).toEqual([])
     } finally {
       app.remove()
@@ -233,6 +218,20 @@ describe('speech', () => {
     first.onerror?.(event)
     expect(speak).toHaveBeenCalledTimes(2)
     expect(speak.mock.calls[1]![0]).toMatchObject({ text: 'deux', lang: 'fr-FR', rate: 0.75, pitch: 1.2, voice: null })
+  })
+
+  it('uses the installed regional voice without enumerating voices on every rapid tap', () => {
+    const voice: SpeechSynthesisVoice = {
+      lang: 'en-GB', localService: true, default: false, name: 'English (UK)', voiceURI: 'test-en-gb',
+    }
+    const voices = vi.spyOn(globalThis.speechSynthesis, 'getVoices').mockReturnValue([voice])
+    const say = vi.spyOn(globalThis.speechSynthesis, 'speak')
+    Audio.warmAudio()
+    for (const word of ['one', 'two', 'three', 'four']) speakNow(word, { lang: 'en' })
+    expect(voices).toHaveBeenCalledOnce()
+    expect(say.mock.calls.slice(1).map(([utterance]) => [utterance.text, utterance.voice])).toEqual(
+      [['one', voice], ['two', voice], ['three', voice], ['four', voice]],
+    )
   })
 
 })

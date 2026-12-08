@@ -222,7 +222,6 @@ export const view = (model: Model, language: string, _muted: boolean) => {
     return h.button([
       h.Class('character-lab-drop'), h.Key(`character-lab-drop-${character}`), h.Attribute('type', 'button'), h.Attribute('lang', 'zh-CN'),
       h.Attribute('aria-label', tf('characterLabDrop', language, character)), h.Attribute('aria-description', relationship), h.Attribute('title', relationship),
-      h.Attribute('data-gesture-speech', canonicalCharacter(character)), h.Attribute('data-gesture-speech-language', 'zh-CN'),
       h.Disabled(!canDrop(character)), h.Style(colorVariables(character)), h.OnClick(DroppedCharacter({ character })),
     ], [h.span([h.Class('character-lab-drop-glyph'), h.AriaHidden(true)], [character]),
       ...(forms.length > 0 ? [h.span([h.Class('character-lab-forms'), h.AriaHidden(true), h.Attribute('dir', 'ltr')], [forms[0]!])] : []),

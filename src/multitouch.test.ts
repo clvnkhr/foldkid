@@ -196,7 +196,7 @@ describe('multitouch activation', () => {
         pointer('pointerdown', a, -7, 20, 101)
       }
       pointer('pointerup', a, -7)
-      expect(clicks).toEqual(['A'])
+      expect(clicks).toEqual([])
       touch('touchend', [finger])
       expect(clicks).toEqual(['A'])
       a.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
@@ -283,24 +283,78 @@ describe('multitouch activation', () => {
     })
   })
 
-  it('warms audio on a trusted touchend after pointerup has already activated the button', async () => {
+  it('warms audio and activates once on the trusted native release of a paired contact', async () => {
+    await fixture(async (a, _b, clicks) => {
+      const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(() => {})
+      const hit = vi.mocked(document.elementFromPoint)
+      const finger = contact(4, a)
+      pointer('pointerdown', a, 7, 20, 100)
+      touch('touchstart', [finger], true, 101)
+      pointer('pointerup', a, 7, 20, 120)
+      expect(clicks).toEqual([])
+      expect(hit).not.toHaveBeenCalled()
+      expect(warm).not.toHaveBeenCalled()
+
+      touch('touchend', [finger], true, 121, true)
+      expect(warm).toHaveBeenCalledTimes(1)
+      a.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      expect(clicks).toEqual(['A'])
+
+      touch('touchend', [finger], true, 122)
+      const background = contact(5, a.parentElement!, 120)
+      touch('touchstart', [background], true, 123, true)
+      touch('touchend', [background], true, 125, true)
+      touch('touchend', [contact(5, document.body)], true, 126, true)
+      expect(hit).toHaveBeenCalledTimes(1)
+      expect(warm).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('honors a native cancellation after pointerup without triggering a late action', async () => {
     await fixture(async (a, _b, clicks) => {
       const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(() => {})
       const finger = contact(4, a)
       pointer('pointerdown', a, 7, 20, 100)
       touch('touchstart', [finger], true, 101)
       pointer('pointerup', a, 7, 20, 120)
-      expect(clicks).toEqual(['A'])
-      expect(warm).toHaveBeenCalledTimes(1)
-
-      touch('touchend', [finger], true, 121, true)
-      expect(warm).toHaveBeenCalledTimes(2)
+      touch('touchcancel', [finger], true, 121, true)
       a.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
-      expect(clicks).toEqual(['A'])
+      expect(clicks).toEqual([])
+      expect(warm).not.toHaveBeenCalled()
+    })
+  })
 
-      touch('touchend', [finger], true, 122)
-      touch('touchend', [contact(5, document.body)], true, 123, true)
-      expect(warm).toHaveBeenCalledTimes(2)
+  it.each(['missing', 'canceled', 'blurred'] as const)('completes a paired pointer release once when touchend is %s', async outcome => {
+    await fixture(async (a, _b, clicks) => {
+      const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(() => {})
+      const frames = new Map<number, FrameRequestCallback>()
+      let nextFrame = 0
+      vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => {
+        frames.set(++nextFrame, callback)
+        return nextFrame
+      })
+      vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(id => { frames.delete(id) })
+      a.parentElement!.setAttribute('data-multitouch-scroll', 'true')
+      const finger = contact(4, a)
+      pointer('pointerdown', a, 7, 20, 100)
+      touch('touchstart', [finger], true, 101)
+      pointer('pointerup', a, 7, 20, 120)
+      a.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      expect(clicks).toEqual([])
+      expect(frames.size).toBe(1)
+      const fallback = frames.values().next().value!
+      if (outcome === 'canceled') touch('touchcancel', [finger], true, 121)
+      if (outcome === 'blurred') window.dispatchEvent(new Event('blur'))
+
+      fallback(performance.now())
+      expect(frames.size).toBe(0)
+      const next = contact(5, a)
+      expect(touch('touchstart', [next], true, 125).defaultPrevented).toBe(false)
+      touch('touchcancel', [next], true, 130)
+      touch('touchend', [finger], true, 131)
+      a.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      expect(clicks).toEqual(outcome === 'missing' ? ['A'] : [])
+      expect(warm).not.toHaveBeenCalled()
     })
   })
 
@@ -318,7 +372,7 @@ describe('multitouch activation', () => {
         } else {
           pointer('pointerup', a, 7, 20, 130)
           a.dispatchEvent(new PointerEvent('click', { bubbles: true, pointerType: 'touch', detail: 0 }))
-          expect(clicks).toEqual(['B', 'A'])
+          expect(clicks).toEqual(['B'])
           touch('touchend', [contact(4, a)], false, 130)
         }
         a.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))

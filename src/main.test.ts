@@ -1,4 +1,4 @@
-import { ClickedRandomGame, LandingRandomChosen } from './message'
+import { ClickedRandomGame, LandingRandomChosen, SettingsDragMoved, SettingsDragStarted } from './message'
 import { ClickedColorMixing, ClickedPhonemeGarden, ClickedSequenceWords, ClickedTarot } from './message'
 import * as ColorMixing from './games/colorMixing'
 import * as PhonemeGarden from './games/phonemeGarden'
@@ -3010,13 +3010,69 @@ describe('Main', () => {
       Scene.scene({ update: Main.update, view: Main.view }, Scene.with({ ...createModel(), language: 'en' }),
         Scene.Mount.resolveAll(
           [{ name: 'appRuntime' }, SettingsPersisted()],
-          [{ name: 'settingsResize' }, SettingsDragEnded()],
-          [{ name: 'landingSettingsPointerReorder' }, LandingSettingsDragEnded()],
           [{ name: 'landingGamePointerReorder' }, LandingDragEnded()],
         ),
         Scene.expect(Scene.selector('.landing-random')).toHaveAttr('type', 'button'),
         Scene.expect(Scene.selector('.landing-random')).not.toBeDisabled(),
+        Scene.Mount.expectNone(),
         Scene.Command.expectNone())
+    })
+
+    it('mounts the game and song settings only while the panel is open', () => {
+      const [opened] = Main.update(createModel(), ClickedMusicBox())
+      const toggle = Scene.role('button', { name: t('settings', opened.language) })
+      const panel = Scene.selector('.settings-panel')
+      const rows = Scene.all.selector('.settings-panel .settings-song-item')
+
+      Scene.scene(
+        { update: Main.update, view: Main.view }, Scene.with(opened),
+        Scene.Mount.resolveAll(
+          [{ name: 'appRuntime' }, SettingsPersisted()],
+          [{ name: 'piano-top' }, MusicBox.NoteOff({ pitch: 'C4' })],
+        ),
+        Scene.expect(toggle).toHaveAttr('aria-expanded', 'false'),
+        Scene.expect(panel).not.toExist(),
+        Scene.expectAll(rows).toHaveCount(0),
+        Scene.Mount.expectNone(),
+        Scene.click(toggle),
+        Scene.expect(toggle).toHaveAttr('aria-expanded', 'true'),
+        Scene.expectAll(rows).toHaveCount(LANDING_GAME_COUNT + MusicBox.SONGS.length),
+        Scene.Mount.resolveAll(
+          [{ name: 'settingsResize' }, SettingsDragEnded()],
+          [{ name: 'musicBoxSongPointerReorder' }, MusicBox.SongDragEnded()],
+          [{ name: 'landingSettingsPointerReorder' }, LandingSettingsDragEnded()],
+        ),
+        Scene.click(Scene.selector('.settings-close')),
+        Scene.Mount.expectEnded(
+          { name: 'settingsResize' }, { name: 'musicBoxSongPointerReorder' }, { name: 'landingSettingsPointerReorder' },
+        ),
+        Scene.expect(panel).not.toExist(),
+        Scene.expect(toggle).toHaveAttr('aria-expanded', 'false'),
+        Scene.Mount.expectNone(),
+        Scene.Command.expectNone(),
+      )
+    })
+
+    it('retains settings width across toggles and ignores resize events while closed', () => {
+      Story.story(
+        Main.update, Story.with({ ...createModel(), settingsPanelWidth: 230 }),
+        Story.message(ClickedSettings()),
+        Story.message(SettingsDragStarted({ screenX: 500 })),
+        Story.message(SettingsDragMoved({ screenX: 470 })),
+        Story.message(ClickedSettings()),
+        Story.message(SettingsDragStarted({ screenX: 470 })),
+        Story.message(SettingsDragMoved({ screenX: 460 })),
+        Story.model(model => {
+          expect(model.isDraggingSettings).toBe(false)
+          expect(model.settingsPanelWidth).toBe(260)
+        }),
+        Story.message(ClickedSettings()),
+        Story.model(model => {
+          expect(model.showSettings).toBe(true)
+          expect(model.settingsPanelWidth).toBe(260)
+        }),
+        Story.Command.expectNone(),
+      )
     })
 
     it('removes the multitouch release listener when the stream is interrupted', async () => {

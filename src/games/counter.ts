@@ -925,16 +925,7 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
         const presses = new Map<number, { button: PressedButton; element: HTMLElement; timeStamp: number; captured: boolean; pointerId: number; directPointer: boolean; penInput: boolean; touchInput: boolean; clientX: number; clientY: number; nativePointerId?: number }>()
         const nativePointers = new Map<number, number>()
         const nativeTouches = new Map<number, number>()
-        const cueFor = (button: PressedButton | 'reset') => {
-          const count = root.dataset.counterCount
-          const lang = root.dataset.counterLanguage
-          return () => {
-            if (!root.isConnected || count === undefined || lang === undefined) return undefined
-            const next = button === 'reset' ? 0 : parseBallCount(count) + (button === 'inc' ? 1 : -1)
-            return { text: numberToWord(next, lang), lang }
-          }
-        }
-        let completedTouch: { identifier: number; timeStamp: number; cue: ReturnType<typeof cueFor> } | undefined
+        const pointerReleaseFrames = new Map<number, number>()
         let nextNativeId = -1
         const nativeIdFor = (identifier: number): number => {
           // Native touch identifiers are signed. Keep their internal IDs separate
@@ -958,16 +949,16 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
           Queue.offerUnsafe(queue, PointerDown({ pointerId, timeStamp, button }))
           return true
         }
-        const finish = (pointerId: number, timeStamp: number, cancelled: boolean, pointerRelease = false): boolean => {
+        const finish = (pointerId: number, timeStamp: number, cancelled: boolean, inGesture = true): boolean => {
           const press = presses.get(pointerId)
           if (!press) return false
           presses.delete(pointerId)
-          const cue = !cancelled ? cueFor(press.button) : undefined
-          for (const [identifier, id] of nativeTouches) {
-            if (id !== pointerId) continue
-            nativeTouches.delete(identifier)
-            if (cue && pointerRelease) completedTouch = { identifier, timeStamp, cue }
+          const releaseFrame = pointerReleaseFrames.get(pointerId)
+          if (releaseFrame !== undefined) {
+            pointerReleaseFrames.delete(pointerId)
+            cancelAnimationFrame(releaseFrame)
           }
+          for (const [identifier, id] of nativeTouches) if (id === pointerId) nativeTouches.delete(identifier)
           for (const [alias, nativeId] of nativePointers) if (nativeId === pointerId) nativePointers.delete(alias)
           suppressClicks.set(press.element, { time: Date.now(), touch: press.touchInput, pen: press.penInput })
           if (press.captured) {
@@ -975,7 +966,7 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
           }
           if (cancelled) Queue.offerUnsafe(queue, PressCancelled({ pointerId: press.pointerId }))
           else {
-            warmAudio(cue)
+            if (inGesture) warmAudio()
             const payload = { pointerId: press.pointerId, duration: Math.max(0, timeStamp - press.timeStamp), button: press.button }
             Queue.offerUnsafe(queue, press.button === 'inc' ? PressedIncrement(payload) : PressedDecrement(payload))
           }
@@ -987,7 +978,7 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
           if (event.pointerType === 'touch' || event.pointerType === 'pen') {
             if (nativePointers.has(event.pointerId)) return
             const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-counter-button]') : null
-            const native = [...presses].find(([id, press]) => [...nativeTouches.values()].includes(id) && press.nativePointerId === undefined && press.element === button && Math.hypot(press.clientX - event.clientX, press.clientY - event.clientY) <= 1 && Math.abs(press.timeStamp - event.timeStamp) <= 40)
+            const native = [...presses].find(([, press]) => press.touchInput && !press.directPointer && press.nativePointerId === undefined && press.element === button && Math.hypot(press.clientX - event.clientX, press.clientY - event.clientY) <= 1 && Math.abs(press.timeStamp - event.timeStamp) <= 40)
             if (native) { native[1].nativePointerId = event.pointerId; native[1].penInput = event.pointerType === 'pen'; nativePointers.set(event.pointerId, native[0]); return }
           }
           if ((event.pointerType === 'mouse' || event.pointerType === 'pen') && event.target instanceof Element) {
@@ -998,10 +989,23 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
         }
         const onPointerFinish = (event: PointerEvent): void => {
           const nativeId = nativePointers.get(event.pointerId)
-          // Capture can be lost while the native contact is still held.
-          if (nativeId !== undefined && event.type === 'lostpointercapture') return
-          // Either release can arrive first. Finishing removes the other stream's alias.
-          if (finish(nativeId ?? event.pointerId, event.timeStamp, event.type !== 'pointerup', true) && event.pointerType === 'touch') event.preventDefault()
+          if (nativeId !== undefined) {
+            // Capture can be lost while the native contact is still held.
+            if (event.type === 'lostpointercapture') return
+            if (event.type === 'pointerup') {
+              // Let the paired native release complete the press within WebKit's
+              // gesture. Finish next frame if that release never arrives.
+              if (!pointerReleaseFrames.has(nativeId)) {
+                const { timeStamp } = event
+                pointerReleaseFrames.set(nativeId, requestAnimationFrame(() => {
+                  pointerReleaseFrames.delete(nativeId)
+                  finish(nativeId, timeStamp, false, false)
+                }))
+              }
+              return
+            }
+          }
+          if (finish(nativeId ?? event.pointerId, event.timeStamp, event.type !== 'pointerup') && event.pointerType === 'touch') event.preventDefault()
         }
         const eachTouch = (event: TouchEvent, fn: (touch: Touch) => boolean): boolean => {
           let handled = false
@@ -1014,7 +1018,6 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
         const onTouchStart = (event: TouchEvent): void => {
           if (eachTouch(event, touch => {
             if (!Number.isSafeInteger(touch.identifier) || nativeTouches.has(touch.identifier)) return false
-            if (completedTouch?.identifier === touch.identifier) completedTouch = undefined
             const id = nativeIdFor(touch.identifier)
             const button = touch.target instanceof Element ? touch.target.closest<HTMLElement>('[data-counter-button]') : null
             const pointer = [...presses].find(([, press]) => press.directPointer && press.element === button && Math.hypot(press.clientX - touch.clientX, press.clientY - touch.clientY) <= 1 && Math.abs(press.timeStamp - event.timeStamp) <= 40)
@@ -1033,23 +1036,10 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
         const onTouchFinish = (event: TouchEvent): void => {
           if (eachTouch(event, touch => {
             const id = nativeTouches.get(touch.identifier)
-            if (completedTouch?.identifier === touch.identifier) {
-              const completed = completedTouch
-              completedTouch = undefined
-              // The native release can qualify for WebKit speech even when its
-              // corresponding pointer already completed the counting action.
-              if (event.isTrusted && event.type === 'touchend' && Math.abs(event.timeStamp - completed.timeStamp) < 250) {
-                warmAudio(completed.cue)
-              }
-            }
             return id !== undefined && finish(id, event.timeStamp, event.type === 'touchcancel')
           })) event.preventDefault()
         }
         const onClick = (event: MouseEvent): void => {
-          if (event.target instanceof Element && event.target.closest('[data-counter-reset]')) {
-            warmAudio(cueFor('reset'))
-            return
-          }
           const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-counter-button]') : null
           const capabilities = (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities
           const release = button && suppressClicks.get(button)
@@ -1063,13 +1053,12 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
             event.preventDefault()
             event.stopImmediatePropagation()
           } else if (button?.dataset.counterButton === 'inc' || button?.dataset.counterButton === 'dec') {
-            warmAudio(cueFor(button.dataset.counterButton))
+            warmAudio()
           }
         }
         const cancelAll = (): void => {
           for (const pointerId of [...presses.keys()]) finish(pointerId, 0, true)
           nativePointers.clear(); nativeTouches.clear()
-          completedTouch = undefined
         }
         const onVisibility = (): void => { if (root.ownerDocument.hidden) cancelAll() }
         root.addEventListener('pointerdown', onPointerDown)
@@ -1125,8 +1114,6 @@ export const view = (model: Model, language: string = 'en') => {
         h.h1([h.Class('title')], [t('counterTitle', language)]),
         h.div([
           h.Class('buttons counter-actions'),
-          h.Attribute('data-counter-count', model.count.toString()),
-          h.Attribute('data-counter-language', language),
           h.OnMount({ name: 'counterPresses', f: mountCounterPresses }),
         ], [
           h.button(
@@ -1134,7 +1121,7 @@ export const view = (model: Model, language: string = 'en') => {
             ['-1'],
           ),
           h.button(
-            [h.OnClick(ClickedReset()), h.Class('btn btn-secondary'), h.Attribute('data-counter-reset', '')],
+            [h.OnClick(ClickedReset()), h.Class('btn btn-secondary')],
             [t('reset', language)],
           ),
           h.button(

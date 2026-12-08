@@ -118,7 +118,7 @@ describe('3D creation controls', () => {
     } finally { cleanup() }
   })
 
-  it('finishes a paired hold on pointerup without waiting for a delayed native release', () => {
+  it('finishes a paired hold in its native release and preserves the pointer-up duration', () => {
     const { red, creations, cleanup } = fixture()
     const first = contact(11, red)
     try {
@@ -128,13 +128,37 @@ describe('3D creation controls', () => {
       expect(red.releasePointerCapture).toHaveBeenCalledWith(1)
       time = 500
       pointer(document, 'pointerup', 1)
-      expect(creations).toEqual([expected({ duration: 500 })])
-      expect(red.classList.contains('bubbles3d-color-button--charging')).toBe(false)
-      expect(frames.size).toBe(0)
+      expect(creations).toEqual([])
+      expect(Audio.warmAudio).not.toHaveBeenCalled()
       time = 800
       touch(document, 'touchend', [first])
       pointer(red, 'click', 1)
       expect(creations).toEqual([expected({ duration: 500 })])
+      expect(Audio.warmAudio).toHaveBeenCalledOnce()
+      expect(red.classList.contains('bubbles3d-color-button--charging')).toBe(false)
+      expect(frames.size).toBe(0)
+    } finally { cleanup() }
+  })
+
+  it.each([false, true])('cleans up a pending paired release with native cancellation %s', canceled => {
+    const { red, creations, cleanup } = fixture()
+    const first = contact(11, red)
+    try {
+      touch(red, 'touchstart', [first], 100)
+      pointer(red, 'pointerdown', 1, 10, 10, 'touch', 110)
+      time = 500
+      pointer(document, 'pointerup', 1)
+      if (canceled) touch(document, 'touchcancel', [first])
+      time = 550
+      for (const [id, callback] of [...frames]) {
+        if (frames.delete(id)) callback(time)
+      }
+      touch(document, 'touchend', [first])
+      pointer(red, 'click', 1)
+      expect(creations).toEqual(canceled ? [] : [expected({ duration: 500 })])
+      expect(Audio.warmAudio).not.toHaveBeenCalled()
+      expect(red.classList.contains('bubbles3d-color-button--charging')).toBe(false)
+      expect(frames.size).toBe(0)
     } finally { cleanup() }
   })
 

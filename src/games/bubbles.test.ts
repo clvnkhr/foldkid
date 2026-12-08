@@ -2,6 +2,7 @@ import { Effect, Fiber, Stream } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { Scene, Story } from 'foldkit/test'
 import * as Html from 'foldkit/html'
+import * as Audio from '../audio'
 import * as Bubbles from './bubbles'
 
 vi.mock('foldkit/html', { spy: true })
@@ -802,6 +803,7 @@ describe('Bubbles color multitouch', () => {
       const button = root.querySelector<HTMLElement>('button')!
       let now = 100
       const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+      const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(() => {})
       const messages: Bubbles.Message[] = []
       const nativeClick = vi.fn()
       button.addEventListener('click', nativeClick)
@@ -816,10 +818,16 @@ describe('Bubbles color multitouch', () => {
         if (nativeTouch) expect(touch(button, 'touchstart', -7).defaultPrevented).toBe(true)
         now = 600
         pointer('pointerup', 7)
+        if (nativeTouch) {
+          expect(warm).not.toHaveBeenCalled()
+          expect(button.classList.contains('color-btn--charging')).toBe(true)
+          now = 650
+          touch(button, 'touchend', -7)
+        }
         await tick()
         expect(messages).toEqual([Bubbles.ClickedColor({ color: '#FF4757', duration: 500 })])
         expect(button.classList.contains('color-btn--charging')).toBe(false)
-        if (nativeTouch) touch(button, 'touchend', -7)
+        expect(warm).toHaveBeenCalledOnce()
         pointer('click', 7)
         await tick()
         expect(messages).toHaveLength(1)
@@ -840,11 +848,60 @@ describe('Bubbles color multitouch', () => {
       } finally {
         await Effect.runPromise(Fiber.interrupt(fiber))
         clock.mockRestore()
+        warm.mockRestore()
         vi.unstubAllGlobals()
         root.remove()
       }
     })
   }
+
+  it('finishes a paired color hold if its native release is missing, without a second drop', async () => {
+    const root = document.createElement('div')
+    root.innerHTML = '<button class="color-btn" data-color="#FF4757"></button>'
+    document.body.append(root)
+    const button = root.querySelector<HTMLElement>('button')!
+    const messages: Bubbles.Message[] = []
+    const frames = new Map<number, FrameRequestCallback>()
+    let frameId = 0
+    let now = 100
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => {
+      frames.set(++frameId, callback)
+      return frameId
+    })
+    const cancelFrame = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(id => { frames.delete(id) })
+    const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(() => {})
+    const fiber = Effect.runFork(Stream.runForEach(Bubbles.mountColorSelector(root), message => Effect.sync(() => { messages.push(message) })))
+    const pointer = (type: string, timeStamp: number): void => {
+      const event = new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'touch', button: 0, clientX: 20, clientY: 20 })
+      Object.defineProperty(event, 'timeStamp', { value: timeStamp })
+      button.dispatchEvent(event)
+    }
+    try {
+      await tick()
+      pointer('pointerdown', 100)
+      touch(button, 'touchstart', 1, 101)
+      now = 600
+      pointer('pointerup', 600)
+      now = 640
+      for (const [id, callback] of [...frames]) {
+        if (frames.delete(id)) callback(now)
+      }
+      touch(button, 'touchend', 1, 650)
+      await tick()
+      expect(messages).toEqual([Bubbles.ClickedColor({ color: '#FF4757', duration: 500 })])
+      expect(warm).not.toHaveBeenCalled()
+      expect(button.classList.contains('color-btn--charging')).toBe(false)
+      expect(frames.size).toBe(0)
+    } finally {
+      await Effect.runPromise(Fiber.interrupt(fiber))
+      warm.mockRestore()
+      cancelFrame.mockRestore()
+      requestFrame.mockRestore()
+      clock.mockRestore()
+      root.remove()
+    }
+  })
 })
 
 describe('Bubbles global state', () => {

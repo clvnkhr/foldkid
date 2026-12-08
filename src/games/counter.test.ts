@@ -790,14 +790,13 @@ describe('counter wall reflection', () => {
 })
 
 describe('counter button touch controls', () => {
-  const touch = (target: HTMLElement, type: string, identifier: number, timeStamp: number, trusted = false): Event => {
+  const touch = (target: HTMLElement, type: string, identifier: number, timeStamp: number): Event => {
     const point = { identifier, target, clientX: 20, clientY: 20 } as unknown as Touch
     const event = new Event(type, { bubbles: true, cancelable: true })
     Object.defineProperties(event, {
       changedTouches: { value: { length: 1, item: (index: number) => index === 0 ? point : null } },
       timeStamp: { value: timeStamp },
     })
-    if (trusted) Object.defineProperty(event, 'isTrusted', { value: true })
     target.dispatchEvent(event)
     return event
   }
@@ -808,35 +807,70 @@ describe('counter button touch controls', () => {
     button.dispatchEvent(event)
   }
 
-  it('offers the same localized number on pointer and native releases without repeating the action', async () => {
+  it('warms audio once on the paired native touchend and suppresses its compatibility click', async () => {
     const root = document.createElement('div')
-    root.dataset.counterCount = '4'
-    root.dataset.counterLanguage = 'fr'
-    root.innerHTML = '<button data-counter-button="inc">+1</button><button data-counter-button="dec">-1</button><button data-counter-reset>Reset</button>'
+    root.innerHTML = '<button data-counter-button="inc">+1</button>'
     document.body.append(root)
-    const [increment, decrement, reset] = [...root.querySelectorAll<HTMLElement>('button')]
-    const cues: unknown[] = []
+    const button = root.querySelector<HTMLElement>('button')!
     const messages: Counter.Message[] = []
-    const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(cue => { cues.push(cue?.()) })
+    const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(() => {})
+    const frame = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(42)
+    const cancelFrame = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {})
     const fiber = Effect.runFork(Stream.runForEach(Counter.mountCounterPresses(root), message => Effect.sync(() => { messages.push(message) })))
     try {
       await tick()
-      pointer(increment!, 'pointerdown', 7, 100)
-      touch(increment!, 'touchstart', 3, 110)
-      expect(cues).toEqual([])
-      pointer(increment!, 'pointerup', 7, 150)
-      root.dataset.counterCount = '5'
-      touch(increment!, 'touchend', 3, 151, true)
-      increment!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+      pointer(button, 'pointerdown', 7, 100)
+      touch(button, 'touchstart', 3, 110)
+      pointer(button, 'pointerup', 7, 150)
       await tick()
-      expect(messages.filter(message => message._tag === 'CounterPressedIncrement')).toHaveLength(1)
-      expect(cues).toEqual([{ text: 'cinq', lang: 'fr' }, { text: 'cinq', lang: 'fr' }])
-      decrement!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }))
-      expect(cues.at(-1)).toEqual({ text: 'quatre', lang: 'fr' })
-      reset!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }))
-      expect(cues.at(-1)).toEqual({ text: 'zéro', lang: 'fr' })
+      expect(frame).toHaveBeenCalledOnce()
+      expect(warm).not.toHaveBeenCalled()
+      expect(messages).toEqual([Counter.PointerDown({ pointerId: 7, button: 'inc', timeStamp: 100 })])
+      expect(touch(button, 'touchend', 3, 151).defaultPrevented).toBe(true)
+      const compatibilityClick = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+      button.dispatchEvent(compatibilityClick)
+      await tick()
+      expect(messages.at(-1)).toEqual(Counter.PressedIncrement({ pointerId: 7, button: 'inc', duration: 51 }))
+      expect(messages).toHaveLength(2)
+      expect(compatibilityClick.defaultPrevented).toBe(true)
+      expect(warm).toHaveBeenCalledOnce()
+      expect(cancelFrame).toHaveBeenCalledExactlyOnceWith(42)
     } finally {
       await Effect.runPromise(Fiber.interrupt(fiber))
+      warm.mockRestore()
+      frame.mockRestore()
+      cancelFrame.mockRestore()
+      root.remove()
+    }
+  })
+
+  it('finishes a paired PointerEvent release next frame if touchend is dropped', async () => {
+    const root = document.createElement('div')
+    root.innerHTML = '<button data-counter-button="inc">+1</button>'
+    document.body.append(root)
+    const button = root.querySelector<HTMLElement>('button')!
+    const messages: Counter.Message[] = []
+    const frame = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(42)
+    const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(() => {})
+    const fiber = Effect.runFork(Stream.runForEach(Counter.mountCounterPresses(root), message => Effect.sync(() => { messages.push(message) })))
+    try {
+      await tick()
+      pointer(button, 'pointerdown', 7, 100)
+      touch(button, 'touchstart', 3, 110)
+      pointer(button, 'pointerup', 7, 150)
+      pointer(button, 'pointerup', 7, 155)
+      expect(frame).toHaveBeenCalledOnce()
+      frame.mock.calls[0]![0](160)
+      touch(button, 'touchend', 3, 900)
+      await tick()
+      expect(messages).toEqual([
+        Counter.PointerDown({ pointerId: 7, button: 'inc', timeStamp: 100 }),
+        Counter.PressedIncrement({ pointerId: 7, button: 'inc', duration: 50 }),
+      ])
+      expect(warm).not.toHaveBeenCalled()
+    } finally {
+      await Effect.runPromise(Fiber.interrupt(fiber))
+      frame.mockRestore()
       warm.mockRestore()
       root.remove()
     }
@@ -927,6 +961,7 @@ describe('counter button touch controls', () => {
         pointer(button, 'pointerdown', 7, 100)
         if (nativeTouch) expect(touch(button, 'touchstart', 3, 120).defaultPrevented).toBe(true)
         pointer(button, 'pointerup', 7, 600)
+        if (nativeTouch) touch(button, 'touchend', 3, 600)
         await tick()
         const expected = [
           Counter.PointerDown({ pointerId: 7, button: 'inc', timeStamp: 100 }),
