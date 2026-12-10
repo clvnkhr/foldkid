@@ -131,6 +131,26 @@ describe('Sequence Words connections and lifecycle', () => {
 })
 
 describe('Sequence Words effects and accessible worksheet', () => {
+  it('carries the launch title through the first valid seed and speaks it with the opening hint', async () => {
+    const speak = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})
+    const title = t('sequenceWordsTitle', 'ja')
+    const options = { rate: .8 }
+    const [loading, seedCommands] = Game.update(Game.init(), Game.Entered(), 'ja', false, options, title)
+    expect(seedCommands.map(command => command.name)).toEqual(['SequenceWordsSeed'])
+    const seeded = await Effect.runPromise(seedCommands[0]!.effect)
+    expect(seeded).toMatchObject({ _tag: 'SequenceWordsSeedReady', token: loading.token, introduction: title })
+    const interrupted = Game.interrupt(loading)
+    expect(Game.update(interrupted, seeded, 'ja', false, options)).toEqual([interrupted, []])
+
+    const [board, commands] = Game.update(loading, seeded, 'ja', false, options)
+    const card = document.createElement('div')
+    card.className = 'sequence-words-card'
+    card.dataset.sequenceToken = String(board.token)
+    document.body.append(card)
+    expect(await Effect.runPromise(commands[0]!.effect)).toEqual(Game.Spoken({ token: board.token }))
+    expect(speak).toHaveBeenCalledExactlyOnceWith(`${title}。${t('sequenceWordsConnectHint', 'ja')}`, { lang: 'ja', rate: .8 })
+  })
+
   it('speaks the selected word and root options, while muted or stale feedback stays silent', async () => {
     const initial = { ...ready(), group: 'weekdays' as const, numbers: [0, 1, 2], words: [2, 0, 1] }
     const speech = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})

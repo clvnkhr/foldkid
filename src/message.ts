@@ -3,6 +3,8 @@ import { m } from 'foldkit/message'
 import { Language } from './i18n'
 
 export const ClickedLanding = m('ClickedLanding')
+export const ClickedLandingGame = m('ClickedLandingGame', { index: S.Number })
+export const LandingGameNameSpoken = m('LandingGameNameSpoken')
 export const ClickedRandomGame = m('ClickedRandomGame')
 export const LandingRandomChosen = m('LandingRandomChosen', { sample: S.Number, token: S.Number })
 export const ClickedCounter = m('ClickedCounter')

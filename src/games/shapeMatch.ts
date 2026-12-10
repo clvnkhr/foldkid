@@ -5,7 +5,7 @@ import { m } from 'foldkit/message'
 
 import { chime } from '../audio'
 import { t, tf } from '../i18n'
-import { speakNow, type SpeechOptions } from '../speech'
+import { speakNow, type SpeechOptions, withSpeechIntroduction } from '../speech'
 import { initialRound, replaceMatchedHome, SHAPES } from './shapeMatchDomain'
 import { moveShapeMatchPiece, waitShapeMatchReplacement } from './shapeMatchRuntime'
 import { Shape, SHAPE_KEYS, SHAPE_PATHS } from './shapeMatchShapes'
@@ -49,7 +49,7 @@ const prompt = (model: Model, language: string): string => {
   if (model.status === 'landed') return tf(model.mode === 'pairs' ? 'shapeMatchPairSuccess' : 'shapeMatchSuccess', language, name)
   return model.hint ? t('shapeMatchTryAgain', language) : name
 }
-const feedback = (model: Model, language: string, muted: boolean, speech: SpeechOptions, success = false): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+const feedback = (model: Model, language: string, muted: boolean, speech: SpeechOptions, success = false, introduction?: string): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   const next = { ...model, feedbackPending: !muted }
   if (muted) return [next, []]
   const done = FeedbackFinished({ round: next.round, token: next.token })
@@ -65,14 +65,17 @@ const feedback = (model: Model, language: string, muted: boolean, speech: Speech
       if (!stillCurrent()) return done
       if (success) yield* chime(done).effect.pipe(Effect.catchCause(() => Effect.succeed(done)))
       yield* Effect.sync(() => {
-        if (stillCurrent()) speakNow(pieceName(getPuzzle(next).target, language), { ...speech, lang: language })
+        if (stillCurrent()) {
+          const name = pieceName(getPuzzle(next).target, language)
+          speakNow(withSpeechIntroduction(introduction, name, language), { ...speech, lang: language })
+        }
       })
       return done
     }).pipe(Effect.catchCause(() => Effect.succeed(done))),
   }]]
 }
 
-export const update = (model: Model, message: Message, language: string, muted: boolean, speech: SpeechOptions): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
+export const update = (model: Model, message: Message, language: string, muted: boolean, speech: SpeechOptions, introduction?: string): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
   M.value(message).pipe(M.withReturnType<readonly [Model, ReadonlyArray<Command.Command<Message>>]>(), M.tagsExhaustive({
     ShapeMatchPickHome: msg => {
       if (!current(model, msg) || model.status !== 'matching' || !Number.isSafeInteger(msg.index) || msg.index < 0 || msg.index >= model.homes.length) return [model, []]
@@ -92,7 +95,7 @@ export const update = (model: Model, message: Message, language: string, muted: 
     ShapeMatchSetMode: msg => S.is(Mode)(msg.mode) && msg.mode !== model.mode
       ? feedback({ ...init(), ...initialRound(msg.mode), mode: msg.mode, token: model.token + 1 }, language, muted, speech) : [model, []],
     ShapeMatchEntered: () => model.status === 'matching' && !model.feedbackPending
-      ? feedback({ ...model, token: model.token + 1 }, language, muted, speech) : [model, []],
+      ? feedback({ ...model, token: model.token + 1 }, language, muted, speech, false, introduction) : [model, []],
     ShapeMatchFeedbackFinished: msg => current(model, msg) && model.feedbackPending
       ? [{ ...model, feedbackPending: false }, []] : [model, []],
   }))

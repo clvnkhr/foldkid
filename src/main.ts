@@ -1,4 +1,4 @@
-import { ClickedRandomGame, LandingRandomChosen, ClickedCharacterLab } from './message'
+import { ClickedLandingGame, ClickedRandomGame, LandingGameNameSpoken, LandingRandomChosen, ClickedCharacterLab } from './message'
 import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot } from './message'
 import { PageColorMixing, PageSequenceWords, PageTarot, PageCharacterLab } from './route'
 import * as ColorMixing from './games/colorMixing'
@@ -295,6 +295,8 @@ export type Model = typeof Model.Type
 
 export const Message = S.Union([
   ClickedLanding,
+  ClickedLandingGame,
+  LandingGameNameSpoken,
   ClickedRandomGame,
   LandingRandomChosen,
   ClickedDarkMode,
@@ -732,9 +734,11 @@ const updateColorMixing = (model: Model, message: ColorMixing.Message): readonly
   return [{ ...model, colorMixing: next }, commands]
 }
 
-const updateSequenceWords = (model: Model, message: SequenceWords.Message): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+const updateSequenceWords = (model: Model, message: SequenceWords.Message, introduction?: string): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   if (model.page._tag !== 'PageSequenceWords') return [model, []]
-  const [next, commands] = SequenceWords.update(model.sequenceWords, message, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch, lang: model.language })
+  const [next, commands] = SequenceWords.update(model.sequenceWords, message, model.language, model.muted, {
+    rate: model.speechRate, pitch: model.speechPitch, lang: model.language,
+  }, introduction)
   return [{ ...model, sequenceWords: next }, commands]
 }
 
@@ -747,22 +751,24 @@ const updateTarot = (model: Model, message: Tarot.Message): readonly [Model, Rea
 const updatePicnicBasket = (
   model: Model,
   message: PicnicBasket.Message,
+  introduction?: string,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   if (model.page._tag !== 'PagePicnicBasket') return [model, []]
   const [next, commands] = PicnicBasket.update(model.picnicBasket, message, model.language, model.muted, {
     rate: model.speechRate, pitch: model.speechPitch, lang: model.language,
-  })
+  }, introduction)
   return [{ ...model, picnicBasket: next }, commands]
 }
 
 const updateShapeMatch = (
   model: Model,
   message: ShapeMatch.Message,
+  introduction?: string,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   if (model.page._tag !== 'PageShapeMatch') return [model, []]
   const [next, commands] = ShapeMatch.update(model.shapeMatch, message, model.language, model.muted, {
     rate: model.speechRate, pitch: model.speechPitch, lang: model.language,
-  })
+  }, introduction)
   return [{ ...model, shapeMatch: next }, commands]
 }
 
@@ -1033,9 +1039,32 @@ const importSettingsResult = (
 const shouldRenderSettingsPanel = (model: Model): boolean =>
   model.showSettings || model.page._tag !== 'PageCharacterLab'
 
+const canLaunchLandingGame = (model: Model): boolean =>
+  model.page._tag === 'PageLanding' && !model.showSettings && model.landingDragSource === null
+
+const launchLandingGame = (model: Model, index: number): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (!canLaunchLandingGame(model) || !Number.isSafeInteger(index) || !model.landingOrder.includes(index) ||
+    model.landingHiddenGames[index] === true) return [model, []]
+  const game = LANDING_GAMES[index]
+  if (!game) return [model, []]
+  const title = model.muted ? undefined : t(game.title, model.language)
+  const [next, commands] = _update(model, game.msg(), title)
+  // Games with an opening cue include the title in the same utterance.
+  const page = next.page._tag
+  const hasOpeningCue = page === 'PageShapeMatch' || page === 'PagePicnicBasket' || page === 'PageSequenceWords'
+  if (title === undefined || (hasOpeningCue && commands.length > 0)) return [next, commands]
+  const spoken = LandingGameNameSpoken()
+  const announcement = speak(title, spoken, { rate: model.speechRate, pitch: model.speechPitch, lang: model.language })
+  return [next, [{
+    name: 'LandingSpeakGameName',
+    effect: announcement.effect.pipe(Effect.catchCause(() => Effect.succeed(spoken))),
+  }, ...commands]]
+}
+
 const _update = (
   model: Model,
   message: Message,
+  introduction?: string,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
   M.value(message).pipe(
     M.withReturnType<
@@ -1046,19 +1075,21 @@ const _update = (
         const [next, commands] = model.page._tag === 'PageMusicBox' ? updateMusicBox(model, MusicBox.Stop()) : [model, []] as const
         return [{ ...next, page: PageLanding() }, commands]
       },
+      ClickedLandingGame: msg => launchLandingGame(model, msg.index),
+      LandingGameNameSpoken: () => [model, []],
       ClickedRandomGame: () => {
-        if (model.page._tag !== 'PageLanding' || model.showSettings || model.landingDragSource !== null) return [model, []]
+        if (!canLaunchLandingGame(model)) return [model, []]
         const token = model.landingRandomToken + 1
         return [{ ...model, landingRandomToken: token }, [{
           name: 'LandingPickRandomGame', effect: Effect.sync(() => LandingRandomChosen({ sample: Math.random(), token })),
         }]]
       },
       LandingRandomChosen: msg => {
-        if (model.page._tag !== 'PageLanding' || model.showSettings || model.landingDragSource !== null || !Number.isSafeInteger(msg.token) || msg.token !== model.landingRandomToken ||
+        if (!canLaunchLandingGame(model) || !Number.isSafeInteger(msg.token) || msg.token !== model.landingRandomToken ||
           !Number.isFinite(msg.sample) || msg.sample < 0 || msg.sample >= 1) return [model, []]
         const visible = model.landingOrder.filter(index => LANDING_GAMES[index] && model.landingHiddenGames[index] !== true)
-        const game = LANDING_GAMES[visible[Math.floor(msg.sample * visible.length)] ?? -1]
-        return game ? _update({ ...model, landingRandomToken: model.landingRandomToken + 1 }, game.msg()) : [model, []]
+        const index = visible[Math.floor(msg.sample * visible.length)]
+        return index === undefined ? [model, []] : launchLandingGame(model, index)
       },
       ClickedDarkMode: () => [
         { ...model, darkMode: cycleDarkMode(model.darkMode) },
@@ -1079,9 +1110,10 @@ const _update = (
       ClickedCharacterLab: () => [{ ...model, page: PageCharacterLab() }, []],
       ClickedDotShapes: () => [{ ...model, page: PageDotShapes() }, []],
       ClickedShapeMatch: () => model.page._tag === 'PageShapeMatch'
-        ? [model, []] : updateShapeMatch({ ...model, page: PageShapeMatch() }, ShapeMatch.Entered()),
+        ? [model, []] : updateShapeMatch({ ...model, page: PageShapeMatch() }, ShapeMatch.Entered(), introduction),
       ClickedColorMixing: () => model.page._tag === 'PageColorMixing' ? [model, []] : updateColorMixing({ ...model, page: PageColorMixing() }, ColorMixing.Entered()),
-      ClickedSequenceWords: () => model.page._tag === 'PageSequenceWords' ? [model, []] : updateSequenceWords({ ...model, page: PageSequenceWords() }, SequenceWords.Entered()),
+      ClickedSequenceWords: () => model.page._tag === 'PageSequenceWords'
+        ? [model, []] : updateSequenceWords({ ...model, page: PageSequenceWords() }, SequenceWords.Entered(), introduction),
       ClickedTarot: () => model.page._tag === 'PageTarot' ? [model, []] : updateTarot({ ...model, page: PageTarot() }, Tarot.Entered()),
       ColorMixingEntered: msg => updateColorMixing(model, msg),
       ColorMixingSeeded: msg => updateColorMixing(model, msg),
@@ -1107,7 +1139,7 @@ const _update = (
       TarotShuffleFinished: msg => updateTarot(model, msg),
       TarotFeedbackFinished: msg => updateTarot(model, msg),
       ClickedPicnicBasket: () => model.page._tag === 'PagePicnicBasket'
-        ? [model, []] : updatePicnicBasket({ ...model, page: PagePicnicBasket() }, PicnicBasket.Entered()),
+        ? [model, []] : updatePicnicBasket({ ...model, page: PagePicnicBasket() }, PicnicBasket.Entered(), introduction),
       PicnicBasketPickFood: msg => updatePicnicBasket(model, msg),
       PicnicBasketFoodLanded: msg => updatePicnicBasket(model, msg),
       PicnicBasketOrderRefreshReady: msg => updatePicnicBasket(model, msg),
@@ -1469,7 +1501,8 @@ export const update = (
   message: Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   const [updated, commands] = _update(model, message)
-  if (updated === model && message._tag.startsWith('CharacterLab')) return [model, commands]
+  if (updated === model && (message._tag.startsWith('CharacterLab') ||
+    message._tag === 'ClickedLandingGame' || message._tag === 'LandingGameNameSpoken')) return [model, commands]
   const interrupted = model.page._tag !== updated.page._tag || (model.showSettings && !updated.showSettings)
   const next = interrupted
     ? { ...updated, landingDragIndex: -1, landingDragSource: null, musicBox: { ...updated.musicBox, dragIndex: -1 } }

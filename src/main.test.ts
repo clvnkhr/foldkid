@@ -1,4 +1,4 @@
-import { ClickedRandomGame, LandingRandomChosen, SettingsDragMoved, SettingsDragStarted } from './message'
+import { ClickedLandingGame, ClickedRandomGame, LandingGameNameSpoken, LandingRandomChosen, SettingsDragMoved, SettingsDragStarted } from './message'
 import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot } from './message'
 import * as ColorMixing from './games/colorMixing'
 import * as SequenceWords from './games/sequenceWords'
@@ -36,6 +36,7 @@ const resolveBubblesChime = [{ name: 'PlayChime' }, Bubbles.SoundPlayed()] as co
 const resolveBubblesSpeak = [{ name: 'Speak' }, Bubbles.SoundPlayed()] as const
 const resolveBubbles3dChime = [{ name: 'Bubbles3dPlayChime' }, Bubbles3d.SoundPlayed()] as const
 const resolveBubbles3dSpeak = [{ name: 'Bubbles3dSpeakCreation' }, Bubbles3d.SoundPlayed()] as const
+const resolveGameName = [{ name: 'LandingSpeakGameName' }, LandingGameNameSpoken()] as const
 const STORAGE_KEY = 'foldkid-settings'
 const initialShapeMatchHome = ShapeMatch.init().targetIndex
 const segmentEmoji = (emoji: string): string[] =>
@@ -949,10 +950,10 @@ describe('Picnic Basket integration', () => {
     const delegated = vi.spyOn(PicnicBasket, 'update')
     try {
       const [opened] = Main.update(base, ClickedPicnicBasket())
-      expect(delegated).toHaveBeenCalledWith(base.picnicBasket, PicnicBasket.Entered(), 'fr', true, { rate: 1.4, pitch: 1.8, lang: 'fr' })
+      expect(delegated).toHaveBeenCalledWith(base.picnicBasket, PicnicBasket.Entered(), 'fr', true, { rate: 1.4, pitch: 1.8, lang: 'fr' }, undefined)
       const message = PicnicBasket.PickFood({ food: opened.picnicBasket.order[0]!, round: 0, token: 1 })
       const [moving, commands] = Main.update(opened, message)
-      expect(delegated).toHaveBeenLastCalledWith(opened.picnicBasket, message, 'fr', true, { rate: 1.4, pitch: 1.8, lang: 'fr' })
+      expect(delegated).toHaveBeenLastCalledWith(opened.picnicBasket, message, 'fr', true, { rate: 1.4, pitch: 1.8, lang: 'fr' }, undefined)
       expect(moving.picnicBasket.status).toBe('moving')
       expect(commands.map(command => command.name)).toEqual(['PicnicBasketMoveFood'])
     } finally {
@@ -960,22 +961,26 @@ describe('Picnic Basket integration', () => {
     }
   })
 
-  it('announces the full localized order on entry with the root speech preferences', async () => {
+  it.each([false, true])('announces the full localized order on entry with root speech preferences (landing card: %s)', async fromLanding => {
     await withSpeechMock(async spoken => {
-      const [opened, commands] = Main.update({ ...createModel(), language: 'fr', speechRate: 1.4, speechPitch: 1.8 }, ClickedPicnicBasket())
+      const index = LANDING_GAMES.findIndex(game => game.title === 'picnicBasketTitle')
+      const message = fromLanding ? ClickedLandingGame({ index }) : ClickedPicnicBasket()
+      const [opened, commands] = Main.update({ ...createModel(), language: 'fr', speechRate: 1.4, speechPitch: 1.8 }, message)
       const card = document.createElement('div')
       card.className = 'picnic-basket-card'
       card.dataset.picnicRound = String(opened.picnicBasket.round)
       card.dataset.picnicToken = String(opened.picnicBasket.token)
       document.body.append(card)
       try {
+        expect(commands.map(command => command.name)).toEqual(['PicnicBasketFeedback'])
         const command = commands[0]
         if (!command) throw new Error('missing PicnicBasketFeedback command')
-        expect(command.name).toBe('PicnicBasketFeedback')
         const result = await Effect.runPromise(command.effect)
         expect(result).toEqual(PicnicBasket.FeedbackFinished({ round: 0, token: 1 }))
         expect(Main.update(opened, result)[0].picnicBasket.feedbackPending).toBe(false)
-        expect(spoken).toEqual([{ text: PicnicBasket.remainingOrderText(opened.picnicBasket, 'fr'), rate: 1.4, pitch: 1.8, lang: 'fr' }])
+        const order = PicnicBasket.remainingOrderText(opened.picnicBasket, 'fr')
+        const text = fromLanding ? `${t('picnicBasketTitle', 'fr')}. ${order}` : order
+        expect(spoken).toEqual([{ text, rate: 1.4, pitch: 1.8, lang: 'fr' }])
       } finally {
         card.remove()
       }
@@ -1289,10 +1294,10 @@ describe('Main', () => {
     const delegated = vi.spyOn(ShapeMatch, 'update')
     try {
       const [opened] = Main.update(base, ClickedShapeMatch())
-      expect(delegated).toHaveBeenCalledWith(base.shapeMatch, ShapeMatch.Entered(), 'fr', true, { rate: 1.4, pitch: 1.8, lang: 'fr' })
+      expect(delegated).toHaveBeenCalledWith(base.shapeMatch, ShapeMatch.Entered(), 'fr', true, { rate: 1.4, pitch: 1.8, lang: 'fr' }, undefined)
       const message = ShapeMatch.PickHome({ index: opened.shapeMatch.targetIndex, round: opened.shapeMatch.round, token: opened.shapeMatch.token })
       const [next, commands] = Main.update(opened, message)
-      expect(delegated).toHaveBeenLastCalledWith(opened.shapeMatch, message, 'fr', true, { rate: 1.4, pitch: 1.8, lang: 'fr' })
+      expect(delegated).toHaveBeenLastCalledWith(opened.shapeMatch, message, 'fr', true, { rate: 1.4, pitch: 1.8, lang: 'fr' }, undefined)
       expect(next.shapeMatch.status).toBe('moving')
       expect(commands.map(command => command.name)).toEqual(['ShapeMatchMovePiece'])
     } finally {
@@ -1300,20 +1305,24 @@ describe('Main', () => {
     }
   })
 
-  it('announces the actual shape pair on entry with root speech settings', async () => {
+  it.each([false, true])('announces the actual shape pair on entry with root speech settings (landing card: %s)', async fromLanding => {
     await withSpeechMock(async spoken => {
-      const [opened, commands] = Main.update({ ...createModel(), language: 'fr', speechRate: 1.4, speechPitch: 1.8 }, ClickedShapeMatch())
+      const index = LANDING_GAMES.findIndex(game => game.title === 'shapeMatchTitle')
+      const message = fromLanding ? ClickedLandingGame({ index }) : ClickedShapeMatch()
+      const [opened, commands] = Main.update({ ...createModel(), language: 'fr', speechRate: 1.4, speechPitch: 1.8 }, message)
       const card = document.createElement('div')
       card.className = 'shape-match-card'
       card.dataset.shapeMatchRound = String(opened.shapeMatch.round)
       card.dataset.shapeMatchToken = String(opened.shapeMatch.token)
       document.body.append(card)
       try {
+        expect(commands.map(command => command.name)).toEqual(['ShapeMatchFeedback'])
         const command = commands[0]
         if (!command) throw new Error('missing ShapeMatchFeedback command')
-        expect(command.name).toBe('ShapeMatchFeedback')
         expect(await Effect.runPromise(command.effect)).toEqual(ShapeMatch.FeedbackFinished({ round: 0, token: 1 }))
-        expect(spoken).toEqual([{ text: tf('shapeMatchPair', 'fr', t('shapeCircle', 'fr'), t('shapeSquare', 'fr')), rate: 1.4, pitch: 1.8, lang: 'fr' }])
+        const pair = tf('shapeMatchPair', 'fr', t('shapeCircle', 'fr'), t('shapeSquare', 'fr'))
+        const text = fromLanding ? `${t('shapeMatchTitle', 'fr')}. ${pair}` : pair
+        expect(spoken).toEqual([{ text, rate: 1.4, pitch: 1.8, lang: 'fr' }])
       } finally {
         card.remove()
       }
@@ -3160,6 +3169,88 @@ describe('matching game speech context interruption', () => {
 })
 
 
+describe('home screen game announcements', () => {
+  it('speaks each catalogue title with the current locale, rate and pitch', async () => {
+    const initial = { ...createModel(), language: 'fr' as const, speechRate: 1.4, speechPitch: 1.8,
+      landingHiddenGames: LANDING_GAMES.map(() => false) }
+    const openingCues = new Set(['shapeMatchTitle', 'picnicBasketTitle', 'sequenceWordsTitle'])
+    await withSpeechMock(async spoken => {
+      for (const [index, game] of LANDING_GAMES.entries()) {
+        if (openingCues.has(game.title)) continue
+        const [opened, commands] = Main.update(initial, ClickedLandingGame({ index }))
+        expect(opened.page, game.title).toEqual(Main.update(initial, game.msg())[0].page)
+        const announcements = commands.filter(command => command.name === 'LandingSpeakGameName')
+        expect(announcements, game.title).toHaveLength(1)
+        const result = await Effect.runPromise(announcements[0]!.effect)
+        expect(result).toEqual(LandingGameNameSpoken())
+        expect(Main.update(opened, result)).toEqual([opened, []])
+        expect(spoken.splice(0)).toEqual([{ text: t(game.title, 'fr'), rate: 1.4, pitch: 1.8, lang: 'fr' }])
+      }
+    })
+  })
+
+  it('keeps the Sequence Words title and opening cue in a single utterance after seeding', async () => {
+    await withSpeechMock(async spoken => {
+      const index = LANDING_GAMES.findIndex(game => game.title === 'sequenceWordsTitle')
+      const [opened, commands] = Main.update({ ...createModel(), language: 'fr', speechRate: 1.4, speechPitch: 1.8 },
+        ClickedLandingGame({ index }))
+      expect(commands.map(command => command.name)).toEqual(['SequenceWordsSeed'])
+      const seeded = await Effect.runPromise(commands[0]!.effect)
+      expect(seeded).toMatchObject({ _tag: 'SequenceWordsSeedReady', introduction: t('sequenceWordsTitle', 'fr') })
+      const [ready, opening] = Main.update(opened, seeded)
+      const card = document.createElement('div')
+      card.className = 'sequence-words-card'
+      card.dataset.sequenceToken = String(ready.sequenceWords.token)
+      document.body.append(card)
+      try {
+        expect(opening.map(command => command.name)).toEqual(['SequenceWordsAnnounce'])
+        const done = await Effect.runPromise(opening[0]!.effect)
+        expect(Main.update(ready, done)[1]).toEqual([])
+        expect(spoken).toEqual([{ text: `${t('sequenceWordsTitle', 'fr')}. ${t('sequenceWordsConnectHint', 'fr')}`,
+          rate: 1.4, pitch: 1.8, lang: 'fr' }])
+      } finally {
+        card.remove()
+      }
+    })
+  })
+
+  it('navigates silently when muted and rejects hidden or invalid launch requests', () => {
+    const initial = createModel()
+    const counter = ClickedLandingGame({ index: 0 })
+    const [opened, commands] = Main.update({ ...initial, muted: true }, counter)
+    expect(opened.page._tag).toBe('PageCounter')
+    expect(commands).toEqual([])
+    for (const index of [-1, .5, Infinity, NaN, LANDING_GAME_COUNT]) {
+      expect(Main.update(initial, ClickedLandingGame({ index }))).toEqual([initial, []])
+    }
+    const hidden = { ...initial, landingHiddenGames: initial.landingHiddenGames.map((value, index) => index === 0 || value) }
+    const missing = { ...initial, landingOrder: initial.landingOrder.filter(index => index !== 0) }
+    const settings = { ...initial, showSettings: true }
+    const reordering = { ...initial, landingDragSource: 'landing' as const, landingDragIndex: 0 }
+    for (const model of [hidden, missing, settings, reordering, opened]) {
+      expect(Main.update(model, counter)).toEqual([model, []])
+    }
+    expect(Main.shouldPersistSettings(counter)).toBe(false)
+    expect(Main.shouldPersistSettings(LandingGameNameSpoken())).toBe(false)
+    expect(Option.isNone(S.decodeUnknownOption(Main.Message)({ _tag: 'ClickedLandingGame', index: '0' }))).toBe(true)
+  })
+
+  it('acknowledges a launch if the browser voice list throws', async () => {
+    await withSpeechMock(async spoken => {
+      const voices = vi.spyOn(globalThis.speechSynthesis, 'getVoices').mockImplementation(() => { throw new Error('speech unavailable') })
+      try {
+        const [opened, commands] = Main.update(createModel(), ClickedLandingGame({ index: 0 }))
+        expect(opened.page._tag).toBe('PageCounter')
+        expect(commands.map(command => command.name)).toEqual(['LandingSpeakGameName'])
+        expect(await Effect.runPromise(commands[0]!.effect)).toEqual(LandingGameNameSpoken())
+        expect(spoken).toEqual([])
+      } finally {
+        voices.mockRestore()
+      }
+    })
+  })
+})
+
 describe('home screen random game', () => {
   it.each([[0, 'PageFindIt'], [0.999999, 'PageCounter']] as const)('selects a visible game from the current custom order (sample %s)', (sample, page) => {
     const base = createModel()
@@ -3169,7 +3260,21 @@ describe('home screen random game', () => {
       Story.message(ClickedRandomGame()),
       Story.Command.resolveAll([{ name: 'LandingPickRandomGame' }, LandingRandomChosen({ sample, token: 1 })]),
       Story.model(model => { expect(model.page._tag).toBe(page) }),
+      Story.Command.resolveAll(resolveGameName),
       Story.Command.expectNone())
+  })
+
+  it('announces the selected title rather than the Random Game button label', async () => {
+    await withSpeechMock(async spoken => {
+      const base = createModel()
+      const initial = { ...base, language: 'fr' as const, landingOrder: [1, 0, ...base.landingOrder.slice(2)] }
+      const [pending] = Main.update(initial, ClickedRandomGame())
+      const [chosen, commands] = Main.update(pending, LandingRandomChosen({ sample: 0, token: pending.landingRandomToken }))
+      expect(chosen.page._tag).toBe('PageFindIt')
+      expect(commands.map(command => command.name)).toEqual(['LandingSpeakGameName'])
+      expect(await Effect.runPromise(commands[0]!.effect)).toEqual(LandingGameNameSpoken())
+      expect(spoken).toEqual([{ text: t('findItTitle', 'fr'), lang: 'fr', rate: initial.speechRate, pitch: initial.speechPitch }])
+    })
   })
 
   it('uses the normal child entry commands for the chosen game', () => {

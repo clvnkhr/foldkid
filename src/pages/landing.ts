@@ -1,4 +1,4 @@
-import { ClickedRandomGame, ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedCharacterLab } from '../message'
+import { ClickedLandingGame, ClickedRandomGame, ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedCharacterLab } from '../message'
 import { html } from 'foldkit/html'
 
 import { ClickedAudioTest, ClickedBsl, ClickedBubbles, ClickedBubbles3d, ClickedHandwriting, ClickedChineseHandwriting, ClickedDotShapes, ClickedShapeMatch, ClickedPicnicBasket, ClickedCounter, ClickedDraw, ClickedFindIt, ClickedGrowingNumbers, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedPhonemeGarden, ClickedRps, ClickedShapeWorkshop, ClickedSpeakerCalculator, ClickedTalkingClock, ClickedTalkingKeyboard, ClickedWhackamole, ClickedPattern, LandingDragEnded, LandingDragStarted, LandingDroppedOn } from '../message'
@@ -12,7 +12,6 @@ type NavigationMessage = ReturnType<typeof ClickedCounter>
   | ReturnType<typeof ClickedMusicBox>
   | ReturnType<typeof ClickedMemory>
   | ReturnType<typeof ClickedPhonemeGarden>
-  | ReturnType<typeof ClickedAudioTest>
   | ReturnType<typeof ClickedSpeakerCalculator>
   | ReturnType<typeof ClickedWhackamole>
   | ReturnType<typeof ClickedPattern>
@@ -33,7 +32,8 @@ type NavigationMessage = ReturnType<typeof ClickedCounter>
   | ReturnType<typeof ClickedTarot>
   | ReturnType<typeof ClickedChineseHandwriting>
   | ReturnType<typeof ClickedCharacterLab>
-type Message = NavigationMessage
+type Message = ReturnType<typeof ClickedLandingGame>
+  | ReturnType<typeof ClickedAudioTest>
   | ReturnType<typeof ClickedRandomGame>
   | ReturnType<typeof LandingDragStarted>
   | ReturnType<typeof LandingDroppedOn>
@@ -124,7 +124,7 @@ export const view = (order: readonly number[], hiddenGames: readonly boolean[], 
           return h.button(
             [
               h.Attribute('type', 'button'), h.Attribute('aria-label', t(game.title, language)),
-              h.OnClick(game.msg()),
+              h.OnClick(ClickedLandingGame({ index: gameIdx })),
               h.Class('game-card' + (dragIndex === displayIdx ? ' game-card--dragging' : '')),
               h.DataAttribute('drag-index', displayIdx.toString()),
               h.AllowDrop(),

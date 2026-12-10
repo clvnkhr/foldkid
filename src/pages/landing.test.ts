@@ -8,12 +8,13 @@ import * as ChineseHandwriting from '../games/chineseHandwriting'
 import * as CharacterLab from '../games/characterLab'
 import * as ShapeMatch from '../games/shapeMatch'
 import * as PicnicBasket from '../games/picnicBasket'
-import { ClickedCounter, ClickedRandomGame, LandingDragEnded, LandingRandomChosen } from '../message'
+import { ClickedLandingGame, ClickedRandomGame, LandingDragEnded, LandingGameNameSpoken, LandingRandomChosen } from '../message'
 
 describe('Landing', () => {
   const defaultOrder = Array.from({ length: LANDING_GAME_COUNT }, (_, i) => i)
   const visibleGames = Array.from({ length: LANDING_GAME_COUNT }, () => false)
   const acknowledgePointerReorder = Scene.Mount.resolve({ name: 'landingGamePointerReorder' }, LandingDragEnded())
+  const resolveGameName = [{ name: 'LandingSpeakGameName' }, LandingGameNameSpoken()] as const
 
   it('appends Character Lab while retaining every existing catalogue index', () => {
     expect(LANDING_GAMES.map(game => game.title)).toEqual([
@@ -127,6 +128,7 @@ describe('Landing', () => {
       Scene.Mount.expectEnded({ name: 'landingGamePointerReorder' }),
       Scene.expect(Scene.selector('.dot-shapes-board')).toExist(),
       Scene.Mount.resolve({ name: 'dotShapesInput' }, DotShapes.SoundPlayed()),
+      Scene.Command.resolveAll(resolveGameName),
       Scene.Command.expectNone(),
     )
   })
@@ -225,7 +227,8 @@ describe('Landing', () => {
     } }, Scene.with(initial), acknowledgePointerReorder,
       Scene.click(Scene.role('button', { name: /Random game/ })),
       Scene.Command.resolveAll([{ name: 'LandingPickRandomGame' }, LandingRandomChosen({ sample, token: 1 })]),
-      Scene.expect(Scene.selector('#random-game-page')).toHaveText(page), Scene.Command.expectNone())
+      Scene.expect(Scene.selector('#random-game-page')).toHaveText(page),
+      Scene.Command.resolveAll(resolveGameName), Scene.Command.expectNone())
   })
 
   it('samples the visible games in the saved order without selecting hidden cards', () => {
@@ -233,7 +236,8 @@ describe('Landing', () => {
     Story.story(Main.update, Story.with(initial), Story.message(ClickedRandomGame()),
       Story.model(model => expect(model.landingRandomToken).toBe(1)),
       Story.Command.resolveAll([{ name: 'LandingPickRandomGame' }, LandingRandomChosen({ sample: 0, token: 1 })]),
-      Story.model(model => expect(model.page._tag).toBe('PageFindIt')), Story.Command.expectNone())
+      Story.model(model => expect(model.page._tag).toBe('PageFindIt')),
+      Story.Command.resolveAll(resolveGameName), Story.Command.expectNone())
   })
 
   it.each([-1, 1, Infinity, NaN])('rejects an invalid random sample %s without navigating', sample => {
@@ -245,8 +249,8 @@ describe('Landing', () => {
   it('ignores a late random choice after another game has been opened', () => {
     const [pending, commands] = Main.update(Main.init()[0], ClickedRandomGame())
     expect(commands.map(command => command.name)).toEqual(['LandingPickRandomGame'])
-    const [opened, navigation] = Main.update(pending, ClickedCounter())
-    expect(navigation).toEqual([])
+    const [opened, navigation] = Main.update(pending, ClickedLandingGame({ index: 0 }))
+    expect(navigation.map(command => command.name)).toEqual(['LandingSpeakGameName'])
     expect(Main.update(opened, LandingRandomChosen({ sample: .99, token: 1 }))).toEqual([opened, []])
   })
 

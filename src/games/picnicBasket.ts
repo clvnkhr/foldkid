@@ -5,7 +5,7 @@ import { m } from 'foldkit/message'
 
 import { chime } from '../audio'
 import { normalizeLanguage, t, tf } from '../i18n'
-import { speakNow, type SpeechOptions } from '../speech'
+import { speakNow, type SpeechOptions, withSpeechIntroduction } from '../speech'
 import { DEFAULT_SEED, Food, foodInfo, generateOrder } from './picnicBasketDomain'
 import { arrivePicnicBasket, movePicnicFood, waitPicnicRefresh } from './picnicBasketRuntime'
 export { Food, FOODS } from './picnicBasketDomain'
@@ -62,7 +62,7 @@ const currentCard = (round: number, token: number): boolean => {
   const card = document.querySelector<HTMLElement>('.picnic-basket-card')
   return card !== null && card.dataset.picnicRound === String(round) && card.dataset.picnicToken === String(token)
 }
-const feedback = (model: Model, language: string, muted: boolean, speech: SpeechOptions, kind: 'order' | 'chime'): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+const feedback = (model: Model, language: string, muted: boolean, speech: SpeechOptions, kind: 'order' | 'chime', introduction?: string): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   const next = { ...model, feedbackPending: !muted }
   if (muted) return [next, []]
   const done = FeedbackFinished({ round: next.round, token: next.token })
@@ -72,13 +72,16 @@ const feedback = (model: Model, language: string, muted: boolean, speech: Speech
       yield* Render.afterCommit
       if (!currentCard(next.round, next.token)) return done
       if (kind === 'chime') yield* chime(done).effect.pipe(Effect.catchCause(() => Effect.succeed(done)))
-      else yield* Effect.sync(() => speakNow(remainingOrderText(next, language), { ...speech, lang: language }))
+      else yield* Effect.sync(() => {
+        const order = remainingOrderText(next, language)
+        speakNow(withSpeechIntroduction(introduction, order, language), { ...speech, lang: language })
+      })
       return done
     }).pipe(Effect.catchCause(() => Effect.succeed(done))),
   }]]
 }
 
-export const update = (model: Model, message: Message, language: string, muted: boolean, speech: SpeechOptions): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
+export const update = (model: Model, message: Message, language: string, muted: boolean, speech: SpeechOptions, introduction?: string): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
   M.value(message).pipe(M.withReturnType<readonly [Model, ReadonlyArray<Command.Command<Message>>]>(), M.tagsExhaustive({
     PicnicBasketPickFood: msg => {
       if (!current(model, msg) || model.status !== 'packing' || !validStep(model) || !S.is(Food)(msg.food) ||
@@ -109,7 +112,7 @@ export const update = (model: Model, message: Message, language: string, muted: 
     PicnicBasketBasketArrived: msg => current(model, msg) && model.status === 'arriving'
       ? feedback({ ...model, status: 'packing' }, language, muted, speech, 'order') : [model, []],
     PicnicBasketEntered: () => model.status === 'packing' && !model.feedbackPending && validStep(model)
-      ? feedback({ ...model, token: model.token + 1 }, language, muted, speech, 'order') : [model, []],
+      ? feedback({ ...model, token: model.token + 1 }, language, muted, speech, 'order', introduction) : [model, []],
     PicnicBasketSetLength: msg => S.is(Length)(msg.length) && msg.length !== model.length
       ? feedback(nextOrder({ ...model, length: msg.length }), language, muted, speech, 'order') : [model, []],
     PicnicBasketSetRemember: msg => {

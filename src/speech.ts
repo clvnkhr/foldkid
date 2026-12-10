@@ -10,6 +10,13 @@ export interface SpeechOptions {
   readonly lang?: string
 }
 
+export const withSpeechIntroduction = (title: string | undefined, prompt: string, language: string): string => {
+  if (!title) return prompt
+  if (/[.!?。！？؟]$/u.test(title)) return `${title} ${prompt}`
+  const punctuation = language.startsWith('zh') || language === 'ja' ? '。' : '. '
+  return `${title}${punctuation}${prompt}`
+}
+
 const getSpeechSynthesis = (): SpeechSynthesis | undefined =>
   typeof globalThis.speechSynthesis === 'undefined' ? undefined : globalThis.speechSynthesis
 

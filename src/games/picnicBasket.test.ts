@@ -244,6 +244,15 @@ describe('Picnic Basket effects', () => {
     expect(speak).toHaveBeenCalledWith(tf('picnicBasketOrder', language, name(initial.order[0]!, language), name(initial.order[1]!, language), name(initial.order[2]!, language)), { rate: .7, pitch: 1.3, lang: language })
   })
 
+  it('speaks the launch title and first order together', async () => {
+    const speak = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})
+    const title = t('picnicBasketTitle', 'fr')
+    const [model, commands] = Picnic.update(Picnic.init(), Picnic.Entered(), 'fr', false, { pitch: 1.2 }, title)
+    activeCard(model)
+    expect(await Effect.runPromise(commands[0]!.effect)).toEqual(Picnic.FeedbackFinished({ round: 0, token: 1 }))
+    expect(speak).toHaveBeenCalledExactlyOnceWith(`${title}. ${Picnic.remainingOrderText(model, 'fr')}`, { lang: 'fr', pitch: 1.2 })
+  })
+
   it('repeats only the remaining one or two foods and reveals their clues', async () => {
     const speak = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})
     let model = evolve([pick(Picnic.init())])

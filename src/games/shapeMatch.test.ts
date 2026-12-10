@@ -149,6 +149,16 @@ describe('Shape Match automatic speech and safe effects', () => {
     expect(speak).toHaveBeenCalledWith(tf('shapeMatchPair', language, t('shapeCircle', language), t('shapeSquare', language)), { rate: .7, pitch: 1.3, lang: language })
   })
 
+  it('speaks the launch title and first shape together', async () => {
+    const speak = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})
+    const title = t('shapeMatchTitle', 'zh-HK')
+    const initial: ShapeMatch.Model = { ...simple(), homes: [['square'], ['cloud'], ['triangle'], ['star']] }
+    const [model, commands] = ShapeMatch.update(initial, ShapeMatch.Entered(), 'zh-HK', false, { rate: .8 }, title)
+    activeCard(model)
+    expect(await Effect.runPromise(commands[0]!.effect)).toEqual(ShapeMatch.FeedbackFinished({ round: 0, token: 1 }))
+    expect(speak).toHaveBeenCalledExactlyOnceWith(`${title}。${t('shapeCloud', 'zh-HK')}`, { lang: 'zh-HK', rate: .8 })
+  })
+
   it.each(['crescent', 'cloud', 'clover', 'rightTriangle', 'sixPointStar', 'eightPointStar'] as const)(
     'automatically names the added %s target', async shape => {
       const speak = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})

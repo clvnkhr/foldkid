@@ -4,7 +4,7 @@ import { html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 import { chime } from '../audio'
 import { normalizeLanguage, t } from '../i18n'
-import { speakNow, type SpeechOptions } from '../speech'
+import { speakNow, type SpeechOptions, withSpeechIntroduction } from '../speech'
 import { BASIS_KEYS, generateBoard, Group, GROUP_ICONS, GROUP_KEYS, GROUPS, INITIAL_SEED, wordsFor } from './sequenceWordsDomain'
 import { mountSequenceLines } from './sequenceWordsRuntime'
 
@@ -18,7 +18,7 @@ export const Model = S.Struct({
 })
 export type Model = typeof Model.Type
 export const Entered = m('SequenceWordsEntered')
-export const SeedReady = m('SequenceWordsSeedReady', { seed: S.Number, token: S.Number })
+export const SeedReady = m('SequenceWordsSeedReady', { seed: S.Number, token: S.Number, introduction: S.optionalKey(S.String) })
 export const SetGroup = m('SequenceWordsSetGroup', { group: Group })
 export const SetCount = m('SequenceWordsSetCount', { count: ChoiceCount })
 export const ToggleReference = m('SequenceWordsToggleReference')
@@ -47,6 +47,8 @@ const announce = (model: Model, language: string, muted: boolean, speech: Speech
     return Spoken({ token: model.token })
   }).pipe(Effect.catchCause(() => Effect.succeed(Spoken({ token: model.token })))),
 }]
+const entryPrompt = (language: string, introduction?: string): string =>
+  withSpeechIntroduction(introduction, t('sequenceWordsConnectHint', language), language)
 const available = (model: Model, side: typeof Side.Type, choice: number): boolean =>
   Number.isSafeInteger(choice) && (side === 'number' ? model.numbers : model.words).includes(choice) && !model.matched.includes(choice)
 const connect = (model: Model, number: number, word: number, language: string, muted: boolean, speech: SpeechOptions): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
@@ -68,17 +70,22 @@ const connect = (model: Model, number: number, word: number, language: string, m
     return done
   }).pipe(Effect.catchCause(() => Effect.succeed(done))) }]]
 }
-export const update = (model: Model, message: Message, language: string, muted: boolean, speech: SpeechOptions): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
+export const update = (model: Model, message: Message, language: string, muted: boolean, speech: SpeechOptions, introduction?: string): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
   M.value(message).pipe(M.withReturnType<readonly [Model, ReadonlyArray<Command.Command<Message>>]>(), M.tagsExhaustive({
     SequenceWordsEntered: () => {
-      if (model.status !== 'loading') return [model, announce(model, language, muted, speech)]
+      if (model.status !== 'loading') return [model, announce(model, language, muted, speech, entryPrompt(language, introduction))]
       const next = { ...model, token: model.token + 1 }
-      return [next, [{ name: 'SequenceWordsSeed', effect: Effect.sync(() => SeedReady({ token: next.token, seed: Math.floor(Math.random() * 0x100000000) })) }]]
+      return [next, [{ name: 'SequenceWordsSeed', effect: Effect.sync(() => SeedReady({
+        token: next.token,
+        seed: Math.floor(Math.random() * 0x100000000),
+        ...(introduction === undefined ? {} : { introduction }),
+      })) }]]
     },
     SequenceWordsSeedReady: msg => {
-      if (!current(model, msg.token) || model.status !== 'loading' || !Number.isSafeInteger(msg.seed) || msg.seed < 0 || msg.seed > 0xffffffff) return [model, []]
+      if (!current(model, msg.token) || model.status !== 'loading' || !Number.isSafeInteger(msg.seed) || msg.seed < 0 || msg.seed > 0xffffffff ||
+        (msg.introduction !== undefined && typeof msg.introduction !== 'string')) return [model, []]
       const next = refresh({ ...model, seed: msg.seed })
-      return [next, announce(next, language, muted, speech)]
+      return [next, announce(next, language, muted, speech, entryPrompt(language, msg.introduction))]
     },
     SequenceWordsSetGroup: msg => {
       if (!S.is(Group)(msg.group) || msg.group === model.group) return [model, []]
