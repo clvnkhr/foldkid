@@ -10,6 +10,7 @@ import * as Bubbles from './games/bubbles'
 import * as Bubbles3d from './games/bubbles3d'
 import * as ChineseHandwriting from './games/chineseHandwriting'
 import * as CharacterLab from './games/characterLab'
+import * as MagneticBlocks from './games/magneticBlocks'
 import * as Handwriting from './games/handwriting'
 import * as DotShapes from './games/dotShapes'
 import * as ShapeMatch from './games/shapeMatch'
@@ -278,6 +279,17 @@ describe('codebase invariants', () => {
     ]) expect(Option.isNone(S.decodeUnknownOption(Main.Message)(invalid))).toBe(true)
   })
 
+  it('rejects malformed Magnetic Blocks camera requests and group counts at schema boundaries', () => {
+    const invalid = { ...MagneticBlocks.init, centerId: '0' }
+    expect(Option.isNone(S.decodeUnknownOption(MagneticBlocks.Model)(invalid))).toBe(true)
+    expect(Option.isNone(S.decodeUnknownOption(Main.Model)({ ...Main.init()[0], magneticBlocks: invalid }))).toBe(true)
+    for (const invalid of [
+      { count: '6', rectangle: null },
+      { count: 6, rectangle: { rows: '2', columns: 3 } },
+      { count: 6, rectangle: { rows: 2 } },
+    ]) expect(Option.isNone(S.decodeUnknownOption(Main.Message)({ _tag: 'MagneticBlocksTappedGroup', ...invalid }))).toBe(true)
+  })
+
   it('every 3D shape has a localized name and valid schema identity', () => {
     expect(Object.keys(Bubbles3d.BUBBLE3D_SHAPE_KEYS).sort()).toEqual(BUBBLE3D_SHAPES.map(shape => shape.id).sort())
     for (const shape of BUBBLE3D_SHAPES) {
@@ -308,6 +320,7 @@ describe('codebase invariants', () => {
       ['Handwriting', Handwriting.Model, Handwriting.init()],
       ['Chinese Handwriting', ChineseHandwriting.Model, ChineseHandwriting.init()],
       ['Character Lab', CharacterLab.Model, CharacterLab.init()],
+      ['Magnetic Blocks', MagneticBlocks.Model, MagneticBlocks.init],
       ['Dot Shapes', DotShapes.Model, DotShapes.init()],
       ['Shape Match', ShapeMatch.Model, ShapeMatch.init()],
       ['Picnic Basket', PicnicBasket.Model, PicnicBasket.init()],

@@ -808,6 +808,7 @@ describe('settings persistence', () => {
     { label: 'MusicBoxDrumPadHit', msg: MusicBox.DrumPadHit({ kind: 'kick' }) },
     { label: 'MagneticBlocksSpawn', msg: MagneticBlocks.SpawnBlocks() },
     { label: 'MagneticBlocksRemove', msg: MagneticBlocks.RemoveBlock() },
+    { label: 'MagneticBlocksCenterView', msg: MagneticBlocks.CenterView() },
     { label: 'TalkingKeyboardAskQuestion', msg: TalkingKeyboard.AskQuestion(), resolves: [[{ name: 'Speak' }, TalkingKeyboard.SoundPlayed()]] },
   ]
 
@@ -2563,6 +2564,42 @@ describe('Main', () => {
       }),
       Story.Command.expectNone(),
     )
+  })
+
+  it('speaks counts and current rectangle dimensions using the root language and voice settings', async () => {
+    const initial: Main.Model = { ...createModel(), language: 'fr', muted: false, speechRate: .65, speechPitch: 1.3 }
+    const tap = MagneticBlocks.TappedGroup({ count: 18, rectangle: { rows: 3, columns: 6 } })
+    const [opened] = Main.update(initial, ClickedMagneticBlocks())
+    await withSpeechMock(async spoken => {
+      for (const [language, count, rectangle, text] of [
+        ['fr', 6, null, '6'],
+        ['en', 18, { rows: 3, columns: 6 }, '18 is a 3 by 6 rectangle'],
+        ['en', 18, { rows: 6, columns: 3 }, '18 is a 6 by 3 rectangle'],
+        ['en', 25, { rows: 5, columns: 5 }, '25 is a 5 by 5 square'],
+        ['fr', 18, { rows: 3, columns: 6 }, '18 blocs forment un rectangle de 3 par 6'],
+      ] as const) {
+        const [, commands] = Main.update({ ...opened, language }, MagneticBlocks.TappedGroup({ count, rectangle }))
+        expect(commands.map(command => command.name)).toEqual(['MagneticBlocksSpeakCount'])
+        expect(await Effect.runPromise(commands[0]!.effect)).toEqual(MagneticBlocks.CountSpoken())
+        expect(spoken.at(-1)).toEqual({ text, lang: language, rate: .65, pitch: 1.3 })
+      }
+      expect(spoken).toHaveLength(5)
+    })
+    expect(Main.update(initial, tap)).toEqual([initial, []])
+    expect(Main.update(initial, MagneticBlocks.CenterView())).toEqual([initial, []])
+    expect(Main.update({ ...opened, muted: true }, tap)[1]).toEqual([])
+    for (const count of [0, 1.5, 49, NaN]) {
+      expect(Main.update(opened, MagneticBlocks.TappedGroup({ count, rectangle: null }))[1]).toEqual([])
+    }
+    for (const rectangle of [{ rows: 3, columns: 5 }, { rows: 1.5, columns: 12 }, { rows: -3, columns: -6 }]) {
+      expect(Main.update(opened, MagneticBlocks.TappedGroup({ count: 18, rectangle }))[1]).toEqual([])
+    }
+    Story.story(Main.update, Story.with(opened),
+      Story.message(tap),
+      Story.Command.resolveAll([{ name: 'MagneticBlocksSpeakCount' }, MagneticBlocks.CountSpoken()]),
+      Story.message(MagneticBlocks.CenterView()),
+      Story.model(model => expect(model.magneticBlocks).toEqual({ ...MagneticBlocks.init, centerId: 1 })),
+      Story.Command.expectNone())
   })
 
   it('ClickedTalkingKeyboard opens Talking Keyboard', () => {

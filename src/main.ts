@@ -404,9 +404,7 @@ export const Message = S.Union([
   ShapeWorkshop.PreviousPuzzle,
   ShapeWorkshop.ReplayPuzzle,
   ShapeWorkshop.SoundPlayed,
-  MagneticBlocks.SpawnBlocks,
-  MagneticBlocks.RemoveBlock,
-  MagneticBlocks.SetBreakSpeed,
+  MagneticBlocks.Message,
   TalkingKeyboard.PressedLetter,
   TalkingKeyboard.AskQuestion,
   TalkingKeyboard.SetWordPackEnabled,
@@ -843,8 +841,12 @@ const updateMagneticBlocks = (
   model: Model,
   message: MagneticBlocks.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
-  const [next, cmds] = MagneticBlocks.update(model.magneticBlocks, message)
-  return [{ ...model, magneticBlocks: next }, cmds]
+  if (model.page._tag !== 'PageMagneticBlocks' &&
+    (message._tag === 'MagneticBlocksCenterView' || message._tag === 'MagneticBlocksTappedGroup')) return [model, []]
+  const [next, cmds] = MagneticBlocks.update(model.magneticBlocks, message, model.language, model.muted, {
+    rate: model.speechRate, pitch: model.speechPitch, lang: model.language,
+  })
+  return [next === model.magneticBlocks ? model : { ...model, magneticBlocks: next }, cmds]
 }
 
 const updateTalkingKeyboard = (
@@ -1255,6 +1257,9 @@ const _update = (
       ShapeWorkshopSoundPlayed: (msg) => updateShapeWorkshop(model, msg),
       MagneticBlocksSpawn: (msg) => updateMagneticBlocks(model, msg),
       MagneticBlocksRemove: (msg) => updateMagneticBlocks(model, msg),
+      MagneticBlocksCenterView: (msg) => updateMagneticBlocks(model, msg),
+      MagneticBlocksTappedGroup: (msg) => updateMagneticBlocks(model, msg),
+      MagneticBlocksCountSpoken: (msg) => updateMagneticBlocks(model, msg),
       MagneticBlocksSetBreakSpeed: (msg) => updateMagneticBlocks(model, msg),
       TalkingKeyboardPressedLetter: (msg) => updateTalkingKeyboard(model, msg),
       TalkingKeyboardAskQuestion: (msg) => updateTalkingKeyboard(model, msg),
@@ -1501,7 +1506,7 @@ export const update = (
   message: Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   const [updated, commands] = _update(model, message)
-  if (updated === model && (message._tag.startsWith('CharacterLab') ||
+  if (updated === model && (message._tag.startsWith('CharacterLab') || message._tag.startsWith('MagneticBlocks') ||
     message._tag === 'ClickedLandingGame' || message._tag === 'LandingGameNameSpoken')) return [model, commands]
   const interrupted = model.page._tag !== updated.page._tag || (model.showSettings && !updated.showSettings)
   const next = interrupted

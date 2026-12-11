@@ -42,6 +42,20 @@ describe('i18n completeness', () => {
     }
   })
 
+  it('announces rectangle dimensions in row-column order and distinguishes squares in every language', () => {
+    for (const language of langKeys) {
+      const { format } = new Intl.NumberFormat(language)
+      const rectangle = i18n.tf('magneticBlocksSpokenRectangle', language, format(18), format(3), format(6), false)
+      expect(rectangle).toContain(format(18))
+      expect(rectangle).toContain(format(3))
+      expect(rectangle).toContain(format(6))
+      expect(rectangle.indexOf(format(3))).toBeLessThan(rectangle.indexOf(format(6)))
+      const square = i18n.tf('magneticBlocksSpokenRectangle', language, format(25), format(5), format(5), true)
+      expect(square).toContain(format(25))
+      expect(square).not.toBe(i18n.tf('magneticBlocksSpokenRectangle', language, format(25), format(5), format(5), false))
+    }
+  })
+
   it('localizes Character Lab controls, piece labels and composition feedback in every language', () => {
     for (const language of langKeys) {
       for (const key of ['characterLabTitle', 'pageTitleCharacterLab', 'characterLabPalette', 'characterLabStage',
