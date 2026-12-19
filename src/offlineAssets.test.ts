@@ -17,7 +17,7 @@ const manifest = (version: string, paths = ['/', '/index.html', '/tarot/Fool.web
   assets: paths.map(path => ({ url: `/foldkid${path}`, revision: version, critical: path === '/' || path === '/index.html' })),
 })
 
-const harness = (data = manifest('one'), options: { fetch?: (request: Request | string) => Promise<Response>; storage?: boolean } = {}) => {
+const harness = (data = manifest('one'), options: { fetch?: (request: Request | string, init?: RequestInit) => Promise<Response>; storage?: boolean } = {}) => {
   const stores = new Map<string, Map<string, Response>>()
   const open = async (name: string) => {
     if (options.storage === false) throw new Error('Storage unavailable')
@@ -198,7 +198,42 @@ describe('offline worker caching', () => {
     expect(await (await app.request(new Request(`${origin}/foldkid/tarot/Fool.webp`)))?.text()).toBe(`ready:${origin}/foldkid/tarot/Fool.webp`)
     expect(await (await app.request({ method: 'GET', url: `${origin}/foldkid/?from=home`, mode: 'navigate' }))?.text()).toBe(`ready:${origin}/foldkid/`)
     for (const request of [new Request('https://other.test/foldkid/tarot/Fool.webp'), new Request(`${origin}/other/app.js`), new Request(`${origin}/foldkid/api`), new Request(`${origin}/foldkid/tarot/Fool.webp`, { method: 'POST' })]) expect(app.request(request)).toBeUndefined()
-    expect(app.fetch).toHaveBeenCalledTimes(3)
+    expect(app.fetch).toHaveBeenCalledTimes(4)
+  })
+
+  it('loads the latest navigation from the network without contaminating the installed offline shell', async () => {
+    let deployment = 'installed shell'
+    let online = true
+    const app = harness(manifest('one'), { fetch: async () => {
+      if (!online) throw new Error('Offline')
+      return new Response(deployment)
+    } })
+    await app.lifecycle('install')
+    deployment = 'new deployment'
+    const request = { method: 'GET', url: `${origin}/foldkid/?build=two`, mode: 'navigate' }
+    expect(await (await app.request(request))?.text()).toBe('new deployment')
+    expect(app.fetch).toHaveBeenLastCalledWith(request, { cache: 'reload' })
+    const stored = app.stores.get(`${prefix}one`)
+    expect(stored?.has(request.url)).toBe(false)
+    expect(await stored?.get(`${origin}/foldkid/`)?.clone().text()).toBe('installed shell')
+    online = false
+    expect(await (await app.request(request))?.text()).toBe('installed shell')
+  })
+
+  it('uses the last complete shell for navigation when the network fails and the active cache is incomplete', async () => {
+    const app = harness(manifest('three', ['/', '/index.html', '/assets/app-three.js']), { fetch: async () => new Response('unavailable', { status: 503 }) })
+    const ready = `${prefix}one`
+    const incomplete = `${prefix}two`
+    const current = `${prefix}three`
+    for (const [name, shell] of [[ready, 'working shell'], [incomplete, 'partial shell'], [current, 'current incomplete shell']] as const) {
+      await app.seed(name, '/foldkid/', shell)
+      await app.seed(name, '/foldkid/__offline_manifest__', JSON.stringify([
+        { url: `${origin}/foldkid/`, critical: true },
+        { url: `${origin}/foldkid/assets/app.js`, critical: true },
+      ]))
+    }
+    await app.seed(ready, '/foldkid/assets/app.js', 'working app')
+    expect(await (await app.request({ method: 'GET', url: `${origin}/foldkid/index.html`, mode: 'navigate' }))?.text()).toBe('working shell')
   })
 
   it('refreshes unhashed art and retains only the previous app build without touching other caches', async () => {

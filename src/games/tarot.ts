@@ -67,10 +67,10 @@ export const update = (model: Model, message: Message, language: string, muted: 
         phase: model.mode === 'story' ? 'moving' : draw.remaining.length === 0 ? 'shuffling' : 'ready' }
       const commands = feedback(next, language, muted, speech)
       if (next.phase === 'moving') return [next, [...commands, {
-        name: 'TarotMoveCardToSlot', effect: moveTarotCardToSlot(next.token, next.pendingSlot).pipe(Effect.as(CardArrived({ token: next.token, slot: next.pendingSlot })), Effect.catchCause(() => Effect.succeed(CardArrived({ token: next.token, slot: next.pendingSlot })))),
+        name: 'TarotMoveCardToSlot', effect: moveTarotCardToSlot(next.token, next.pendingSlot).pipe(Effect.timeout('2 seconds'), Effect.as(CardArrived({ token: next.token, slot: next.pendingSlot })), Effect.catchCause(() => Effect.succeed(CardArrived({ token: next.token, slot: next.pendingSlot })))),
       }]]
       return [next, next.phase === 'shuffling' ? [...commands, {
-        name: 'TarotReshufflePile', effect: reshuffleTarotPile(next.token).pipe(Effect.as(ShuffleFinished({ token: next.token })), Effect.catchCause(() => Effect.succeed(ShuffleFinished({ token: next.token })))),
+        name: 'TarotReshufflePile', effect: reshuffleTarotPile(next.token).pipe(Effect.timeout('3 seconds'), Effect.as(ShuffleFinished({ token: next.token })), Effect.catchCause(() => Effect.succeed(ShuffleFinished({ token: next.token })))),
       }] : commands]
     },
     TarotPreviousCard: msg => {
@@ -111,7 +111,9 @@ export const view = (model: Model, language: string) => {
           h.OnClick(DrawRequested({ token: model.token })), h.OnMount({ name: 'TarotDeckGestures', f: mountTarotDeck })], [
           h.span([h.Class('tarot-deck-back'), h.AriaHidden(true)], [renderTarotBack(h)]),
         ]),
-        ...(ready ? [h.span([h.Class('tarot-pull-hint'), h.AriaHidden(true)], [t('tarotPull', language), ' ↗'])] : []),
+        h.button([h.Class('tarot-mode tarot-pull-hint'), h.Attribute('type', 'button'), h.Disabled(!ready),
+          h.OnClick(DrawRequested({ token: model.token })), h.Attribute('data-multitouch-revision', String(model.token)),
+        ], [t('tarotDrawCard', language)]),
       ]),
       ...(model.mode === 'story' ? [spreadView()] : [
       h.div([h.Class('tarot-pile'), h.Key('pile'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('tarotPile', language))], [

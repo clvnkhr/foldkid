@@ -15,6 +15,17 @@ const touch = (target: EventTarget, type: string, identifier = 7, x = 20, y = 30
   Object.assign(event, { changedTouches: [{ identifier, clientX: x, clientY: y }], touches: activeIds?.map(identifier => ({ identifier })) })
   target.dispatchEvent(event)
 }
+const itemOnlyTouch = (target: EventTarget, type: string, contact: { target: Element; identifier: number; clientX: number; clientY: number }, activeIds: readonly number[], timeStamp: number) => {
+  const list = <T>(items: readonly T[]) => ({ length: items.length, item: (index: number) => items[index] ?? null })
+  const event = new Event(type, { bubbles: true, cancelable: true })
+  Object.assign(event, {
+    changedTouches: list([contact]),
+    touches: list(activeIds.map(identifier => ({ ...contact, identifier }))),
+  })
+  Object.defineProperty(event, 'timeStamp', { value: timeStamp })
+  target.dispatchEvent(event)
+  return event
+}
 const run = async (test: (deck: HTMLButtonElement, messages: TarotDrawMessage[]) => Promise<void>) => {
   const deck = document.createElement('button')
   deck.dataset.tarotToken = '4'
@@ -119,12 +130,16 @@ describe('Tarot deck gesture ownership', () => {
     expect(messages).toHaveLength(2)
   }))
 
-  it('cancels paired touches through either event family and swallows a late click after blur', async () => run(async (deck, messages) => {
+  it('preserves native touch after pointer cancellation, but cancels native touchcancel and blur', async () => run(async (deck, messages) => {
     pointer(deck, 'pointerdown', 9, 20, 30, 'touch')
     touch(deck, 'touchstart', 7)
     pointer(document, 'pointercancel', 9, 20, 30, 'touch')
+    touch(document, 'touchmove', 7, 65, -20)
+    expect(deck.style.getPropertyValue('--tarot-drag-x')).toBe('45px')
     touch(document, 'touchend', 7)
     deck.click()
+    await tick()
+    expect(messages).toHaveLength(1)
     touch(deck, 'touchstart', 8)
     pointer(deck, 'pointerdown', 10, 20, 30, 'touch')
     touch(document, 'touchcancel', 8)
@@ -135,7 +150,53 @@ describe('Tarot deck gesture ownership', () => {
     pointer(document, 'pointerup')
     deck.click()
     await tick()
-    expect(messages).toEqual([])
+    expect(messages).toHaveLength(1)
+  }))
+
+  it('adopts real descendant native touch events with different coordinates and timestamps, including Pencil', async () => run(async (deck, messages) => {
+    const art = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    deck.append(art)
+    const contact = { target: art, identifier: -7, clientX: 38, clientY: 50 }
+    pointer(art, 'pointerdown', 4, 20, 30, 'pen')
+    const started = itemOnlyTouch(art, 'touchstart', contact, [-7], 10_000)
+    expect(started.defaultPrevented).toBe(false)
+    pointer(document, 'pointercancel', 4, 40, 50, 'pen')
+    itemOnlyTouch(document, 'touchend', contact, [], 10_100)
+    deck.click()
+    await tick()
+    expect(messages).toHaveLength(1)
+
+    const nextContact = { ...contact, identifier: 8 }
+    itemOnlyTouch(art, 'touchstart', nextContact, [8], 20_000)
+    pointer(art, 'pointerdown', 5, 20, 30, 'touch')
+    pointer(document, 'pointerup', 5, 20, 30, 'touch')
+    await tick()
+    expect(messages).toHaveLength(2)
+    itemOnlyTouch(document, 'touchend', nextContact, [], 20_200)
+    deck.click()
+    await tick()
+    expect(messages).toHaveLength(2)
+  }))
+
+  it('recovers a missed release from a physical click and deduplicates any late release', async () => run(async (deck, messages) => {
+    touch(deck, 'touchstart', 7)
+    pointer(deck, 'pointerdown', 9, 20, 30, 'touch')
+    deck.dispatchEvent(new PointerEvent('click', { pointerId: 10, pointerType: 'touch', detail: 1, bubbles: true, cancelable: true }))
+    await tick()
+    expect(messages).toHaveLength(0)
+    deck.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true }))
+    await tick()
+    expect(messages).toHaveLength(1)
+    touch(document, 'touchend', 7)
+    pointer(document, 'pointerup', 9, 20, 30, 'touch')
+    deck.click()
+    expect(deck.style.getPropertyValue('--tarot-drag-x')).toBe('')
+    pointer(deck, 'pointerdown', 10, 20, 30, 'pen')
+    deck.dispatchEvent(new PointerEvent('click', { pointerId: 10, pointerType: 'pen', detail: 0, bubbles: true, cancelable: true }))
+    pointer(document, 'pointerup', 10, 20, 30, 'pen')
+    deck.click()
+    await tick()
+    expect(messages).toHaveLength(2)
   }))
 
   it('keeps an incoming drag above the pile, and cleans its active class on every finish path', async () => run(async (deck, messages) => {

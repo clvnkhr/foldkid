@@ -4,26 +4,28 @@ import { warmAudio } from '../audio'
 
 export interface TarotDrawMessage { readonly _tag: 'TarotDrawRequested'; readonly token: number }
 
-/** Native touch fallback avoids WebKit losing an ongoing touch after pointer capture. */
+/** Track one card contact. Native touch remains active if WebKit cancels its pointer alias. */
 export const mountTarotDeck = (element: Element): Stream.Stream<TarotDrawMessage> => Stream.callback(queue =>
   Effect.gen(function* () {
     yield* Effect.acquireRelease(Effect.sync(() => {
       const deck = element as HTMLButtonElement
       const doc = deck.ownerDocument
       const area = deck.closest<HTMLElement>('.tarot-deck-area')
-      let drag: { pointerId?: number; nativeId?: number; x: number; y: number; startedAt: number; token: number; touchInput: boolean } | undefined
+      type Contact = { pointerId?: number; pointerType?: string; pointerCancelled?: boolean; nativeId?: number }
+      let drag: (Contact & { x: number; y: number; token: number }) | undefined
       let suppressClickUntil = 0
       let keyboard = false
       const suppressReleaseClick = (): void => { suppressClickUntil = Date.now() + 800 }
       const enabled = (): boolean => deck.isConnected && !deck.disabled
       const token = (): number => Number(deck.dataset.tarotToken)
+      const directPointer = (type?: string): boolean => type === 'touch' || type === 'pen'
       const clear = (): void => {
         const active = drag
         drag = undefined
         area?.classList.remove('tarot-deck-area--dragging')
         deck.style.removeProperty('--tarot-drag-x')
         deck.style.removeProperty('--tarot-drag-y')
-        if (active?.pointerId !== undefined && !active.touchInput) {
+        if (active?.pointerId !== undefined && !directPointer(active.pointerType)) {
           try { if (deck.hasPointerCapture(active.pointerId)) deck.releasePointerCapture(active.pointerId) } catch { /* Document listeners remain sufficient. */ }
         }
       }
@@ -33,80 +35,117 @@ export const mountTarotDeck = (element: Element): Stream.Stream<TarotDrawMessage
         try { warmAudio() } catch { /* An unavailable audio API must not block drawing. */ }
         Queue.offerUnsafe(queue, { _tag: 'TarotDrawRequested', token: revision })
       }
-      const begin = (id: number, x: number, y: number, timeStamp: number, native: boolean, touchInput: boolean): boolean => {
+      const begin = (x: number, y: number, contact: Contact): boolean => {
         const revision = token()
-        if (!enabled() || !Number.isSafeInteger(id) || !Number.isSafeInteger(revision) || revision < 0 || ![x, y, timeStamp].every(Number.isFinite)) return false
-        if (drag) {
-          // One physical touch can report both event families, in either order.
-          if (!touchInput || !drag.touchInput || Math.hypot(x - drag.x, y - drag.y) > 2 || Math.abs(timeStamp - drag.startedAt) > 40) return false
-          if (native && drag.nativeId === undefined) drag.nativeId = id
-          else if (!native && drag.pointerId === undefined) drag.pointerId = id
-          else return false
-          return true
-        }
+        if (drag || !enabled() || !Number.isSafeInteger(revision) || revision < 0 || ![x, y].every(Number.isFinite)) return false
         suppressClickUntil = 0
         keyboard = false
-        drag = { ...(native ? { nativeId: id } : { pointerId: id }), x, y, startedAt: timeStamp, token: revision, touchInput }
+        drag = { ...contact, x, y, token: revision }
         area?.classList.add('tarot-deck-area--dragging')
-        if (!touchInput) {
-          try { deck.setPointerCapture(id) } catch { /* Uncaptured drags use document listeners. */ }
+        if (contact.pointerId !== undefined && !directPointer(contact.pointerType)) {
+          try { deck.setPointerCapture(contact.pointerId) } catch { /* Uncaptured drags use document listeners. */ }
         }
         return true
       }
       const move = (id: number, x: number, y: number, native: boolean): boolean => {
-        if (!drag || (native ? drag.nativeId !== id : drag.pointerId !== id)) return false
+        if (!drag || (native ? drag.nativeId !== id : drag.pointerId !== id || drag.pointerCancelled)) return false
         if (drag.token !== token() || !enabled() || ![x, y].every(Number.isFinite)) { suppressReleaseClick(); clear(); return false }
         deck.style.setProperty('--tarot-drag-x', `${Math.max(-400, Math.min(400, x - drag.x))}px`)
         deck.style.setProperty('--tarot-drag-y', `${Math.max(-300, Math.min(300, y - drag.y))}px`)
         return true
       }
-      const finish = (id: number, cancelled: boolean, native: boolean): boolean => {
-        if (!drag || (native ? drag.nativeId !== id : drag.pointerId !== id)) return false
+      const finish = (cancelled: boolean): void => {
+        if (!drag) return
         const valid = drag.token === token() && enabled()
         // A paired pointerup or touchend can be the only release the browser delivers.
         // Closing the contact clears both IDs before the other stream can draw again.
         clear()
         suppressReleaseClick()
         if (!cancelled && valid) emit()
-        return true
       }
       const down = (event: PointerEvent): void => {
-        if (event.button !== 0) return
+        if (event.button !== 0 || !Number.isSafeInteger(event.pointerId) || ![event.clientX, event.clientY].every(Number.isFinite)) return
+        if (drag && (drag.token !== token() || !enabled())) finish(true)
+        if (drag?.nativeId !== undefined && drag.pointerId === undefined) {
+          // Native-first delivery can report the pointer later, at a slightly
+          // different position. Nearby non-primary pointers can be aliases too.
+          if (directPointer(event.pointerType) &&
+            (event.isPrimary || Math.hypot(event.clientX - drag.x, event.clientY - drag.y) <= 32)) {
+            drag.pointerId = event.pointerId
+            drag.pointerType = event.pointerType
+          }
+          return
+        }
         // A fresh primary contact can recover after the browser lost both release events.
         // Additional simultaneous fingers must leave the original contact intact.
-        if (event.isPrimary && drag?.pointerId !== undefined &&
-          (event.pointerType === 'touch' ? drag.touchInput : !drag.touchInput && drag.pointerId === event.pointerId)) clear()
-        begin(event.pointerId, event.clientX, event.clientY, event.timeStamp, false, event.pointerType === 'touch')
+        if (drag && event.isPrimary && drag.pointerType === event.pointerType) clear()
+        begin(event.clientX, event.clientY, { pointerId: event.pointerId, pointerType: event.pointerType })
       }
       const pointerMove = (event: PointerEvent): void => { if (move(event.pointerId, event.clientX, event.clientY, false)) event.preventDefault() }
       const up = (event: PointerEvent): void => {
-        if (event.type === 'lostpointercapture' && drag?.touchInput) return
-        if (finish(event.pointerId, event.type !== 'pointerup', false) && event.pointerType === 'touch') event.preventDefault()
+        if (!drag || drag.pointerId !== event.pointerId || drag.pointerCancelled) return
+        const direct = directPointer(drag.pointerType)
+        if (event.type === 'lostpointercapture' && direct) return
+        if (event.type === 'pointercancel' && drag.nativeId !== undefined) {
+          drag.pointerCancelled = true
+          return
+        }
+        finish(event.type !== 'pointerup')
+        if (direct) event.preventDefault()
+      }
+      const eachTouch = (touches: TouchList, action: (touch: Touch) => void): void => {
+        for (let index = 0; index < touches.length; index++) {
+          const touch = touches.item?.(index) ?? touches[index]
+          if (touch) action(touch)
+        }
       }
       const startTouch = (event: TouchEvent): void => {
-        if (drag?.nativeId !== undefined && event.touches && !Array.from(event.touches).some(touch => touch.identifier === drag?.nativeId)) clear()
-        for (let index = 0; index < event.changedTouches.length; index++) {
-          const touch = event.changedTouches[index]!
-          if (touch.target instanceof Node && !deck.contains(touch.target)) continue
-          if (begin(touch.identifier, touch.clientX, touch.clientY, event.timeStamp, true, true)) event.preventDefault()
+        if (drag && (drag.token !== token() || !enabled())) finish(true)
+        if (drag?.nativeId !== undefined && event.touches) {
+          let stillActive = false
+          eachTouch(event.touches, touch => { if (touch.identifier === drag?.nativeId) stillActive = true })
+          if (!stillActive) clear()
         }
+        eachTouch(event.changedTouches, touch => {
+          if (!Number.isSafeInteger(touch.identifier) || ![touch.clientX, touch.clientY].every(Number.isFinite)) return
+          if (touch.target instanceof Node && !deck.contains(touch.target)) return
+          if (drag) {
+            // Adopt native touch delivery for an existing touch or Pencil
+            // pointer. Native and pointer positions/timestamps need not match.
+            if (drag.nativeId === undefined && directPointer(drag.pointerType)) drag.nativeId = touch.identifier
+            return
+          }
+          begin(touch.clientX, touch.clientY, { nativeId: touch.identifier })
+        })
       }
       const touchMove = (event: TouchEvent): void => {
-        for (let index = 0; index < event.changedTouches.length; index++) {
-          const touch = event.changedTouches[index]!
+        eachTouch(event.changedTouches, touch => {
           if (move(touch.identifier, touch.clientX, touch.clientY, true)) event.preventDefault()
-        }
+        })
       }
       const touchEnd = (event: TouchEvent): void => {
-        for (let index = 0; index < event.changedTouches.length; index++) {
-          if (finish(event.changedTouches[index]!.identifier, event.type !== 'touchend', true)) event.preventDefault()
-        }
+        eachTouch(event.changedTouches, touch => {
+          if (!drag || drag.nativeId !== touch.identifier) return
+          finish(event.type !== 'touchend')
+          if (event.type === 'touchend') event.preventDefault()
+        })
       }
       const click = (event: MouseEvent): void => {
-        if (drag || suppressClickUntil > Date.now() && !keyboard) { event.preventDefault(); event.stopImmediatePropagation(); return }
-        keyboard = false
         event.preventDefault()
         event.stopImmediatePropagation()
+        if (drag) {
+          // A real browser click proves that the card was released even if
+          // both release listeners missed it. Ignore an early synthetic click.
+          const direct = 'pointerType' in event && typeof event.pointerType === 'string' && directPointer(event.pointerType)
+          const anotherContact = direct && 'pointerId' in event && typeof event.pointerId === 'number' &&
+            event.pointerId >= 0 && drag.pointerId !== undefined && event.pointerId !== drag.pointerId
+          if (!keyboard && (anotherContact || event.detail <= 0 && !direct)) return
+          keyboard = false
+          finish(false)
+          return
+        }
+        if (suppressClickUntil > Date.now() && !keyboard) return
+        keyboard = false
         emit()
       }
       const key = (event: KeyboardEvent): void => { if (event.key === 'Enter' || event.key === ' ') keyboard = true }
@@ -121,7 +160,9 @@ export const mountTarotDeck = (element: Element): Stream.Stream<TarotDrawMessage
       doc.addEventListener('pointerup', up, { capture: true, passive: false })
       doc.addEventListener('pointercancel', up, true)
       deck.addEventListener('lostpointercapture', up)
-      deck.addEventListener('touchstart', startTouch, { passive: false })
+      // Keep the browser's own click as a fallback for taps; actual drags and
+      // handled releases suppress the corresponding default touch behavior.
+      deck.addEventListener('touchstart', startTouch, { passive: true })
       doc.addEventListener('touchmove', touchMove, { capture: true, passive: false })
       doc.addEventListener('touchend', touchEnd, { capture: true, passive: false })
       doc.addEventListener('touchcancel', touchEnd, true)

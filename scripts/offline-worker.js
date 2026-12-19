@@ -122,6 +122,31 @@ const offlineAssetResponse = async request => {
   }
 };
 
+const cachedOfflineShell = async () => {
+  if (await usableOfflineCache(offlineCache)) return cachedIn(offlineCache, offlineRoot);
+  try {
+    const previous = (await ownedCaches()).filter(name => name !== offlineCache).reverse();
+    for (const name of previous) {
+      if (await usableOfflineCache(name)) return cachedIn(name, offlineRoot);
+    }
+  } catch { /* Storage may be unavailable while the app is offline. */ }
+};
+
+const offlineNavigationResponse = async request => {
+  try {
+    // A newer deployment may exist before its worker has installed. Keep the
+    // request URL and validate it against the network; the installed cache must
+    // retain its own HTML and chunks together for offline use.
+    const response = await fetch(request, { cache: 'reload' });
+    if (response.ok) return response;
+    return await cachedOfflineShell() || response;
+  } catch (error) {
+    const cached = await cachedOfflineShell();
+    if (cached) return cached;
+    throw error;
+  }
+};
+
 self.addEventListener('install', event => {
   event.waitUntil(preloadCritical().then(complete => {
     if (!complete) throw new Error('The offline app shell is incomplete');
@@ -140,7 +165,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith(FOLDKID_OFFLINE.base)) return;
   if (request.mode === 'navigate' && (url.pathname === FOLDKID_OFFLINE.base || url.pathname === `${FOLDKID_OFFLINE.base}index.html`)) {
-    event.respondWith(offlineAssetResponse(offlineRoot));
+    event.respondWith(offlineNavigationResponse(request));
   } else if (offlineUrls.has(url.href)) {
     event.respondWith(offlineAssetResponse(request));
   } else if (url.pathname.startsWith(`${FOLDKID_OFFLINE.base}assets/`) && /\.(?:css|js)$/.test(url.pathname)) {
