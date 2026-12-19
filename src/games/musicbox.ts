@@ -2,7 +2,7 @@ import { Effect, Match as M, MutableRef, Schema as S } from 'effect'
 import { Command } from 'foldkit'
 import { html } from 'foldkit/html'
 import { m } from 'foldkit/message'
-import { getContext, resetContext } from '../audio'
+import { cancelGameSpeech, getContext, resetContext } from '../audio'
 import { t, tf, type StringKey } from '../i18n'
 import {
   createMusicBoxAudioRuntime,
@@ -116,6 +116,7 @@ const highlightDrum = (kind: DrumKind): void => {
 const audioRuntime = createMusicBoxAudioRuntime({
   getContext,
   resetContext,
+  beforeSound: cancelGameSpeech,
   frequencies: MUSICBOX_FREQUENCIES,
   hooks: {
     highlightKey,
@@ -423,6 +424,7 @@ export const update = (
         MutableRef.set(stopFlag, true)
         MutableRef.set(pauseFlag, false)
         MutableRef.set(playbackId, MutableRef.get(playbackId) + 1)
+        keyboardRuntime.releaseHeldKeys()
         audioRuntime.stopAllNotes()
         unhighlightAllKeys()
         unhighlightAllLyricLines()

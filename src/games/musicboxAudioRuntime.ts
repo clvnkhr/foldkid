@@ -34,6 +34,7 @@ export interface MusicBoxAudioRuntime {
 export interface MusicBoxAudioRuntimeDeps {
   readonly getContext: () => AudioContext | undefined
   readonly resetContext: () => void
+  readonly beforeSound?: () => void
   readonly frequencies: FrequencyTable
   readonly hooks: KeyHighlightHooks
 }
@@ -70,6 +71,9 @@ const DRUM_GAIN: Record<DrumKind, number> = {
 export const createMusicBoxAudioRuntime = (deps: MusicBoxAudioRuntimeDeps): MusicBoxAudioRuntime => {
   const activeNotes = new Map<Pitch, ToneVoice>()
   const voices = new Set<ToneVoice>()
+  const beforeSound = (): void => {
+    try { deps.beforeSound?.() } catch { /* Music remains playable if incidental speech cannot be stopped. */ }
+  }
 
   let masterCompressor: DynamicsCompressorNode | undefined
   let compressorContext: AudioContext | undefined
@@ -295,6 +299,7 @@ export const createMusicBoxAudioRuntime = (deps: MusicBoxAudioRuntimeDeps): Musi
   }
 
   const playDrumHit = (hit: Omit<DrumHit, 'at'>): void => {
+    if ((hit.gain ?? 1) > 0) beforeSound()
     const ctx = getMusicBoxContext()
     if (!ctx) return
     const now = ctx.currentTime + SAFETY_MARGIN
@@ -502,6 +507,7 @@ export const createMusicBoxAudioRuntime = (deps: MusicBoxAudioRuntimeDeps): Musi
     if (!Number.isFinite(note.duration) || note.duration <= 0) return
     const frequency = deps.frequencies.get(note.pitch)
     if (!frequency) return
+    beforeSound()
     const ctx = getMusicBoxContext()
     if (ctx) createVoice(ctx, frequency, inst, note.duration, note.track === 'accompaniment' ? 'accompaniment' : 'melody')
   }
@@ -509,6 +515,7 @@ export const createMusicBoxAudioRuntime = (deps: MusicBoxAudioRuntimeDeps): Musi
   const startManualNote = (pitch: Pitch, inst: Instrument): void => {
     const frequency = deps.frequencies.get(pitch)
     if (!frequency || activeNotes.has(pitch)) return
+    beforeSound()
     const ctx = getMusicBoxContext()
     if (!ctx) return
     const voice = createVoice(ctx, frequency, inst)

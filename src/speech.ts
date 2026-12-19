@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { playTone } from './audio'
+import { requestGameSpeech } from './audio'
 
 export const DEFAULT_SPEECH_RATE = 0.85
 export const DEFAULT_SPEECH_PITCH = 1.1
@@ -31,18 +31,19 @@ export const findVoice = (lang: string): SpeechSynthesisVoice | undefined => {
 export const speakNow = (text: string, options?: SpeechOptions): void => {
   const synth = getSpeechSynthesis()
   if (!synth || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
-  synth.cancel()
-  const utterance = new SpeechSynthesisUtterance(text)
-  utterance.rate = options?.rate ?? DEFAULT_SPEECH_RATE
-  utterance.pitch = options?.pitch ?? DEFAULT_SPEECH_PITCH
-  utterance.lang = options?.lang ?? 'en'
-  const voice = findVoice(utterance.lang)
-  if (voice) utterance.voice = voice
-  try {
-    synth.speak(utterance)
-  } catch {
-    // Speech is optional; some browsers expose the API but reject playback.
-  }
+  const rate = options?.rate ?? DEFAULT_SPEECH_RATE
+  const pitch = options?.pitch ?? DEFAULT_SPEECH_PITCH
+  const lang = options?.lang ?? 'en'
+  const timeout = Math.max(5000, Math.min(120000, 5000 + text.length * 200 / Math.max(0.1, rate)))
+  requestGameSpeech(synth, () => {
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.rate = rate
+    utterance.pitch = pitch
+    utterance.lang = lang
+    const voice = findVoice(lang)
+    if (voice) utterance.voice = voice
+    return utterance
+  }, timeout)
 }
 
 // NOTE (iOS Safari): the event that triggers the message dispatch MUST be a
@@ -57,12 +58,8 @@ export const speak = <Msg>(
   options?: SpeechOptions,
 ) => ({
   name: 'Speak',
-  effect: playTone(800, 0.06, 'square').pipe(
-    Effect.flatMap(() =>
-      Effect.sync(() => {
-        speakNow(text, options)
-        return msg
-      }),
-    ),
-  ),
+  effect: Effect.sync(() => {
+    speakNow(text, options)
+    return msg
+  }).pipe(Effect.catchCause(() => Effect.succeed(msg))),
 })

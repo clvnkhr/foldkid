@@ -3267,6 +3267,33 @@ describe('home screen game announcements', () => {
     })
   })
 
+  it('announces the mounted game and discards a delayed title after navigating away or reentering', async () => {
+    await withSpeechMock(async spoken => {
+      const initial = createModel()
+      const [opened, commands] = Main.update(initial, ClickedLandingGame({ index: 0 }))
+      const announcement = commands.find(command => command.name === 'LandingSpeakGameName')!
+      const app = document.createElement('div')
+      const mountScope = (model: Main.Model): void => {
+        const attributes = Main.view(model).body?.data?.attrs
+        app.setAttribute('data-audio-feedback-scope', String(attributes?.['data-audio-feedback-scope']))
+        app.setAttribute('data-audio-feedback-muted', String(attributes?.['data-audio-feedback-muted']))
+      }
+      document.body.append(app)
+      try {
+        mountScope(opened)
+        expect(await Effect.runPromise(announcement.effect)).toEqual(LandingGameNameSpoken())
+        expect(spoken.map(utterance => utterance.text)).toEqual([t('counterTitle', opened.language)])
+        const [left] = Main.update(opened, ClickedLanding())
+        mountScope(left)
+        expect(await Effect.runPromise(announcement.effect)).toEqual(LandingGameNameSpoken())
+        const [reentered] = Main.update(left, ClickedLandingGame({ index: 0 }))
+        mountScope(reentered)
+        expect(await Effect.runPromise(announcement.effect)).toEqual(LandingGameNameSpoken())
+        expect(spoken).toHaveLength(1)
+      } finally { app.remove() }
+    })
+  })
+
   it('navigates silently when muted and rejects hidden or invalid launch requests', () => {
     const initial = createModel()
     const counter = ClickedLandingGame({ index: 0 })

@@ -2,7 +2,7 @@ import { Effect, Match as M, pipe, Schema as S } from 'effect'
 import { Command } from 'foldkit'
 import { Html, html } from 'foldkit/html'
 import { m } from 'foldkit/message'
-import { getContext, playTone } from '../../audio'
+import { captureAudioFeedbackValidity, playTone, playToneSequence } from '../../audio'
 import { t } from '../../i18n'
 
 const TILE_COUNT = 4
@@ -58,25 +58,11 @@ const descend = <Msg>(msg: Msg) => ({
 
 const correct = <Msg>(msg: Msg) => ({
   name: 'PlayCorrect' as const,
-  effect: Effect.sync(() => {
-    const ctx = getContext()
-    if (!ctx) return
-    const now = ctx.currentTime
-    const t = (freq: number, start: number, dur: number, type: OscillatorType = 'sine') => {
-      const o = ctx.createOscillator()
-      const g = ctx.createGain()
-      o.type = type
-      o.frequency.value = freq
-      g.gain.setValueAtTime(0.15, start)
-      g.gain.exponentialRampToValueAtTime(0.0001, start + dur)
-      o.connect(g).connect(ctx.destination)
-      o.start(start)
-      o.stop(start + dur)
-    }
-    t(523, now, 0.07, 'triangle')
-    t(659, now + 0.07, 0.07, 'triangle')
-    t(784, now + 0.14, 0.15, 'triangle')
-  }).pipe(Effect.as(msg)),
+  effect: playToneSequence([
+    { frequency: 523, offset: 0, duration: 0.07, type: 'triangle' },
+    { frequency: 659, offset: 0.07, duration: 0.07, type: 'triangle' },
+    { frequency: 784, offset: 0.14, duration: 0.15, type: 'triangle' },
+  ]).pipe(Effect.as(msg)),
 })
 
 const buildShowCommands = (seq: number[], muted: boolean): ReadonlyArray<Command.Command<Message>> => {
@@ -85,11 +71,14 @@ const buildShowCommands = (seq: number[], muted: boolean): ReadonlyArray<Command
     const tile = seq[i] as number
     cmds.push({
       name: `ShowTile${i}` as const,
-      effect: pipe(
-        Effect.sleep(DELAY_BEFORE_SHOW_MS + i * TILE_FLASH_MS),
-        Effect.flatMap(() => muted ? Effect.void : playTone(TILE_FREQUENCIES[tile]!, 0.15, 'sine')),
-        Effect.as(ShowTile({ idx: i })),
-      ),
+      effect: Effect.gen(function* () {
+        const current = captureAudioFeedbackValidity()
+        yield* Effect.sleep(DELAY_BEFORE_SHOW_MS + i * TILE_FLASH_MS)
+        if (!muted && current() && typeof document !== 'undefined' && document.querySelector('.pat-grid')) {
+          yield* playTone(TILE_FREQUENCIES[tile]!, 0.15, 'sine')
+        }
+        return ShowTile({ idx: i })
+      }),
     })
   }
   cmds.push({

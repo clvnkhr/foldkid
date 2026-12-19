@@ -55,6 +55,7 @@ describe('piano keyboard controls', () => {
     }
     const runtime = createMusicBoxKeyboardRuntime({ document, frequencies: MUSICBOX_FREQUENCIES, getInstrument: () => INSTRUMENTS[0], audio })
     const host = document.createElement('div')
+    host.className = 'musicbox-card'
     document.body.append(host)
     runtime.bind()
     return { audio, runtime, host, cleanup: () => { runtime.reset(); host.remove() } }
@@ -64,6 +65,31 @@ describe('piano keyboard controls', () => {
     target.dispatchEvent(event)
     return event
   }
+
+  it('primes globally but starts no sounds outside Music Box and releases notes across navigation', () => {
+    const { audio, runtime, host, cleanup } = setup()
+    try {
+      host.className = ''
+      expect(key(host, 'keydown', 'a').defaultPrevented).toBe(false)
+      expect(key(host, 'keydown', 'c').defaultPrevented).toBe(false)
+      expect(audio.primeFromGesture).toHaveBeenCalledOnce()
+      expect(audio.startManualNote).not.toHaveBeenCalled()
+      expect(audio.playDrumHit).not.toHaveBeenCalled()
+
+      host.className = 'musicbox-card'
+      expect(key(host, 'keydown', 'a').defaultPrevented).toBe(true)
+      host.className = ''
+      expect(key(host, 'keyup', 'a').defaultPrevented).toBe(false)
+      expect(audio.stopManualNote).toHaveBeenCalledExactlyOnceWith('C4')
+
+      host.className = 'musicbox-card'
+      key(host, 'keydown', 'a')
+      runtime.releaseHeldKeys()
+      expect(audio.stopManualNote).toHaveBeenCalledTimes(2)
+      key(host, 'keydown', 'a')
+      expect(audio.startManualNote).toHaveBeenCalledTimes(3)
+    } finally { cleanup() }
+  })
 
   it.each(['a', 'o'])('preserves native accompaniment select typeahead for %s without playing or stopping piano notes', value => {
     const { audio, host, cleanup } = setup()

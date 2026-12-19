@@ -4,7 +4,7 @@ import { html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 
 import { t, type StringKey } from '../i18n'
-import { getContext } from '../audio'
+import { playToneSequence } from '../audio'
 import { speak, type SpeechOptions } from '../speech'
 
 export type LetterWord = Readonly<{
@@ -349,27 +349,12 @@ export const questionFor = (enabledPacks: readonly string[] = DEFAULT_WORD_PACK_
 
 const playFanfare = <Msg>(msg: Msg) => ({
   name: 'PlayFanfare' as const,
-  effect: Effect.sync(() => {
-    const ctx = getContext()
-    if (!ctx) return
-    const now = ctx.currentTime
-    const note = (frequency: number, start: number, duration: number): void => {
-      const oscillator = ctx.createOscillator()
-      const gain = ctx.createGain()
-      oscillator.type = 'triangle'
-      oscillator.frequency.value = frequency
-      gain.gain.setValueAtTime(0.0001, start)
-      gain.gain.exponentialRampToValueAtTime(0.16, start + 0.02)
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
-      oscillator.connect(gain).connect(ctx.destination)
-      oscillator.start(start)
-      oscillator.stop(start + duration)
-    }
-    note(523, now, 0.15)
-    note(659, now + 0.1, 0.15)
-    note(784, now + 0.2, 0.18)
-    note(1047, now + 0.3, 0.42)
-  }).pipe(Effect.as(msg)),
+  effect: playToneSequence([
+    { frequency: 523, offset: 0, duration: 0.15, type: 'triangle', attack: 0.02, volume: 0.16 },
+    { frequency: 659, offset: 0.1, duration: 0.15, type: 'triangle', attack: 0.02, volume: 0.16 },
+    { frequency: 784, offset: 0.2, duration: 0.18, type: 'triangle', attack: 0.02, volume: 0.16 },
+    { frequency: 1047, offset: 0.3, duration: 0.42, type: 'triangle', attack: 0.02, volume: 0.16 },
+  ]).pipe(Effect.as(msg)),
 })
 
 export const update = (

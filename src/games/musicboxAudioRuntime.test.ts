@@ -20,6 +20,42 @@ const instrument: Instrument = {
 }
 
 describe('musicboxAudioRuntime', () => {
+  it('leaves audio priming alone and stops incidental speech before playable notes and drums', () => {
+    vi.useFakeTimers()
+    const starts: number[] = []
+    const ctx = makeContext(starts)
+    const startsBeforeSound: number[] = []
+    const beforeSound = vi.fn(() => { startsBeforeSound.push(starts.length) })
+    const runtime = createMusicBoxAudioRuntime({
+      getContext: () => ctx,
+      resetContext: vi.fn(),
+      beforeSound,
+      frequencies: MUSICBOX_FREQUENCIES,
+      hooks: makeHooks(),
+    })
+    const pitch = Pitch.unsafe('C4')
+
+    try {
+      runtime.primeFromGesture()
+      runtime.playScheduledNote({ pitch, duration: 0 }, instrument)
+      expect(beforeSound).not.toHaveBeenCalled()
+
+      runtime.startManualNote(pitch, instrument)
+      runtime.startManualNote(pitch, instrument)
+      expect(beforeSound).toHaveBeenCalledTimes(1)
+      expect(starts).toHaveLength(1)
+
+      runtime.playScheduledNote({ pitch, duration: 1 }, instrument)
+      runtime.playDrumHit({ kind: 'kick' })
+      expect(beforeSound).toHaveBeenCalledTimes(3)
+      expect(startsBeforeSound).toEqual([0, 1, 2])
+      expect(starts.length).toBeGreaterThan(2)
+    } finally {
+      runtime.clearActiveNotes()
+      vi.runAllTimers()
+    }
+  })
+
   it('ignores duplicate manual starts for the same pitch', () => {
     const starts: number[] = []
     const ctx = makeContext(starts)

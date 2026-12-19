@@ -275,7 +275,7 @@ describe('Tarot deck and continuous pile', () => {
     expect(update(model, Tarot.PreviousCard({ token: model.token }))).toEqual([model, []])
   })
 
-  it('reads only the localized card name immediately, and respects mute and stale renders', async () => {
+  it('starts the drop sound before reading the localized card name, and respects mute and stale renders', async () => {
     const order: string[] = []
     const speak = vi.spyOn(Speech, 'speakNow').mockImplementation(() => { order.push('speech') })
     const sound = vi.spyOn(Audio, 'cardDrop').mockImplementation(msg => ({ name: 'TarotCardDrop', effect: Effect.sync(() => { order.push('sound'); return msg }) }))
@@ -292,7 +292,7 @@ describe('Tarot deck and continuous pile', () => {
       await Effect.runPromise(drawn[1][0]!.effect)
       expect(speak).toHaveBeenCalledTimes(1)
       expect(sound).toHaveBeenCalledTimes(1)
-      expect(order).toEqual(['speech', 'sound'])
+      expect(order).toEqual(['sound', 'speech'])
       expect(pull(Tarot.init())[1]).toEqual([])
     } finally { root.remove(); speak.mockRestore(); sound.mockRestore() }
   })

@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetContext } from './audio'
 import { findVoice, speak, speakNow } from './speech'
 
 let lastSpokenText = ''
@@ -25,8 +26,8 @@ const installSpeechMock = (): void => {
     pause: () => {},
     resume: () => {},
   }
-  globalThis.speechSynthesis = mockSpeechSynthesis as unknown as SpeechSynthesis
-  globalThis.SpeechSynthesisUtterance = class MockUtterance {
+  vi.stubGlobal('speechSynthesis', mockSpeechSynthesis)
+  vi.stubGlobal('SpeechSynthesisUtterance', class MockUtterance {
     text: string
     rate = 1
     pitch = 1
@@ -40,7 +41,7 @@ const installSpeechMock = (): void => {
     onmark: ((e: SpeechSynthesisEvent) => void) | null = null
     onboundary: ((e: SpeechSynthesisEvent) => void) | null = null
     constructor(text: string) { this.text = text }
-  } as unknown as typeof SpeechSynthesisUtterance
+  })
 }
 
 beforeEach(() => {
@@ -50,7 +51,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  resetContext()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 

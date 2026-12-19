@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { Effect } from 'effect'
+import { describe, expect, it, vi } from 'vitest'
 import { Scene, Story } from 'foldkit/test'
 
+import * as Audio from '../../audio'
 import { ClickedTile, init, ShowTile, SoundPlayed, StartGame, StartPlaying, update, view } from './main'
 
 const resolveAscend = [{ name: 'PlayAscend' }, SoundPlayed()] as const
@@ -25,6 +27,25 @@ const playingWithSeq = (seq: number[], playerIdx = 0) => ({
 })
 
 describe('Pattern', () => {
+  it.each(['active', 'navigated', 'muted'] as const)('resolves a scheduled tile when audio scope is %s', async situation => {
+    const root = document.createElement('div')
+    root.setAttribute('data-audio-feedback-scope', 'pattern')
+    root.setAttribute('data-audio-feedback-muted', 'false')
+    root.innerHTML = '<div class="pat-grid"></div>'
+    document.body.append(root)
+    const [, commands] = update(init, StartGame())
+    const command = commands.find(candidate => candidate.name === 'ShowTile0')!
+    const tone = vi.spyOn(Audio, 'playTone').mockReturnValue(Effect.void)
+    try {
+      const result = Effect.runPromise(command.effect)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      if (situation === 'navigated') root.setAttribute('data-audio-feedback-scope', 'other-game')
+      if (situation === 'muted') root.setAttribute('data-audio-feedback-muted', 'true')
+      expect(await result).toEqual(ShowTile({ idx: 0 }))
+      expect(tone).toHaveBeenCalledTimes(situation === 'active' ? 1 : 0)
+    } finally { root.remove(); tone.mockRestore() }
+  })
+
   it('init state', () => {
     expect(init).toStrictEqual({
       score: 0,

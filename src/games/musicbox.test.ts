@@ -177,6 +177,7 @@ describe('MusicBox', () => {
   it('QWERTY A key starts and releases C4', () => {
     globalThis.AudioContext = MockAudioContext as unknown as typeof AudioContext
     MusicBox.init()
+    document.body.innerHTML = '<div class="musicbox-card"></div>'
 
     const down = new KeyboardEvent('keydown', { key: 'a', cancelable: true })
     document.dispatchEvent(down)
@@ -193,6 +194,7 @@ describe('MusicBox', () => {
   it('QWERTY right bracket starts F#5 instead of left bracket', () => {
     globalThis.AudioContext = MockAudioContext as unknown as typeof AudioContext
     MusicBox.init()
+    document.body.innerHTML = '<div class="musicbox-card"></div>'
 
     const oldDown = new KeyboardEvent('keydown', { key: '[', cancelable: true })
     document.dispatchEvent(oldDown)
@@ -208,6 +210,7 @@ describe('MusicBox', () => {
   it('drum keybinds trigger the visible drum kit', () => {
     globalThis.AudioContext = MockAudioContext as unknown as typeof AudioContext
     MusicBox.init()
+    document.body.innerHTML = '<div class="musicbox-card"></div>'
 
     expect(MusicBox.DRUM_KEYBINDS.map(({ qwerty, kind }) => [qwerty, kind])).toEqual([
       ['C', 'kick'],
@@ -229,6 +232,7 @@ describe('MusicBox', () => {
     globalThis.AudioContext = MockAudioContext as unknown as typeof AudioContext
     const model = { ...MusicBox.init(), octaveOffset: 1 }
     MusicBox.view(model)
+    document.body.innerHTML = '<div class="musicbox-card"></div>'
 
     const down = new KeyboardEvent('keydown', { key: 'a', cancelable: true })
     document.dispatchEvent(down)
@@ -419,6 +423,7 @@ describe('MusicBox', () => {
   it('rapid QWERTY key presses start every distinct note immediately', () => {
     globalThis.AudioContext = MockAudioContext as unknown as typeof AudioContext
     MusicBox.init()
+    document.body.innerHTML = '<div class="musicbox-card"></div>'
 
     for (const key of ['a', 's', 'd']) {
       document.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }))

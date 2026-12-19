@@ -2,7 +2,7 @@ import { Effect, Match as M, Schema as S, Stream } from 'effect'
 import { Command } from 'foldkit'
 import { Html, html } from 'foldkit/html'
 import { m } from 'foldkit/message'
-import { pop, chime, boing, swoosh, getContext, playTone } from '../../audio'
+import { pop, chime, boing, swoosh, playTone, playToneSequence } from '../../audio'
 import { t, tf } from '../../i18n'
 import { mountWhackEffects } from './effects'
 
@@ -12,24 +12,10 @@ const MOLE_SCORES: Record<number, number> = { 1: 1, 2: 2, 3: 3, 4: -3 }
 
 const uhOh = <Msg>(msg: Msg) => ({
   name: 'PlayUhOh' as const,
-  effect: Effect.sync(() => {
-    const ctx = getContext()
-    if (!ctx) return
-    const now = ctx.currentTime
-    const play = (freq: number, start: number, dur: number, type: OscillatorType = 'sine') => {
-      const o = ctx.createOscillator()
-      const g = ctx.createGain()
-      o.type = type
-      o.frequency.value = freq
-      g.gain.setValueAtTime(0.15, start)
-      g.gain.exponentialRampToValueAtTime(0.0001, start + dur)
-      o.connect(g).connect(ctx.destination)
-      o.start(start)
-      o.stop(start + dur)
-    }
-    play(520, now, 0.12, 'sine')
-    play(370, now + 0.1, 0.28, 'triangle')
-  }).pipe(Effect.as(msg)),
+  effect: playToneSequence([
+    { frequency: 520, offset: 0, duration: 0.12, type: 'sine' },
+    { frequency: 370, offset: 0.1, duration: 0.28, type: 'triangle' },
+  ]).pipe(Effect.as(msg)),
 })
 
 const MOLE_SOUNDS: Record<number, <Msg>(msg: Msg) => { name: string; effect: Effect.Effect<Msg> }> = { 1: pop, 2: boing, 3: chime, 4: uhOh }

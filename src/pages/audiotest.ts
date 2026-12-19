@@ -1,10 +1,27 @@
-import { Stream } from 'effect'
+import { Schema as S, Stream } from 'effect'
+import { Command } from 'foldkit'
 import { html } from 'foldkit/html'
+import { m } from 'foldkit/message'
 
 import { ClickedLanding } from '../message'
+import { chime } from '../audio'
+import { speak, type SpeechOptions } from '../speech'
+import { t } from '../i18n'
 
-type AudioTestMessage = ReturnType<typeof ClickedLanding>
+export const FeedbackKind = S.Literals(['sound', 'voice', 'both'])
+export const FeedbackRequested = m('AudioTestFeedbackRequested', { kind: FeedbackKind })
+export const FeedbackFinished = m('AudioTestFeedbackFinished')
+type FeedbackMessage = ReturnType<typeof FeedbackRequested> | ReturnType<typeof FeedbackFinished>
+type AudioTestMessage = ReturnType<typeof ClickedLanding> | FeedbackMessage
 export const AUDIO_DIAGNOSTIC_VERSION = 'v3 - 2026-06-15 phase 1'
+
+export const feedbackCommands = (kind: typeof FeedbackKind.Type, language: string, muted: boolean, speech: SpeechOptions): ReadonlyArray<Command.Command<FeedbackMessage>> => {
+  if (muted || !S.is(FeedbackKind)(kind)) return []
+  return [
+    ...(kind !== 'voice' ? [chime(FeedbackFinished())] : []),
+    ...(kind !== 'sound' ? [speak(t('audioTestVoiceExample', language), FeedbackFinished(), { ...speech, lang: language })] : []),
+  ]
+}
 
 type AudioSessionLike = { type: string }
 type WebkitAudioWindow = Window & { webkitAudioContext?: typeof AudioContext }
@@ -378,13 +395,18 @@ const viewRow = (
     h.div([h.Class('test-btn')], [label]),
   ])
 
-export const view = (_language: string) => {
+export const view = (language: string, muted = false) => {
   const h = html<AudioTestMessage>()
 
   return h.div([h.Class('test-container')], [
     h.a([h.Href('/'), h.Class('back-link')], ['← Back']),
     h.h1([], ['AudioContext Diagnostic']),
     h.p([h.Class('test-version')], [AUDIO_DIAGNOSTIC_VERSION]),
+    h.h2([], [t('audioTestGameFeedback', language)]),
+    h.div([h.Class('test-grid')], [
+      ...([['sound', 'audioTestEffectOnly'], ['voice', 'audioTestVoiceOnly'], ['both', 'audioTestEffectThenVoice']] as const).map(([kind, label]) =>
+        h.button([h.Attribute('type', 'button'), h.Class('test-btn'), h.Style({ minHeight: '44px', whiteSpace: 'normal' }), h.Disabled(muted), h.OnClick(FeedbackRequested({ kind }))], [t(label, language)])),
+    ]),
     h.p([], [
       'First tap "Diagnose" to check console logs. Then tap each button. If you hear a 440Hz beep, that strategy works.',
       h.button([h.Class('test-btn'), h.Style({ marginLeft: '0.5rem' }), h.OnMount(mountTap('diag', 'pointerdown', 'diagnose', logDiagnostics))], ['Diagnose']),

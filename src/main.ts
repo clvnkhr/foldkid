@@ -5,7 +5,7 @@ import * as ColorMixing from './games/colorMixing'
 import * as SequenceWords from './games/sequenceWords'
 import * as Tarot from './games/tarot'
 import { Effect, Match as M, Option, Schema as S, Stream } from 'effect'
-import { Command } from 'foldkit'
+import { Command, Render } from 'foldkit'
 import { Document, html, type Html } from 'foldkit/html'
 
 import { ApplyImport, CancelResetSettings, ClickedAudioTest, ClickedBsl, ClickedBubbles, ClickedBubbles3d, ClickedHandwriting, ClickedChineseHandwriting, ClickedDotShapes, ClickedShapeMatch, ClickedPicnicBasket, ClickedCounter, ClickedDarkMode, ClickedFindIt, ClickedGrowingNumbers, ClickedLanding, ClickedDraw, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedPhonemeGarden, ClickedRps, ClickedShapeWorkshop, ClickedSpeakerCalculator, ClickedSettings, ClickedTalkingClock, ClickedTalkingKeyboard, ClickedWhackamole, ClickedPattern, ConfirmResetSettings, CopyExportData, DismissMessage, ExportSettings, ImportSettings, ImportedSettings, LandingDragEnded, LandingDragStarted, LandingDroppedOn, LandingSettingsDragEnded, LandingSettingsDragStarted, LandingSettingsDroppedOn, LandingToggleGameVisibility, ResetSettings, SetExportData, SetLanguage, SetSpeechPitch, SetSpeechRate, SettingsDragEnded, SettingsDragMoved, SettingsDragStarted, SettingsImportFailed, SettingsPersisted, SystemDarkModeChanged, ToggleMute } from './message'
@@ -37,9 +37,10 @@ import * as TalkingClock from './games/talkingClock'
 import * as GrowingNumbers from './games/growingNumbers'
 import * as ShapeWorkshop from './games/shapeWorkshop'
 import { LANDING_GAME_COUNT, LANDING_GAMES, view as landingView } from './pages/landing'
-import { view as audioTestView } from './pages/audiotest'
+import * as AudioTest from './pages/audiotest'
 import { Language, normalizeLanguage, t, tf } from './i18n'
 import { DEFAULT_SPEECH_PITCH, DEFAULT_SPEECH_RATE, speak } from './speech'
+import { mountAudioFeedbackScope } from './audio'
 import { pointerReorder } from './pointerReorder'
 import { multitouchClickStream, withMultitouchClicks } from './multitouch'
 import { mountOfflineAssets } from './offline'
@@ -380,6 +381,8 @@ export const Message = S.Union([
   ClickedMemory,
   ClickedPhonemeGarden,
   ClickedAudioTest,
+  AudioTest.FeedbackRequested,
+  AudioTest.FeedbackFinished,
   ClickedSpeakerCalculator,
   ClickedWhackamole,
   ClickedPattern,
@@ -1041,6 +1044,10 @@ const importSettingsResult = (
 const shouldRenderSettingsPanel = (model: Model): boolean =>
   model.showSettings || model.page._tag !== 'PageCharacterLab'
 
+const audioFeedbackScope = (model: Model): string => JSON.stringify([
+  model.page._tag, model.landingRandomToken, model.language, model.muted, model.speechRate, model.speechPitch,
+])
+
 const canLaunchLandingGame = (model: Model): boolean =>
   model.page._tag === 'PageLanding' && !model.showSettings && model.landingDragSource === null
 
@@ -1057,9 +1064,15 @@ const launchLandingGame = (model: Model, index: number): readonly [Model, Readon
   if (title === undefined || (hasOpeningCue && commands.length > 0)) return [next, commands]
   const spoken = LandingGameNameSpoken()
   const announcement = speak(title, spoken, { rate: model.speechRate, pitch: model.speechPitch, lang: model.language })
+  const scope = audioFeedbackScope({ ...next, landingRandomToken: model.landingRandomToken + 1 })
   return [next, [{
     name: 'LandingSpeakGameName',
-    effect: announcement.effect.pipe(Effect.catchCause(() => Effect.succeed(spoken))),
+    effect: Effect.gen(function* () {
+      yield* Render.afterCommit
+      const app = typeof document === 'undefined' ? null : document.querySelector('[data-audio-feedback-scope]')
+      if (app && app.getAttribute('data-audio-feedback-scope') !== scope) return spoken
+      return yield* announcement.effect
+    }).pipe(Effect.catchCause(() => Effect.succeed(spoken))),
   }, ...commands]]
 }
 
@@ -1231,6 +1244,10 @@ const _update = (
       ClickedMemory: () => [{ ...model, page: PageMemory() }, []],
       ClickedPhonemeGarden: () => [{ ...model, page: PagePhonemeGarden() }, []],
       ClickedAudioTest: () => [{ ...model, page: PageAudioTest() }, []],
+      AudioTestFeedbackRequested: msg => model.page._tag === 'PageAudioTest'
+        ? [model, AudioTest.feedbackCommands(msg.kind, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch })]
+        : [model, []],
+      AudioTestFeedbackFinished: () => [model, []],
       ClickedSpeakerCalculator: () => [{ ...model, page: PageSpeakerCalculator() }, []],
       ClickedWhackamole: () => [{ ...model, page: PageWhackamole() }, []],
       ClickedPattern: () => [{ ...model, page: PagePattern() }, []],
@@ -1624,6 +1641,7 @@ export const appRuntimeStream = (element: Element): Stream.Stream<Message> => St
     Stream.map(() => SystemDarkModeChanged()),
   ),
   multitouchClickStream(element),
+  mountAudioFeedbackScope(element),
   mountOfflineAssets(element),
 ], { concurrency: 'unbounded' })
 
@@ -1642,7 +1660,8 @@ export const view = (model: Model): Document => {
   return {
     title: pageTitle(model),
     body: withMultitouchClicks(h.div(
-      [h.Class(`app${isDark ? ' dark' : ''}${model.page._tag === 'PageBubbles3d' ? ' app--bubbles3d' : ''} lang-${model.language}`), h.OnMount({
+      [h.Class(`app${isDark ? ' dark' : ''}${model.page._tag === 'PageBubbles3d' ? ' app--bubbles3d' : ''} lang-${model.language}`),
+        h.Attribute('data-audio-feedback-scope', audioFeedbackScope(model)), h.Attribute('data-audio-feedback-muted', String(model.muted)), h.OnMount({
         name: 'appRuntime',
         f: appRuntimeStream,
       })],
@@ -2214,7 +2233,7 @@ export const view = (model: Model): Document => {
               PageMusicBox: () => MusicBox.view(model.musicBox, model.language),
               PageMemory: () => Memory.view(model.memory, model.language),
               PagePhonemeGarden: () => PhonemeGarden.view(model.phonemeGarden, model.language),
-              PageAudioTest: () => audioTestView(model.language),
+              PageAudioTest: () => AudioTest.view(model.language, model.muted),
               PageSpeakerCalculator: () => SpeakerCalculator.view(model.speakerCalculator, model.language),
               PageWhackamole: () => Whackamole.view(model.whackamole, model.language),
       PagePattern: () => Pattern.view(model.pattern, model.language),

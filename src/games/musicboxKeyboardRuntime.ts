@@ -46,6 +46,7 @@ export const DRUM_KEYBINDS: ReadonlyArray<{ readonly qwerty: string; readonly ki
 export interface MusicBoxKeyboardRuntime {
   readonly bind: () => void
   readonly reset: () => void
+  readonly releaseHeldKeys: () => void
   readonly setOctaveOffset: (octaveOffset: number) => void
 }
 
@@ -294,9 +295,10 @@ export const createMusicBoxKeyboardRuntime = (deps: MusicBoxKeyboardRuntimeDeps)
   const currentOctaveOffset = MutableRef.make(0)
   const heldKeys = new Map<string, Pitch>()
   let firstTouchHandler: (() => void) | undefined
+  const isMusicBoxOpen = (): boolean => deps.document.querySelector('.musicbox-card') !== null
 
   const handleKeyDown = (e: KeyboardEvent): void => {
-    if (isFormTarget(e.target)) return
+    if (!isMusicBoxOpen() || isFormTarget(e.target)) return
     const key = e.key.toLowerCase()
     const pitch = QWERTY_MAP[key]
     if (pitch) {
@@ -315,7 +317,7 @@ export const createMusicBoxKeyboardRuntime = (deps: MusicBoxKeyboardRuntimeDeps)
     const pitch = heldKeys.get(key)
     if (pitch) {
       heldKeys.delete(key)
-      if (!isFormTarget(e.target)) e.preventDefault()
+      if (isMusicBoxOpen() && !isFormTarget(e.target)) e.preventDefault()
       deps.audio.stopManualNote(pitch)
     }
   }
@@ -353,7 +355,7 @@ export const createMusicBoxKeyboardRuntime = (deps: MusicBoxKeyboardRuntimeDeps)
   }
 
   const handleShortcutKeyDown = (e: KeyboardEvent): void => {
-    if (e.repeat) return
+    if (!isMusicBoxOpen() || e.repeat) return
     if (isFormTarget(e.target)) return
     if (!(e.target instanceof HTMLElement)) return
     const key = e.key.toLowerCase()
@@ -407,9 +409,15 @@ export const createMusicBoxKeyboardRuntime = (deps: MusicBoxKeyboardRuntimeDeps)
     MutableRef.set(shortcutKeysBound, false)
   }
 
+  const releaseHeldKeys = (): void => {
+    for (const pitch of heldKeys.values()) deps.audio.stopManualNote(pitch)
+    heldKeys.clear()
+  }
+
   return {
     bind,
     reset,
+    releaseHeldKeys,
     setOctaveOffset: (octaveOffset) => {
       MutableRef.set(currentOctaveOffset, octaveOffset)
     },

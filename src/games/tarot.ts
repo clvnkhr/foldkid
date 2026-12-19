@@ -40,11 +40,10 @@ const feedback = (model: Model, language: string, muted: boolean, speech: Speech
   const done = FeedbackFinished({ token: model.token })
   return [{ name: 'TarotFeedback', effect: Effect.gen(function* () {
     yield* Render.afterCommit
-    const live = typeof document !== 'undefined' && document.querySelector('.tarot-card')?.getAttribute('data-tarot-token') === String(model.token)
-    if (live) {
-      yield* Effect.sync(() => speakNow(t(cardKey(model.drawn), language), { ...speech, lang: language }))
-      if (drop) yield* cardDrop(done).effect.pipe(Effect.catchCause(() => Effect.succeed(done)))
-    }
+    const live = (): boolean => typeof document !== 'undefined' && document.querySelector('.tarot-card')?.getAttribute('data-tarot-token') === String(model.token)
+    if (!live()) return done
+    if (drop) yield* cardDrop(done).effect.pipe(Effect.catchCause(() => Effect.succeed(done)))
+    if (live()) yield* Effect.sync(() => speakNow(t(cardKey(model.drawn), language), { ...speech, lang: language }))
     return done
   }).pipe(Effect.catchCause(() => Effect.succeed(done))) }]
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { Scene } from 'foldkit/test'
+import { Scene, Story } from 'foldkit/test'
 import * as Main from '../main'
-import { ClickedLanding } from '../message'
-import { AUDIO_DIAGNOSTIC_VERSION, view } from './audiotest'
+import { ClickedAudioTest, ClickedLanding } from '../message'
+import { AUDIO_DIAGNOSTIC_VERSION, FeedbackFinished, FeedbackRequested, view } from './audiotest'
 
 const diagnosticMountNames = [
   'diag',
@@ -42,11 +42,26 @@ describe('Audio Test page', () => {
       Scene.with(Main.init()[0]),
       Scene.expect(Scene.text(AUDIO_DIAGNOSTIC_VERSION)).toExist(),
       Scene.expect(Scene.text('AudioContext Diagnostic')).toExist(),
+      Scene.expect(Scene.role('button', { name: 'Sound effect' })).toExist(),
+      Scene.expect(Scene.role('button', { name: 'Voice' })).toExist(),
+      Scene.expect(Scene.role('button', { name: 'Sound then voice' })).toExist(),
       Scene.expect(Scene.text('FULL: audioSession+WAV+click')).toExist(),
       Scene.expect(Scene.text('Silent WAV first, then Web Audio')).toExist(),
       Scene.expect(Scene.text('HTMLAudioElement (WAV gen)')).toExist(),
       Scene.Mount.resolveAll(...resolveDiagnosticMounts),
       Scene.Command.expectNone(),
     )
+  })
+
+  it('uses the actual game sound and speech commands for the combined diagnostic', () => {
+    const initial = { ...Main.init()[0], muted: false }
+    Story.story(Main.update, Story.with(initial),
+      Story.message(ClickedAudioTest()),
+      Story.message(FeedbackRequested({ kind: 'both' })),
+      Story.Command.resolveAll([{ name: 'PlayChime' }, FeedbackFinished()], [{ name: 'Speak' }, FeedbackFinished()]),
+      Story.message(ClickedLanding()),
+      Story.message(FeedbackRequested({ kind: 'both' })),
+      Story.Command.expectNone())
+    expect(Main.update({ ...Main.update(initial, ClickedAudioTest())[0], muted: true }, FeedbackRequested({ kind: 'both' }))[1]).toEqual([])
   })
 })

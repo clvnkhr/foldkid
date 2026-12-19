@@ -4,7 +4,7 @@ import { html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 
 import { arithmeticExpressionForSpeech } from '../arithmeticSpeech'
-import { getContext, warmAudio } from '../audio'
+import { beginGameSound, warmAudio } from '../audio'
 import { normalizeLanguage, t, tf } from '../i18n'
 import { speakNow, type SpeechOptions } from '../speech'
 import { arrangeNextRectangle, centerMagneticView, rectangleForGroup } from './magneticBlocksRectangles'
@@ -678,56 +678,56 @@ export const labelPlacementFor = (
 }
 
 const playMagnetNoise = (
-  context: AudioContext,
-  start: number,
   duration: number,
   volume: number,
   filterType: BiquadFilterType,
   filterFrequency: number,
 ): void => {
-  const sampleCount = Math.ceil(context.sampleRate * duration)
-  const buffer = context.createBuffer(1, sampleCount, context.sampleRate)
-  const samples = buffer.getChannelData(0)
-  for (let index = 0; index < sampleCount; index++) {
-    const decay = (1 - index / sampleCount) ** 3
-    samples[index] = (Math.random() * 2 - 1) * decay
-  }
+  const sound = beginGameSound(duration)
+  if (!sound) return
+  const { context, at, finish } = sound
+  const nodes: AudioNode[] = []
+  let source: AudioBufferSourceNode | undefined
+  const own = <N extends AudioNode>(node: N): N => { nodes.push(node); return node }
+  sound.onCleanup(() => {
+    if (source) {
+      source.onended = null
+      try { source.stop() } catch { /* Already ended or unavailable. */ }
+    }
+    for (const node of nodes) {
+      try { node.disconnect() } catch { /* Release every owned node. */ }
+    }
+  })
+  try {
+    const sampleCount = Math.ceil(context.sampleRate * duration)
+    const buffer = context.createBuffer(1, sampleCount, context.sampleRate)
+    const samples = buffer.getChannelData(0)
+    for (let index = 0; index < sampleCount; index++) {
+      const decay = (1 - index / sampleCount) ** 3
+      samples[index] = (Math.random() * 2 - 1) * decay
+    }
 
-  const source = context.createBufferSource()
-  const gain = context.createGain()
-  const filter = context.createBiquadFilter()
-  source.buffer = buffer
-  filter.type = filterType
-  filter.frequency.setValueAtTime(filterFrequency, start)
-  gain.gain.setValueAtTime(0.0001, start)
-  gain.gain.exponentialRampToValueAtTime(volume, start + 0.001)
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
-  source.connect(filter)
-  filter.connect(gain)
-  gain.connect(context.destination)
-  source.start(start)
-  source.stop(start + duration)
-  source.onended = () => {
-    source.disconnect()
-    filter.disconnect()
-    gain.disconnect()
-  }
+    source = own(context.createBufferSource())
+    const gain = own(context.createGain())
+    const filter = own(context.createBiquadFilter())
+    source.buffer = buffer
+    filter.type = filterType
+    filter.frequency.setValueAtTime(filterFrequency, at)
+    gain.gain.setValueAtTime(0.0001, at)
+    gain.gain.exponentialRampToValueAtTime(volume, at + 0.001)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+    source.connect(filter)
+    filter.connect(gain)
+    gain.connect(context.destination)
+    source.onended = finish
+    source.start(at)
+    source.stop(at + duration)
+  } catch { finish() }
 }
 
 const playMagnetClick = (kind: 'join' | 'release', joins: number = 1): void => {
-  const context = getContext()
-  if (!context) return
-
-  try {
-    const now = context.currentTime
-    if (kind === 'join') {
-      playMagnetNoise(context, now, 0.012 + Math.min(joins, 4) * 0.001, 0.085, 'highpass', 950)
-      return
-    }
-    playMagnetNoise(context, now, 0.02, 0.08, 'lowpass', 1250)
-  } catch {
-    // Audio is optional; a browser can deny an audio node even after the gesture.
-  }
+  if (kind === 'join') playMagnetNoise(0.012 + Math.min(joins, 4) * 0.001, 0.085, 'highpass', 950)
+  else playMagnetNoise(0.02, 0.08, 'lowpass', 1250)
 }
 
 const boardCellSize = (bounds: BoardBounds): number =>

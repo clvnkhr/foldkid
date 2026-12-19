@@ -1,23 +1,221 @@
-import { Effect, MutableRef } from 'effect'
+import { Effect, MutableRef, Stream } from 'effect'
 
 const sharedCtx = MutableRef.make<AudioContext | undefined>(undefined)
+const SPEECH_RELEASE_MS = 30
+const SOUND_TAIL_MS = 25
+const SAME_INPUT_MS = 40
+const INTERRUPTED_RETRY_MS = 1000
 let speechWarm = false
+let primer: { synth: SpeechSynthesis; utterance: SpeechSynthesisUtterance } | undefined
+let interruptedSince: number | undefined
+let lastResume: { context: AudioContext } | undefined
+let mountedScope: Element | undefined
 
-const isRetiredContext = (ctx: AudioContext): boolean =>
-  ctx.state === 'closed' || ctx.state === 'interrupted'
+const now = (): number => performance.now()
+
+type FeedbackScope = { element: Element; revision: string | null }
+const captureScope = (): FeedbackScope | undefined => {
+  const element = mountedScope ?? globalThis.document?.querySelector('[data-audio-feedback-scope]')
+  return element ? { element, revision: element.getAttribute('data-audio-feedback-scope') } : undefined
+}
+const scopeIsCurrent = (scope: FeedbackScope | undefined): boolean => !scope || (
+  scope.element.isConnected && scope.element.getAttribute('data-audio-feedback-scope') === scope.revision &&
+  scope.element.getAttribute('data-audio-feedback-muted') !== 'true' && !scope.element.ownerDocument.hidden
+)
+
+/** Capture the current scope before a delayed feedback command. */
+export const captureAudioFeedbackValidity = (): (() => boolean) => {
+  const scope = captureScope()
+  return () => scopeIsCurrent(scope)
+}
+
+type SpeechRequest = {
+  synth: SpeechSynthesis
+  create: () => SpeechSynthesisUtterance
+  timeoutMs: number
+  scope: FeedbackScope | undefined
+  requested: number
+}
+type ActiveSpeech = { request: SpeechRequest; utterance: SpeechSynthesisUtterance; timer?: ReturnType<typeof setTimeout> }
+let pendingSpeech: SpeechRequest | undefined
+let activeSpeech: ActiveSpeech | undefined
+let speechTimer: ReturnType<typeof setTimeout> | undefined
+let speechQuietAt = 0
+let soundQuietAt = 0
+
+const clearSpeechTimer = (): void => {
+  if (speechTimer !== undefined) clearTimeout(speechTimer)
+  speechTimer = undefined
+}
+const clearPrimer = (): SpeechSynthesis | undefined => {
+  if (!primer) return undefined
+  const { synth, utterance } = primer
+  primer = undefined
+  utterance.onend = utterance.onerror = null
+  return synth
+}
+const detachSpeech = (speech: ActiveSpeech): void => {
+  if (speech.timer !== undefined) clearTimeout(speech.timer)
+  speech.utterance.onend = speech.utterance.onerror = null
+  if (activeSpeech === speech) activeSpeech = undefined
+}
+const stopActiveSpeech = (): SpeechRequest | undefined => {
+  const speech = activeSpeech
+  if (speech) detachSpeech(speech)
+  const primerSynth = clearPrimer()
+  const synth = speech?.request.synth ?? primerSynth
+  if (synth) {
+    speechQuietAt = now() + SPEECH_RELEASE_MS
+    try { synth.cancel() } catch { /* Speech may be unavailable. */ }
+  }
+  return speech?.request
+}
+
+/** Stop narration on a game/speech-context change or when an instrument takes over. */
+export const cancelGameSpeech = (): void => {
+  pendingSpeech = undefined
+  clearSpeechTimer()
+  stopActiveSpeech()
+}
+
+type Sound = { scope: FeedbackScope | undefined; finish: () => void; onCleanup: (cleanup: () => void) => void }
+const sounds = new Set<Sound>()
+let playingFile: Sound | undefined
+
+const flushSpeech = (): void => {
+  clearSpeechTimer()
+  const request = pendingSpeech
+  if (!request) return
+  if (!scopeIsCurrent(request.scope)) { pendingSpeech = undefined; return }
+  if (sounds.size > 0) return
+  const wait = soundQuietAt - now()
+  if (wait > 0) {
+    speechTimer = setTimeout(flushSpeech, Math.ceil(wait))
+    return
+  }
+  pendingSpeech = undefined
+  try {
+    if (primer) stopActiveSpeech()
+    const utterance = request.create()
+    const speech: ActiveSpeech = { request, utterance }
+    activeSpeech = speech
+    const finished = (): void => {
+      if (activeSpeech !== speech) return
+      detachSpeech(speech)
+      speechQuietAt = now() + SPEECH_RELEASE_MS
+    }
+    utterance.onend = finished
+    utterance.onerror = finished
+    // A broken speech implementation must not retain the active request indefinitely.
+    speech.timer = setTimeout(() => { if (activeSpeech === speech) stopActiveSpeech() }, request.timeoutMs)
+    request.synth.speak(utterance)
+  } catch {
+    if (activeSpeech?.request === request) detachSpeech(activeSpeech)
+  }
+}
+
+/** Keep one narration request. Start immediately when there is no competing sound. */
+export const requestGameSpeech = (synth: SpeechSynthesis, create: () => SpeechSynthesisUtterance, timeoutMs: number): void => {
+  const scope = captureScope()
+  if (!scopeIsCurrent(scope)) return
+  const previousSynth = activeSpeech?.request.synth ?? primer?.synth
+  stopActiveSpeech()
+  if (previousSynth !== synth && pendingSpeech?.synth !== synth) {
+    try { synth.cancel() } catch { /* Speech is optional. */ }
+  }
+  pendingSpeech = { synth, create, timeoutMs, scope, requested: now() }
+  flushSpeech()
+}
+
+const prepareForSound = (): number => {
+  const stopped = stopActiveSpeech()
+  // Commands from one input may begin in either order. Replay this very recent request
+  // after its effect, but never resurrect an older announcement after another input.
+  if (stopped && !pendingSpeech && scopeIsCurrent(stopped.scope) && now() - stopped.requested <= SAME_INPUT_MS) pendingSpeech = stopped
+  clearSpeechTimer()
+  return Math.max(0, speechQuietAt - now()) / 1000
+}
+
+const registerSound = (scope: FeedbackScope | undefined, lifetimeMs: number): Sound => {
+  let cleanup: (() => void) | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const sound: Sound = {
+    scope,
+    finish: () => {
+      if (!sounds.delete(sound)) return
+      if (timer !== undefined) clearTimeout(timer)
+      soundQuietAt = now() + SOUND_TAIL_MS
+      try { cleanup?.() } catch { /* Release the reservation even if a browser node fails. */ }
+      flushSpeech()
+    },
+    onCleanup: callback => {
+      if (sounds.has(sound)) cleanup = callback
+      else callback()
+    },
+  }
+  sounds.add(sound)
+  // An interrupted context may never reach the scheduled stop time. The wall-clock deadline
+  // releases the sound and prevents replaying an old effect when the context resumes.
+  timer = setTimeout(sound.finish, lifetimeMs)
+  return sound
+}
+
+const closeContext = (): void => {
+  const ctx = MutableRef.get(sharedCtx)
+  MutableRef.set(sharedCtx, undefined)
+  lastResume = undefined
+  interruptedSince = undefined
+  if (ctx && ctx.state !== 'closed') {
+    try { void ctx.close().catch(() => {}) } catch { /* Optional audio engine. */ }
+  }
+}
 
 export const resetContext = (): void => {
-  const ctx = MutableRef.get(sharedCtx)
-  if (ctx) {
-    try { ctx.close() } catch { /* ignore */ }
-  }
-  MutableRef.set(sharedCtx, undefined)
+  cancelGameSpeech()
+  for (const sound of [...sounds]) sound.finish()
+  closeContext()
   speechWarm = false
+  speechQuietAt = soundQuietAt = 0
 }
+
+const resumeContext = (ctx: AudioContext, force: boolean): void => {
+  // A resume requested outside a gesture can stay pending until the next gesture.
+  if (!force && lastResume?.context === ctx) return
+  const attempt = { context: ctx }
+  lastResume = attempt
+  try {
+    void ctx.resume().catch(() => {}).finally(() => {
+      if (lastResume === attempt) lastResume = undefined
+      if (MutableRef.get(sharedCtx) === ctx && ctx.state !== 'interrupted') interruptedSince = undefined
+    })
+  } catch { if (lastResume === attempt) lastResume = undefined }
+}
+
+// NOTE (iOS Safari): Resume while in a trusted touchend, pointerup, or click.
+// An interrupted context can resume, so only replace it after a sustained failure on a later gesture.
+const audioContext = (trusted: boolean, resume = true): AudioContext | undefined => {
+  let ctx = MutableRef.get(sharedCtx)
+  if (ctx?.state === 'closed') { closeContext(); ctx = undefined }
+  if (!ctx) {
+    try { ctx = new AudioContext() } catch { return undefined }
+    MutableRef.set(sharedCtx, ctx)
+  }
+  if (ctx.state === 'interrupted') interruptedSince ??= now()
+  else interruptedSince = undefined
+  if (resume && (ctx.state === 'suspended' || ctx.state === 'interrupted')) resumeContext(ctx, trusted)
+  return ctx
+}
+
+export const getContext = (): AudioContext | undefined => audioContext(false)
 
 /** Unlock browser audio and speech while still inside a qualifying gesture. */
 export const warmAudio = (): void => {
-  getContext()
+  const ctx = MutableRef.get(sharedCtx)
+  if (ctx?.state === 'interrupted' && interruptedSince !== undefined && now() - interruptedSince >= INTERRUPTED_RETRY_MS) {
+    for (const sound of [...sounds]) sound.finish()
+    closeContext()
+  }
+  audioContext(true)
   if (speechWarm || typeof globalThis.speechSynthesis === 'undefined' || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
   const synth = globalThis.speechSynthesis
   try {
@@ -27,62 +225,114 @@ export const warmAudio = (): void => {
     unlock.volume = 0
     unlock.rate = 10
     unlock.pitch = 1
-    unlock.onend = () => {}
+    const priming = { synth, utterance: unlock }
+    const done = (): void => {
+      if (primer !== priming) return
+      clearPrimer()
+      speechQuietAt = now() + SPEECH_RELEASE_MS
+    }
+    unlock.onend = done
+    unlock.onerror = done
+    primer = priming
     synth.speak(unlock)
     speechWarm = true
   } catch {
+    clearPrimer()
     // A browser may expose speech APIs but still reject the unlock utterance.
   }
 }
 
-// NOTE (iOS Safari): AudioContext.resume() and osc.start() only actually
-// produce sound when triggered by a qualifying user gesture. Use `OnTouchEnd`
-// or `OnPointerUp` (not `OnTouchStart`/`OnPointerDown`) for game interactions
-// that call any function in this module.
-export const getContext = (): AudioContext | undefined => {
-  let ctx = MutableRef.get(sharedCtx)
-  if (ctx && isRetiredContext(ctx)) {
-    resetContext()
-    ctx = undefined
-  }
-  if (!ctx) {
-    try { ctx = new AudioContext() } catch { return undefined }
-    MutableRef.set(sharedCtx, ctx)
-  }
-  if (ctx.state === 'suspended') {
-    try { ctx.resume().catch(() => {}) } catch { /* A rejected unlock must not interrupt the gesture. */ }
-  }
-  return ctx
+export const mountAudioFeedbackScope = (element: Element): Stream.Stream<never> => Stream.callback(() => Effect.gen(function* () {
+  yield* Effect.acquireRelease(Effect.sync(() => {
+    mountedScope = element
+    const doc = element.ownerDocument
+    const changed = (): void => {
+      if (pendingSpeech && !scopeIsCurrent(pendingSpeech.scope)) { pendingSpeech = undefined; clearSpeechTimer() }
+      if (activeSpeech && !scopeIsCurrent(activeSpeech.request.scope)) stopActiveSpeech()
+      if (doc.hidden) cancelGameSpeech()
+      for (const sound of [...sounds]) if (doc.hidden || !scopeIsCurrent(sound.scope)) sound.finish()
+    }
+    const observer = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(changed)
+    observer?.observe(element, { attributes: true, attributeFilter: ['data-audio-feedback-scope', 'data-audio-feedback-muted'] })
+    doc.addEventListener('visibilitychange', changed)
+    changed()
+    return () => {
+      observer?.disconnect()
+      doc.removeEventListener('visibilitychange', changed)
+      if (mountedScope !== element) return
+      mountedScope = undefined
+      cancelGameSpeech()
+      for (const sound of [...sounds]) sound.finish()
+    }
+  }), cleanup => Effect.sync(cleanup))
+  return yield* Effect.never
+}))
+
+/** Schedule a discrete effect on the shared graph, freeing speech after the sound finishes. */
+export const beginGameSound = (durationSeconds: number): { context: AudioContext; at: number; finish: () => void; onCleanup: (cleanup: () => void) => void } | undefined => {
+  const scope = captureScope()
+  if (!scopeIsCurrent(scope) || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return undefined
+  const context = audioContext(false, false)
+  if (!context) return undefined
+  const delay = prepareForSound()
+  if (context.state === 'suspended' || context.state === 'interrupted') resumeContext(context, delay > 0)
+  // A context just released by the speech session may take a little longer to become audible.
+  const fallbackSlack = context.state === 'running' ? 50 : 300
+  const sound = registerSound(scope, Math.ceil((delay + durationSeconds) * 1000) + fallbackSlack)
+  return { context, at: context.currentTime + delay, finish: sound.finish, onCleanup: sound.onCleanup }
 }
 
-export const playTone = (
-  frequency: number,
-  duration: number,
-  type: OscillatorType,
-): Effect.Effect<void> =>
-  Effect.sync(() => {
-    const ctx = getContext()
-    if (!ctx) return
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    osc.type = type
-    osc.frequency.value = frequency
-    gain.gain.setValueAtTime(0.15, ctx.currentTime)
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration)
-    osc.connect(gain)
-    gain.connect(ctx.destination)
-    osc.start()
-    osc.stop(ctx.currentTime + duration)
-    let cleaned = false
-    const cleanup = (): void => {
-      if (cleaned) return
-      cleaned = true
-      osc.disconnect()
-      gain.disconnect()
+interface ToneNote {
+  readonly frequency: number
+  readonly duration: number
+  readonly offset: number
+  readonly type: OscillatorType
+  readonly attack?: number
+  readonly volume?: number
+}
+
+export const playToneSequence = (notes: ReadonlyArray<ToneNote>): Effect.Effect<void> => Effect.sync(() => {
+  if (notes.length === 0) return
+  const sound = beginGameSound(Math.max(...notes.map(note => note.offset + note.duration)))
+  if (!sound) return
+  const { context: ctx, at, finish } = sound
+  const sources: OscillatorNode[] = []
+  const nodes: AudioNode[] = []
+  let remaining = notes.length
+  sound.onCleanup(() => {
+    for (const source of sources) {
+      source.onended = null
+      try { source.stop() } catch { /* Already ended or not started. */ }
     }
-    osc.onended = cleanup
-    globalThis.setTimeout(cleanup, duration * 1000 + 50)
+    for (const node of nodes) { try { node.disconnect() } catch { /* Release partial graphs. */ } }
   })
+  try {
+    for (const note of notes) {
+      const start = at + note.offset
+      const oscillator = ctx.createOscillator()
+      sources.push(oscillator)
+      nodes.push(oscillator)
+      const gain = ctx.createGain()
+      nodes.push(gain)
+      oscillator.type = note.type
+      oscillator.frequency.value = note.frequency
+      const peak = note.volume ?? 0.15
+      if (note.attack && note.attack > 0) {
+        gain.gain.setValueAtTime(0.0001, start)
+        gain.gain.exponentialRampToValueAtTime(peak, start + note.attack)
+      } else gain.gain.setValueAtTime(peak, start)
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.duration)
+      oscillator.connect(gain)
+      gain.connect(ctx.destination)
+      oscillator.onended = () => { if (--remaining === 0) finish() }
+      oscillator.start(start)
+      oscillator.stop(start + note.duration)
+    }
+  } catch { finish() }
+})
+
+export const playTone = (frequency: number, duration: number, type: OscillatorType): Effect.Effect<void> =>
+  playToneSequence([{ frequency, duration, type, offset: 0 }])
 
 export const click = <Msg>(msg: Msg) => ({
   name: 'PlayClick' as const,
@@ -113,25 +363,20 @@ export const swoosh = <Msg>(msg: Msg) => ({
 export const cardDrop = <Msg>(msg: Msg) => ({
   name: 'TarotCardDrop' as const,
   effect: Effect.sync(() => {
-    const ctx = getContext()
-    if (!ctx) return
+    const sound = beginGameSound(0.18)
+    if (!sound) return
+    const { context: ctx, at, finish } = sound
     const nodes: AudioNode[] = []
     const sources: AudioScheduledSourceNode[] = []
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let cleaned = false
-    const cleanup = (): void => {
-      if (cleaned) return
-      cleaned = true
-      if (timer !== undefined) clearTimeout(timer)
+    sound.onCleanup(() => {
       for (const source of sources) {
         source.onended = null
         try { source.stop() } catch { /* A source may already have ended. */ }
       }
       for (const node of nodes) { try { node.disconnect() } catch { /* Release every owned node. */ } }
-    }
+    })
     const own = <N extends AudioNode>(node: N): N => { nodes.push(node); return node }
     try {
-      const at = ctx.currentTime
       const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.16), ctx.sampleRate)
       const samples = buffer.getChannelData(0)
       for (let index = 0; index < samples.length; index++) samples[index] = Math.random() * 2 - 1
@@ -160,11 +405,10 @@ export const cardDrop = <Msg>(msg: Msg) => ({
       landing.gain.setValueAtTime(0.08, at + 0.09)
       landing.gain.exponentialRampToValueAtTime(0.0001, at + 0.18)
       tap.connect(landing); landing.connect(ctx.destination)
-      tap.onended = cleanup
+      tap.onended = finish
       paper.start(at); paper.stop(at + 0.16)
       tap.start(at + 0.09); tap.stop(at + 0.18)
-      timer = globalThis.setTimeout(cleanup, 260)
-    } catch { cleanup() }
+    } catch { finish() }
   }).pipe(Effect.as(msg), Effect.catchCause(() => Effect.succeed(msg))),
 })
 
@@ -172,22 +416,32 @@ export const playAudioFile = <Msg>(src: string, msg: Msg) => ({
   name: 'PlayAudioFile' as const,
   args: { src },
   effect: Effect.callback<Msg>((resume) => {
-    if (typeof globalThis.Audio === 'undefined') {
+    const scope = captureScope()
+    if (typeof globalThis.Audio === 'undefined' || !scopeIsCurrent(scope)) {
       resume(Effect.succeed(msg))
       return Effect.void
     }
-    const audio = new Audio(src)
-    const cleanup = (): void => {
-      audio.removeEventListener('ended', onDone)
-      audio.removeEventListener('error', onDone)
-    }
-    const onDone = (): void => {
-      cleanup()
+    let audio: HTMLAudioElement
+    try { audio = new Audio(src) } catch {
       resume(Effect.succeed(msg))
+      return Effect.void
     }
-    audio.addEventListener('ended', onDone)
-    audio.addEventListener('error', onDone)
-    audio.play().catch(onDone)
-    return Effect.sync(cleanup)
+    playingFile?.finish()
+    prepareForSound()
+    const sound = registerSound(scope, 3000)
+    playingFile = sound
+    const done = sound.finish
+    sound.onCleanup(() => {
+      if (playingFile === sound) playingFile = undefined
+      audio.removeEventListener('ended', done)
+      audio.removeEventListener('error', done)
+      try { audio.pause() } catch { /* Optional audio. */ }
+      resume(Effect.succeed(msg))
+    })
+    audio.addEventListener('ended', done)
+    audio.addEventListener('error', done)
+    // Keep the first HTML media play request in the already-activated interaction.
+    try { void audio.play().catch(done) } catch { done() }
+    return Effect.sync(done)
   }),
 })
