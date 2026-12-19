@@ -1,0 +1,62 @@
+[
+  {
+    "name": "piper_phonemize.js",
+    "url": "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.js",
+    "sha256": "fef0c2fc442d24fdef5c7c7cc37d5da2314407640fe11ab1bfe347c723dff19b"
+  },
+  {
+    "name": "piper_phonemize.wasm",
+    "url": "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.wasm",
+    "sha256": "b777cd107a91d2bcc6a1ea46f2c26a662a7407394fe84589198aeaa83dd7a9d6"
+  },
+  {
+    "name": "piper_phonemize.data",
+    "url": "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.data",
+    "sha256": "29f1025eb23a5b5c192cd14a6efbce4509402ff265405072ee6f7d1a09b78f8c"
+  },
+  {
+    "name": "ort.wasm.min.js",
+    "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.wasm.min.js",
+    "sha256": "90533a3fd7006df7f897c0d63c468996da5c8e430e39964d92ebe586c4996614"
+  },
+  {
+    "name": "ort-wasm-simd.wasm",
+    "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort-wasm-simd.wasm",
+    "sha256": "f533b5f21790563d7556c611c3835ac65848ee326da2689aac54ed7d9cc8c6a4"
+  },
+  {
+    "name": "ort-wasm.wasm",
+    "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort-wasm.wasm",
+    "sha256": "ebe7ec327f83aabc07e3b58487522481ccff10941f24182ab0428d0123652ff2"
+  },
+  {
+    "name": "en.onnx",
+    "url": "https://huggingface.co/IhorShevchuk/piper1-voices-fp16-quantized/resolve/1455883dac179e571c6508ac288944ef5e6b716d/en/en_US/ljspeech/medium/en_US-ljspeech-medium.int8.onnx",
+    "sha256": "a5b69a398b56268b5b8511f9defbbab43f7bf56b0485312a99d226fa2b15f209"
+  },
+  {
+    "name": "en.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/c6f97394e50f7b497d4c739188a49a0f1b532767/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json",
+    "sha256": "141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860"
+  },
+  {
+    "name": "en.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/c6f97394e50f7b497d4c739188a49a0f1b532767/en/en_US/ljspeech/medium/MODEL_CARD",
+    "sha256": "fbee1529c89d36b3fe76d7e9f3f832dce17f44900a52d76a9bda735654766b4d"
+  },
+  {
+    "name": "zh.onnx",
+    "url": "https://huggingface.co/IhorShevchuk/piper1-voices-fp16-quantized/resolve/1455883dac179e571c6508ac288944ef5e6b716d/zh/zh_CN/huayan/medium/zh_CN-huayan-medium.int8.onnx",
+    "sha256": "adc6be62616a3d32b310b15aa9c43477c1be89847c4f86d6dc7a7859aa7ac8fc"
+  },
+  {
+    "name": "zh.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/c6f97394e50f7b497d4c739188a49a0f1b532767/zh/zh_CN/huayan/medium/zh_CN-huayan-medium.onnx.json",
+    "sha256": "d521dc45504a8ccc99e325822b35946dd701840bfb07e3dbb31a40929ed6a82b"
+  },
+  {
+    "name": "zh.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/c6f97394e50f7b497d4c739188a49a0f1b532767/zh/zh_CN/huayan/medium/MODEL_CARD",
+    "sha256": "25d7d8f7a03e9382e629c5c4f074176e7ca84e08be12a873022e91fcac98c2c7"
+  }
+]

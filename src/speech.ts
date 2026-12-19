@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { requestGameSpeech } from './audio'
+import { requestGameSpeech, requestModelSpeech } from './audio'
 
 export const DEFAULT_SPEECH_RATE = 0.85
 export const DEFAULT_SPEECH_PITCH = 1.1
@@ -21,6 +21,7 @@ const getSpeechSynthesis = (): SpeechSynthesis | undefined =>
   typeof globalThis.speechSynthesis === 'undefined' ? undefined : globalThis.speechSynthesis
 
 export const findVoice = (lang: string): SpeechSynthesisVoice | undefined => {
+  if (import.meta.env.MODE === 'voice-model') return undefined
   const synth = getSpeechSynthesis()
   if (!synth) return undefined
   const voices = synth.getVoices()
@@ -29,11 +30,16 @@ export const findVoice = (lang: string): SpeechSynthesisVoice | undefined => {
 }
 
 export const speakNow = (text: string, options?: SpeechOptions): void => {
-  const synth = getSpeechSynthesis()
-  if (!synth || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
   const rate = options?.rate ?? DEFAULT_SPEECH_RATE
   const pitch = options?.pitch ?? DEFAULT_SPEECH_PITCH
   const lang = options?.lang ?? 'en'
+  if (import.meta.env.MODE === 'voice-model') {
+    const language = lang.toLowerCase().split('-')[0]
+    if (language === 'en' || language === 'zh') requestModelSpeech(text, language, rate, pitch)
+    return
+  }
+  const synth = getSpeechSynthesis()
+  if (!synth || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
   const timeout = Math.max(5000, Math.min(120000, 5000 + text.length * 200 / Math.max(0.1, rate)))
   requestGameSpeech(synth, () => {
     const utterance = new SpeechSynthesisUtterance(text)

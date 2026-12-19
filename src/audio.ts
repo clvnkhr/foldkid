@@ -1,4 +1,5 @@
 import { Effect, MutableRef, Stream } from 'effect'
+import { createModelSpeechPlayer, type ModelSpeechLanguage } from './modelSpeechPlayer'
 
 const sharedCtx = MutableRef.make<AudioContext | undefined>(undefined)
 const SPEECH_RELEASE_MS = 30
@@ -27,6 +28,19 @@ const scopeIsCurrent = (scope: FeedbackScope | undefined): boolean => !scope || 
 export const captureAudioFeedbackValidity = (): (() => boolean) => {
   const scope = captureScope()
   return () => scopeIsCurrent(scope)
+}
+
+// The experimental build keeps speech and effects on the same unlocked audio graph.
+const modelSpeech = import.meta.env.MODE === 'voice-model' ? createModelSpeechPlayer({
+  synthesize: async (text, language, rate) => (await import('./voiceModel')).synthesizeSpeech(text, language, rate),
+  context: () => audioContext(false),
+  onError: error => console.warn('Local voice synthesis failed', error),
+}) : undefined
+
+export const requestModelSpeech = (text: string, language: ModelSpeechLanguage, rate: number, pitch: number): void => {
+  if (!modelSpeech) return
+  const isCurrent = captureAudioFeedbackValidity()
+  modelSpeech.speak({ text, language, rate, pitch, isCurrent })
 }
 
 type SpeechRequest = {
@@ -73,6 +87,7 @@ const stopActiveSpeech = (): SpeechRequest | undefined => {
 
 /** Stop narration on a game/speech-context change or when an instrument takes over. */
 export const cancelGameSpeech = (): void => {
+  modelSpeech?.cancel()
   pendingSpeech = undefined
   clearSpeechTimer()
   stopActiveSpeech()
@@ -216,6 +231,7 @@ export const warmAudio = (): void => {
     closeContext()
   }
   audioContext(true)
+  if (modelSpeech) return
   if (speechWarm || typeof globalThis.speechSynthesis === 'undefined' || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
   const synth = globalThis.speechSynthesis
   try {
@@ -246,7 +262,14 @@ export const mountAudioFeedbackScope = (element: Element): Stream.Stream<never> 
   yield* Effect.acquireRelease(Effect.sync(() => {
     mountedScope = element
     const doc = element.ownerDocument
+    if (modelSpeech && element.getAttribute('data-audio-feedback-muted') !== 'true') {
+      const language = element.getAttribute('data-model-speech-language')?.split('-')[0]
+      if (language === 'en' || language === 'zh') {
+        void import('./voiceModel').then(({ prepareSpeechModel }) => prepareSpeechModel(language)).catch(() => {})
+      }
+    }
     const changed = (): void => {
+      modelSpeech?.invalidate()
       if (pendingSpeech && !scopeIsCurrent(pendingSpeech.scope)) { pendingSpeech = undefined; clearSpeechTimer() }
       if (activeSpeech && !scopeIsCurrent(activeSpeech.request.scope)) stopActiveSpeech()
       if (doc.hidden) cancelGameSpeech()

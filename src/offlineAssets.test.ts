@@ -64,6 +64,16 @@ describe('production offline assets build', () => {
     expect(() => buildOfflineManifest('./', files, worker)).toThrow('absolute app base')
   })
 
+  it('preloads experimental model assets without making install depend on them', () => {
+    const files = ['index.html', 'assets/app.js', 'voice-model/worker.js', 'voice-model/ort-wasm-simd.wasm', 'voice-model/en.onnx']
+      .map(fileName => ({ fileName, source: fileName }))
+    const manifest = buildOfflineManifest('/foldkid-voice/', files, worker)
+    expect(manifest.assets.filter(asset => asset.critical).map(asset => asset.url)).toEqual([
+      '/foldkid-voice/', '/foldkid-voice/assets/app.js', '/foldkid-voice/index.html',
+    ])
+    expect(manifest.assets.filter(asset => !asset.critical)).toHaveLength(3)
+  })
+
   it('emits a worker containing all 78 illustrations, the shell, styles and a lazy game chunk', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'foldkid-offline-build-')))
     try {

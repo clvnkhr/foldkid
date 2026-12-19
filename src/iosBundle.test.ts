@@ -9,11 +9,13 @@ describe('Capacitor iOS bundle mode', () => {
   it.each([
     { mode: 'production', base: '/foldkid/', output: 'dist', offline: true },
     { mode: 'ios', base: '/', output: 'dist-ios', offline: false },
+    { mode: 'voice-model', base: '/foldkid-voice/', output: 'dist-voice', offline: true },
   ])('keeps $mode assets and output separate', async ({ mode, base, output, offline }) => {
     const config = await resolveConfig({ mode, logLevel: 'silent' }, 'build')
     expect(config.base).toBe(base)
     expect(config.build.outDir).toBe(output)
     expect(config.plugins.some(plugin => plugin.name === 'foldkid-offline-assets')).toBe(offline)
+    expect(config.plugins.some(plugin => plugin.name === 'foldkid-voice-model-assets')).toBe(mode === 'voice-model')
     if (mode === 'ios') expect(capacitor.webDir).toBe(config.build.outDir)
   })
 

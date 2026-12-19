@@ -1661,7 +1661,8 @@ export const view = (model: Model): Document => {
     title: pageTitle(model),
     body: withMultitouchClicks(h.div(
       [h.Class(`app${isDark ? ' dark' : ''}${model.page._tag === 'PageBubbles3d' ? ' app--bubbles3d' : ''} lang-${model.language}`),
-        h.Attribute('data-audio-feedback-scope', audioFeedbackScope(model)), h.Attribute('data-audio-feedback-muted', String(model.muted)), h.OnMount({
+        h.Attribute('data-audio-feedback-scope', audioFeedbackScope(model)), h.Attribute('data-audio-feedback-muted', String(model.muted)),
+        ...(import.meta.env.MODE === 'voice-model' ? [h.Attribute('data-model-speech-language', model.language)] : []), h.OnMount({
         name: 'appRuntime',
         f: appRuntimeStream,
       })],

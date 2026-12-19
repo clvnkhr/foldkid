@@ -15,7 +15,7 @@ const publicAsset = (name: string): boolean =>
 
 export const buildOfflineManifest = (base: string, files: ReadonlyArray<OfflineFile>, worker: string): OfflineManifest => {
   if (!base.startsWith('/') || !base.endsWith('/') || base.includes('..') || base.includes('?') || base.includes('#')) throw new Error('Offline assets need an absolute app base path')
-  const entries = files.map(file => ({ url: `${base}${file.fileName}`, revision: hash(file.source), critical: /\.(?:html|css|js)$/.test(file.fileName) })).sort((a, b) => a.url.localeCompare(b.url))
+  const entries = files.map(file => ({ url: `${base}${file.fileName}`, revision: hash(file.source), critical: !file.fileName.startsWith('voice-model/') && /\.(?:html|css|js)$/.test(file.fileName) })).sort((a, b) => a.url.localeCompare(b.url))
   const index = entries.find(entry => entry.url === `${base}index.html`)
   if (!index) throw new Error('Offline assets are missing the built index.html')
   const assets = [{ url: base, revision: index.revision, critical: true }, ...entries]
@@ -49,7 +49,7 @@ export const offlineAssets = (): Plugin => {
       async handler(_options, bundle) {
         const files: OfflineFile[] = Object.values(bundle).flatMap(file =>
           file.type === 'chunk' ? [{ fileName: file.fileName, source: file.code }]
-            : /\.(?:html|css|js|woff2?)$/i.test(file.fileName) ? [{ fileName: file.fileName, source: file.source }] : [])
+            : file.fileName.startsWith('voice-model/') || /\.(?:html|css|js|woff2?)$/i.test(file.fileName) ? [{ fileName: file.fileName, source: file.source }] : [])
         if (config.publicDir) files.push(...await readOfflinePublicFiles(config.publicDir))
         const worker = await readFile(join(config.root, 'scripts/offline-worker.js'), 'utf8')
         const manifest = buildOfflineManifest(config.base, files, worker)
