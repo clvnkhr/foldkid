@@ -108,7 +108,8 @@ export const view = (model: Model, language: string) => {
     h.p([h.Class('tarot-prompt'), h.Role('status'), h.Attribute('aria-live', 'polite')], [t(model.phase === 'shuffling' ? 'tarotShuffling' : model.phase === 'complete' ? 'tarotComplete' : model.mode === 'story' ? 'tarotStoryPrompt' : 'tarotDrawPrompt', language)]),
     h.div([h.Class(model.mode === 'story' ? 'tarot-table tarot-table--story' : 'tarot-table')], [
       h.div([h.Class('tarot-deck-area')], [
-        h.button([h.Class('tarot-deck'), h.Key('deck'), h.Attribute('type', 'button'), h.Attribute('aria-label', t('tarotPull', language)), h.Attribute('data-multitouch-owned', 'true'), h.Attribute('data-tarot-token', String(model.token)), h.Disabled(!ready), h.OnMount({ name: 'TarotDeckGestures', f: mountTarotDeck })], [
+        h.button([h.Class('tarot-deck'), h.Key('deck'), h.Attribute('type', 'button'), h.Attribute('aria-label', t('tarotPull', language)), h.Attribute('data-multitouch-owned', 'true'), h.Attribute('data-tarot-token', String(model.token)), h.Disabled(!ready),
+          h.OnClick(DrawRequested({ token: model.token })), h.OnMount({ name: 'TarotDeckGestures', f: mountTarotDeck })], [
           h.span([h.Class('tarot-deck-back'), h.AriaHidden(true)], [renderTarotBack(h)]),
         ]),
         ...(ready ? [h.span([h.Class('tarot-pull-hint'), h.AriaHidden(true)], [t('tarotPull', language), ' ↗'])] : []),

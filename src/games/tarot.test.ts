@@ -323,4 +323,13 @@ describe('Tarot deck and continuous pile', () => {
       Scene.expect(Scene.selector('.tarot-face-name')).toHaveText(t(cardKey(model.drawn), 'en')),
       Scene.expect(Scene.selector('.tarot-choices')).not.toExist(), Scene.Command.expectNone())
   })
+
+  it('can draw using a native button click before the gesture stream is ready', () => {
+    Scene.scene({ update, view }, Scene.with(Tarot.init()),
+      Scene.Mount.resolve({ name: 'TarotDeckGestures' }, Tarot.DrawRequested({ token: -1 })),
+      Scene.click(Scene.role('button', { name: t('tarotPull', 'en') })),
+      Scene.expect(Scene.selector('.tarot-pile-count')).toHaveText('1 / 1'),
+      Scene.expect(Scene.selector('.tarot-reveal .tarot-art-image')).toExist(),
+      Scene.Command.expectNone())
+  })
 })

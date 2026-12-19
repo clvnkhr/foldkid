@@ -40,8 +40,8 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('Handwriting mounted mobile tracing', () => {
   it.each(['native', 'pointer', 'paired'] as const)('completes a real guide through the mounted %s finger stream', async input => {
-    let model = target(HANDWRITING_LETTERS.indexOf('l'))
-    const points = Handwriting.currentGuide(model).strokes[0]!
+    let model = target(HANDWRITING_LETTERS.indexOf('d'), 'lower')
+    const points = Handwriting.currentGuide(model).strokes.flat()
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     svg.setAttribute('viewBox', '0 0 100 160')
     svg.setAttribute('data-handwriting-revision', String(model.revision))
@@ -323,6 +323,86 @@ describe('Handwriting model and tracing', () => {
     )
   })
 
+  it('moves a held finger onto the next strokes across blank space without crediting a crossing', () => {
+    const model = Handwriting.init()
+    const [left, right, bar] = Handwriting.currentGuide(model).strokes
+    Story.story(update, Story.with(model),
+      Story.message(Handwriting.PenStarted({ id: 1, ...left![0]!, revision: 0 })),
+      Story.message(Handwriting.PenMoved({ id: 1, points: [...left!.slice(1), ...left!.slice().reverse()], revision: 0 })),
+      Story.model(next => expect(next.progress).toEqual([left!.length, 0, 0])),
+      Story.message(Handwriting.PenMoved({ id: 1, points: right!.slice(1), revision: 0 })),
+      Story.model(next => {
+        expect(next.progress).toEqual([left!.length, right!.length, 0])
+        expect(next.contacts[0]?.stroke).toBe(1)
+      }),
+      Story.message(Handwriting.PenMoved({ id: 1, points: bar!, revision: 0 })),
+      Story.model(next => {
+        expect(Handwriting.isComplete(next)).toBe(true)
+        expect(next.contacts[0]?.stroke).toBe(2)
+        expect(next.celebrated).toBe(false)
+      }),
+      Story.Command.expectNone(),
+      Story.message(Handwriting.PenEnded({ id: 1, revision: 0 })),
+      Story.Command.resolveAll(sound, spoken),
+      Story.Command.expectNone(),
+    )
+  })
+
+  it('continues only onto free strokes while another finger owns a stroke', () => {
+    const model = target(HANDWRITING_LETTERS.indexOf('h'))
+    const [left, right, bar] = Handwriting.currentGuide(model).strokes
+    let rightProgress = 0
+    Story.story(update, Story.with(model),
+      Story.message(Handwriting.PenStarted({ id: 1, ...left![0]!, revision: 0 })),
+      Story.message(Handwriting.PenStarted({ id: 2, ...right![0]!, revision: 0 })),
+      Story.model(next => { rightProgress = next.progress[1]! }),
+      Story.message(Handwriting.PenMoved({ id: 1, points: [...left!.slice(1), ...right!], revision: 0 })),
+      Story.model(next => {
+        expect(next.progress).toEqual([left!.length, rightProgress, 0])
+        expect(next.contacts.map(({ id, stroke }) => [id, stroke])).toEqual([[1, 0], [2, 1]])
+      }),
+      Story.message(Handwriting.PenMoved({ id: 1, points: bar!, revision: 0 })),
+      Story.model(next => {
+        expect(next.progress).toEqual([left!.length, rightProgress, bar!.length])
+        expect(next.contacts.map(({ id, stroke }) => [id, stroke])).toEqual([[1, 2], [2, 1]])
+      }),
+      Story.message(Handwriting.PenEnded({ id: 1, revision: 0 })),
+      Story.Command.expectNone(),
+      Story.message(Handwriting.PenMoved({ id: 2, points: right!.slice(1), revision: 0 })),
+      Story.message(Handwriting.PenEnded({ id: 2, revision: 0 })),
+      Story.model(next => expect(next.celebrated).toBe(true)),
+      Story.Command.resolveAll(sound, spoken),
+      Story.Command.expectNone(),
+    )
+  })
+
+  it('completes every guide when the finger stays down through all of its strokes', () => {
+    const targets = [
+      ...(['print', 'cursive'] as const).flatMap(style => [
+        ...(['upper', 'lower'] as const).flatMap(letterCase => HANDWRITING_LETTERS.map((_, index) => target(index, letterCase, 'letters', style))),
+        ...HANDWRITING_WORDS.map((_, index) => target(index, 'lower', 'words', style)),
+      ]),
+      ...HANDWRITING_NUMBERS.map((_, index) => target(index, 'upper', 'numbers')),
+    ]
+    for (const initial of targets) {
+      const guide = Handwriting.currentGuide(initial)
+      const points = guide.strokes.flat()
+      Story.story(mutedUpdate, Story.with(initial),
+        Story.message(Handwriting.PenStarted({ id: 1, ...points[0]!, revision: 0 })),
+        ...Array.from({ length: Math.ceil((points.length - 1) / 256) }, (_, batch) =>
+          Story.message(Handwriting.PenMoved({ id: 1, points: points.slice(1 + batch * 256, 1 + (batch + 1) * 256), revision: 0 }))),
+        Story.model(next => {
+          expect(next.progress, `${initial.style} ${guide.text}`).toEqual(guide.strokes.map(stroke => stroke.length))
+          expect(next.celebrated).toBe(false)
+        }),
+        Story.Command.expectNone(),
+        Story.message(Handwriting.PenEnded({ id: 1, revision: 0 })),
+        Story.model(next => expect(next.celebrated).toBe(true)),
+        Story.Command.expectNone(),
+      )
+    }
+  })
+
   it('resumes a fast uppercase L trace at its corner and completes the horizontal leg on release', () => {
     const model = target(11)
     const stroke = Handwriting.currentGuide(model).strokes[0]!
@@ -546,7 +626,8 @@ describe('Handwriting model and tracing', () => {
 
 describe('Handwriting feedback and navigation', () => {
   it.each([
-    [target(0, 'lower'), 'A'],
+    [target(0, 'upper'), 'capital A'],
+    [target(0, 'lower'), 'little a'],
     [target(0, 'lower', 'words'), 'cat'],
     [target(8, 'upper', 'numbers'), '8'],
   ] as const)('speaks the completed English target with root voice settings: %s', async (model, text) => {
@@ -696,7 +777,7 @@ describe('Handwriting feedback and navigation', () => {
       const result = await Effect.runPromise(command.effect)
       expect(update(complete, result)).toEqual([complete, []])
     }
-    expect(speak).toHaveBeenCalledExactlyOnceWith('L', { lang: 'en' })
+    expect(speak).toHaveBeenCalledExactlyOnceWith('capital L', { lang: 'en' })
     expect(update(complete, Handwriting.PenEnded({ id: 2, revision: interrupted.revision }))).toEqual([complete, []])
     expect(update(complete, Handwriting.PenStarted({ id: 3, ...endpoint, revision: interrupted.revision }))).toEqual([complete, []])
   })

@@ -1,17 +1,18 @@
 import { Effect, Fiber, Stream } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
+import { warmAudio } from '../audio'
 import { mountTarotDeck, moveTarotCardToSlot, reshuffleTarotPile, type TarotDrawMessage } from './tarotRuntime'
 
 vi.mock('../audio', () => ({ warmAudio: vi.fn() }))
 const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0))
-const pointer = (target: EventTarget, type: string, pointerId = 1, x = 20, y = 30, pointerType = 'pen') => {
+const pointer = (target: EventTarget, type: string, pointerId = 1, x = 20, y = 30, pointerType = 'pen', isPrimary = false) => {
   const event = new Event(type, { bubbles: true, cancelable: true })
-  Object.assign(event, { pointerId, clientX: x, clientY: y, pointerType, button: 0 })
+  Object.assign(event, { pointerId, clientX: x, clientY: y, pointerType, button: 0, isPrimary })
   target.dispatchEvent(event)
 }
-const touch = (target: EventTarget, type: string, identifier = 7, x = 20, y = 30) => {
+const touch = (target: EventTarget, type: string, identifier = 7, x = 20, y = 30, activeIds?: readonly number[]) => {
   const event = new Event(type, { bubbles: true, cancelable: true })
-  Object.assign(event, { changedTouches: [{ identifier, clientX: x, clientY: y }] })
+  Object.assign(event, { changedTouches: [{ identifier, clientX: x, clientY: y }], touches: activeIds?.map(identifier => ({ identifier })) })
   target.dispatchEvent(event)
 }
 const run = async (test: (deck: HTMLButtonElement, messages: TarotDrawMessage[]) => Promise<void>) => {
@@ -51,6 +52,55 @@ describe('Tarot deck gesture ownership', () => {
     deck.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
     await tick()
     expect(messages).toHaveLength(1)
+  }))
+
+  it('releases a paired touch even when its native touchend is missing and accepts subsequent draws', async () => run(async (deck, messages) => {
+    pointer(deck, 'pointerdown', 9, 20, 30, 'touch')
+    touch(deck, 'touchstart')
+    pointer(deck, 'lostpointercapture', 9, 20, 30, 'touch')
+    pointer(document, 'pointermove', 9, 80, -40, 'touch')
+    expect(deck.style.getPropertyValue('--tarot-drag-x')).toBe('60px')
+    pointer(document, 'pointerup', 9, 80, -40, 'touch')
+    deck.click()
+    await tick()
+    expect(messages).toHaveLength(1)
+    expect(deck.style.getPropertyValue('--tarot-drag-x')).toBe('')
+    touch(deck, 'touchstart', 8)
+    touch(document, 'touchend', 8)
+    touch(document, 'touchend', 7)
+    deck.click()
+    await tick()
+    expect(messages).toHaveLength(2)
+  }))
+
+  it('still draws when warming an unavailable audio API throws', async () => run(async (deck, messages) => {
+    vi.mocked(warmAudio).mockImplementationOnce(() => { throw new Error('Audio unavailable') })
+    pointer(deck, 'pointerdown')
+    pointer(document, 'pointerup')
+    await tick()
+    expect(messages).toHaveLength(1)
+  }))
+
+  it('recovers from both missing release events without stealing an active simultaneous touch', async () => run(async (deck, messages) => {
+    pointer(deck, 'pointerdown', 9, 20, 30, 'touch', true)
+    touch(deck, 'touchstart', 7, 20, 30, [7])
+    pointer(deck, 'pointerdown', 10, 55, 30, 'touch')
+    touch(deck, 'touchstart', 8, 55, 30, [7, 8])
+    pointer(document, 'pointerup', 10, 55, 30, 'touch')
+    touch(document, 'touchend', 8)
+    await tick()
+    expect(messages).toHaveLength(0)
+    // A new primary pointer is proof that the earlier primary contact ended.
+    pointer(deck, 'pointerdown', 11, 40, 30, 'touch', true)
+    pointer(document, 'pointerup', 11, 40, 30, 'touch')
+    await tick()
+    expect(messages).toHaveLength(1)
+    // Native-only WebKit can likewise recover from a stale contact using TouchEvent.touches.
+    touch(deck, 'touchstart', 12, 20, 30, [12])
+    touch(deck, 'touchstart', 13, 20, 30, [13])
+    touch(document, 'touchend', 13)
+    await tick()
+    expect(messages).toHaveLength(2)
   }))
 
   it('supports pointer-only touch devices and native-first paired events', async () => run(async (deck, messages) => {
@@ -116,10 +166,12 @@ describe('Tarot deck gesture ownership', () => {
   it('ignores an early click and multiple compatibility clicks in either paired touch order', async () => run(async (deck, messages) => {
     pointer(deck, 'pointerdown', 9, 20, 30, 'touch')
     touch(deck, 'touchstart', 7)
-    pointer(document, 'pointerup', 9, 20, 30, 'touch')
     deck.click()
     await tick()
     expect(messages).toEqual([])
+    pointer(document, 'pointerup', 9, 20, 30, 'touch')
+    await tick()
+    expect(messages).toHaveLength(1)
     touch(document, 'touchend', 7)
     deck.click()
     deck.click()

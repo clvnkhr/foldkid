@@ -1883,6 +1883,21 @@ describe('Main', () => {
     })
   })
 
+  it.each([['upper', 'capital A'], ['lower', 'little a']] as const)('announces the case of a completed English letter (%s)', async (letterCase, text) => {
+    const [writing] = Handwriting.update(Handwriting.init(), Handwriting.SetCase({ letterCase }), true)
+    const guide = Handwriting.currentGuide(writing)
+    const model = { ...createModel(), speechRate: 1.2, speechPitch: .9, language: 'zh' as const,
+      handwriting: { ...writing, progress: guide.strokes.map(points => points.length),
+        contacts: [{ id: 0, stroke: 0, point: guide.strokes[0]!.at(-1)! }] } }
+    const [opened] = Main.update(model, ClickedHandwriting())
+    const [, commands] = Main.update(opened, Handwriting.PenEnded({ id: 0, revision: writing.revision }))
+    const spokenCommand = commands.find(command => command.name === 'HandwritingSpeakTarget')!
+    await withSpeechMock(async spoken => {
+      expect(await Effect.runPromise(spokenCommand.effect)).toEqual(Handwriting.TargetSpoken())
+      expect(spoken).toEqual([{ text, lang: 'en', rate: 1.2, pitch: .9 }])
+    })
+  })
+
   it('forwards speech rate and pitch while teaching the completed Chinese character in Mandarin', async () => {
     const initial = ChineseHandwriting.init()
     const guide = ChineseHandwriting.currentGuide(initial)
@@ -3136,6 +3151,7 @@ describe('new matching games integration', () => {
     Story.story(Main.update, Story.with({ ...createModel(), muted: true }),
       Story.message(ClickedSequenceWords()),
       Story.Command.resolveAll([{ name: 'SequenceWordsSeed' }, SequenceWords.SeedReady({ seed: 12345, token: 1 })]),
+      Story.model(model => expect(model.sequenceWords).toMatchObject({ group: 'ordinals', count: 2, numbers: [0, 1], status: 'matching' })),
       Story.message(SequenceWords.SetGroup({ group: 'months' })),
       Story.message(SequenceWords.SetCount({ count: 5 })),
       Story.model(model => {

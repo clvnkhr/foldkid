@@ -8,7 +8,7 @@ import { normalizeLanguage, t, tf } from '../i18n'
 import { speakNow, type SpeechOptions } from '../speech'
 import {
   HANDWRITING_LETTERS, HANDWRITING_WORDS, HANDWRITING_NUMBERS, HANDWRITING_TOLERANCE,
-  advanceHandwritingStroke, handwritingGuide, handwritingPath, handwritingResumeDistance, type HandwritingPoint,
+  advanceHandwritingStroke, handwritingGuide, handwritingPath, handwritingResumeDistance, type HandwritingPoint, type HandwritingStroke,
 } from './handwritingPaths'
 import { createHandwritingRuntime } from './handwritingRuntime'
 
@@ -99,6 +99,37 @@ const nextStroke = (model: Model, point?: HandwritingPoint): number => {
   })
   return nearest >= 0 ? nearest : resumed
 }
+
+const continueStroke = (
+  strokes: ReadonlyArray<HandwritingStroke>, progress: ReadonlyArray<number>, occupied: ReadonlySet<number>,
+  from: HandwritingPoint, to: HandwritingPoint,
+): { index: number; progress: number } | undefined => {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const distanceSquared = dx * dx + dy * dy
+  if (distanceSquared === 0) return undefined
+  let closest = HANDWRITING_TOLERANCE
+  let result: { index: number; progress: number } | undefined
+  strokes.forEach((stroke, index) => {
+    const written = progress[index]!
+    if (written >= stroke.length || occupied.has(index)) return
+    const start = stroke[Math.max(0, written - 1)]!
+    const fraction = Math.max(0, Math.min(1, ((start.x - from.x) * dx + (start.y - from.y) * dy) / distanceSquared))
+    const entry = { x: from.x + fraction * dx, y: from.y + fraction * dy }
+    const gap = Math.hypot(entry.x - start.x, entry.y - start.y)
+    if (gap > closest) return
+    // Passing a start while returning to another stroke should not grab a crossbar.
+    const ahead = stroke[Math.min(written + 2, stroke.length - 1)]!
+    const along = dx * (ahead.x - start.x) + dy * (ahead.y - start.y)
+    if (stroke.length > 2 && along <= .6 * Math.sqrt(distanceSquared) * Math.hypot(ahead.x - start.x, ahead.y - start.y)) return
+    const advanced = advanceHandwritingStroke(stroke, written, entry, to)
+    if (advanced <= written) return
+    closest = gap
+    result = { index, progress: advanced }
+  })
+  return result
+}
+
 const celebrate = (model: Model, muted: boolean, speech: SpeechOptions): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   if (!isComplete(model) || model.celebrated) return [model, []]
   return [{ ...model, celebrated: true }, muted ? [] : [{
@@ -106,7 +137,7 @@ const celebrate = (model: Model, muted: boolean, speech: SpeechOptions): readonl
   }, {
     name: 'HandwritingSpeakTarget', effect: Effect.sync(() => {
       const text = currentGuide(model).text
-      speakNow(model.mode === 'letters' ? text.toUpperCase() : text, { ...speech, lang: 'en' })
+      speakNow(model.mode === 'letters' ? tf('handwritingSpokenLetter', 'en', text, model.letterCase) : text, { ...speech, lang: 'en' })
       return TargetSpoken()
     }).pipe(Effect.catchCause(() => Effect.succeed(TargetSpoken()))),
   }]]
@@ -150,10 +181,25 @@ export const update = (model: Model, message: Message, muted: boolean, speech: S
       const contact = model.contacts.find(candidate => candidate.id === msg.id)
       if (msg.revision !== model.revision || !validId(msg.id) || !contact || isComplete(model) || msg.points.length === 0 || msg.points.length > 256 || !msg.points.every(validPoint)) return [model, []]
       const progress = [...model.progress]
-      const stroke = currentGuide(model).strokes[contact.stroke]!
+      const strokes = currentGuide(model).strokes
+      const occupied = new Set(model.contacts.filter(candidate => candidate.id !== msg.id).map(candidate => candidate.stroke))
+      if (model.pen) occupied.add(model.pen.stroke)
+      let stroke = contact.stroke
       let point = contact.point
-      for (const next of msg.points) { progress[contact.stroke] = advanceHandwritingStroke(stroke, progress[contact.stroke]!, point, next); point = next }
-      return [{ ...model, progress, contacts: model.contacts.map(candidate => candidate.id === msg.id ? { ...contact, point } : candidate) }, []]
+      for (const next of msg.points) {
+        const samples = strokes[stroke]!
+        if (progress[stroke]! < samples.length) {
+          progress[stroke] = advanceHandwritingStroke(samples, progress[stroke]!, point, next)
+        } else {
+          const continuation = continueStroke(strokes, progress, occupied, point, next)
+          if (continuation) {
+            stroke = continuation.index
+            progress[stroke] = continuation.progress
+          }
+        }
+        point = next
+      }
+      return [{ ...model, progress, contacts: model.contacts.map(candidate => candidate.id === msg.id ? { ...contact, stroke, point } : candidate) }, []]
     },
     HandwritingPenEnded: msg => {
       if (msg.revision !== model.revision || !validId(msg.id) || !model.contacts.some(contact => contact.id === msg.id)) return [model, []]
