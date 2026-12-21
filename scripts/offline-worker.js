@@ -3,7 +3,10 @@ const offlinePrefix = `foldkid-offline:${FOLDKID_OFFLINE.base}:`;
 const offlineCache = `${offlinePrefix}${FOLDKID_OFFLINE.version}`;
 const offlineRoot = new URL(FOLDKID_OFFLINE.base, self.location.origin).href;
 const offlineManifestUrl = `${offlineRoot}__offline_manifest__`;
-const offlineAssets = FOLDKID_OFFLINE.assets.map(asset => ({ ...asset, url: new URL(asset.url, self.location.origin).href }));
+const offlineAssets = FOLDKID_OFFLINE.assets
+  .filter(asset => typeof voiceWasm === 'undefined' || !/\/ort-wasm(-simd)?\.wasm\.br\.bin$/.test(asset.url) ||
+    asset.url.endsWith('/' + voiceWasm + '.br.bin'))
+  .map(asset => ({ ...asset, url: new URL(asset.url, self.location.origin).href }));
 const offlineUrls = new Set(offlineAssets.map(asset => asset.url));
 const offlineByUrl = new Map(offlineAssets.map(asset => [asset.url, asset]));
 const offlineCacheMode = asset => asset?.critical && /\.(?:js|css)$/.test(asset.url) ? 'force-cache' : 'reload';

@@ -3,7 +3,8 @@ import { Command } from 'foldkit'
 import { html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 import { pop, chime, warmAudio } from '../audio'
-import { speak } from '../speech'
+import { speak, type SpeechOptions } from '../speech'
+import { BUBBLE_SHAPE_KEYS } from './bubbleLabels'
 import { bubbleSweepStream } from './bubblesSweepRuntime'
 import { t, tf, type StringKey } from '../i18n'
 
@@ -32,26 +33,8 @@ export const SHAPE_PAGES = [
   ['square', 'pentagon', 'hexagon', 'heptagon', 'octagon'],
 ] as const
 
-const SHAPE_NAME_KEYS: Record<string, StringKey> = {
-  circle: 'shapeCircle',
-  star: 'shapeStar',
-  heart: 'shapeHeart',
-  triangle: 'shapeTriangle',
-  oval: 'shapeOval',
-  semicircle: 'shapeSemicircle',
-  donut: 'shapeDonut',
-  rectangle: 'shapeRectangle',
-  diamond: 'shapeDiamond',
-  trapezoid: 'shapeTrapezoid',
-  square: 'shapeSquare',
-  pentagon: 'shapePentagon',
-  hexagon: 'shapeHexagon',
-  heptagon: 'shapeHeptagon',
-  octagon: 'shapeOctagon',
-}
-
 const getColorName = (color: string): StringKey => COLOR_NAME_KEYS[color] ?? 'colorRainbow'
-const getShapeName = (shape: string): StringKey => SHAPE_NAME_KEYS[shape] ?? 'shapeCircle'
+const getShapeName = (shape: string): StringKey => BUBBLE_SHAPE_KEYS[shape] ?? 'shapeCircle'
 
 const MIN_BUBBLE_BASE = 40
 const CLEAR_POP_INTERVAL_MS = 120
@@ -328,6 +311,7 @@ export const update = (
   message: Message,
   muted: boolean = false,
   language: string = 'en',
+  speech: SpeechOptions = {},
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
   M.value(message).pipe(
     M.withReturnType<readonly [Model, ReadonlyArray<Command.Command<Message>>]>(),
@@ -356,7 +340,7 @@ export const update = (
           cmds.push(chime(SoundPlayed()))
           const colorName = t(getColorName(msg.color), language)
           const shapeName = model.shapeMode ? t(getShapeName(shape), language) : t('bubble', language)
-          cmds.push(speak(tf('coloredShape', language, colorName.toLowerCase(), shapeName.toLowerCase()), SoundPlayed(), { lang: language }))
+          cmds.push(speak(tf('coloredShape', language, colorName.toLowerCase(), shapeName.toLowerCase()), SoundPlayed(), { ...speech, lang: language }))
         }
         return [
           {

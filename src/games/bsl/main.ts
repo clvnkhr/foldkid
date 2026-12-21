@@ -3,7 +3,7 @@ import { Command } from 'foldkit'
 import { html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 import { t } from '../../i18n'
-import { speak } from '../../speech'
+import { speak, type SpeechOptions } from '../../speech'
 import { BSL_HAND_PATHS } from './signs'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
@@ -56,6 +56,7 @@ export const update = (
   message: Message,
   muted: boolean = false,
   language: string = 'en',
+  speech: SpeechOptions = {},
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
   M.value(message).pipe(
     M.withReturnType<readonly [Model, ReadonlyArray<Command.Command<Message>>]>(),
@@ -66,7 +67,7 @@ export const update = (
         const newScore = correct ? model.score + 1 : model.score
         return [
           { ...model, score: newScore, feedback: correct ? 'correct' : 'wrong', lastLetter: msg.letter },
-          muted ? [] : [speak(model.letter.toLowerCase(), SoundPlayed(), { lang: language })],
+          muted ? [] : [speak(model.letter.toLowerCase(), SoundPlayed(), { ...speech, lang: language })],
         ]
       },
       BslNextRound: () => {

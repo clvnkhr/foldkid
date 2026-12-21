@@ -1,5 +1,7 @@
 import { Effect, MutableRef, Stream } from 'effect'
-import { createModelSpeechPlayer, type ModelSpeechLanguage } from './modelSpeechPlayer'
+import { createModelSpeechPlayer, modelSpeechLanguage, type ModelSpeechLanguage } from './modelSpeechPlayer'
+import { traceVoice } from './voiceDiagnostics'
+import { prepareSpeechModel, releaseSpeechModel, synthesizeSpeech, voiceClips } from './voiceModel'
 
 const sharedCtx = MutableRef.make<AudioContext | undefined>(undefined)
 const SPEECH_RELEASE_MS = 30
@@ -32,15 +34,26 @@ export const captureAudioFeedbackValidity = (): (() => boolean) => {
 
 // The experimental build keeps speech and effects on the same unlocked audio graph.
 const modelSpeech = import.meta.env.MODE === 'voice-model' ? createModelSpeechPlayer({
-  synthesize: async (text, language, rate) => (await import('./voiceModel')).synthesizeSpeech(text, language, rate),
+  getClip: voiceClips.get,
+  synthesize: synthesizeSpeech,
   context: () => audioContext(false),
-  onError: error => console.warn('Local voice synthesis failed', error),
+  onError: error => {
+    traceVoice('voice.error', error)
+    console.warn('Local voice synthesis failed', error)
+  },
 }) : undefined
 
-export const requestModelSpeech = (text: string, language: ModelSpeechLanguage, rate: number, pitch: number): void => {
+export const requestModelSpeech = (
+  text: string, language: ModelSpeechLanguage, rate: number, pitch: number, fallback?: () => void,
+): void => {
   if (!modelSpeech) return
   const isCurrent = captureAudioFeedbackValidity()
-  modelSpeech.speak({ text, language, rate, pitch, isCurrent })
+  if (!isCurrent()) return
+  pendingSpeech = undefined
+  clearSpeechTimer()
+  if (activeSpeech) stopActiveSpeech()
+  traceVoice('speak', `${language} “${text.slice(0, 48)}” rate=${rate} pitch=${pitch}`)
+  modelSpeech.speak({ text, language, rate, pitch, isCurrent, fallback })
 }
 
 type SpeechRequest = {
@@ -70,7 +83,7 @@ const clearPrimer = (): SpeechSynthesis | undefined => {
 }
 const detachSpeech = (speech: ActiveSpeech): void => {
   if (speech.timer !== undefined) clearTimeout(speech.timer)
-  speech.utterance.onend = speech.utterance.onerror = null
+  speech.utterance.onstart = speech.utterance.onend = speech.utterance.onerror = null
   if (activeSpeech === speech) activeSpeech = undefined
 }
 const stopActiveSpeech = (): SpeechRequest | undefined => {
@@ -119,12 +132,19 @@ const flushSpeech = (): void => {
       detachSpeech(speech)
       speechQuietAt = now() + SPEECH_RELEASE_MS
     }
-    utterance.onend = finished
-    utterance.onerror = finished
+    if (modelSpeech) utterance.onstart = () => traceVoice('system.start', utterance.text)
+    utterance.onend = () => { traceVoice('system.ended', utterance.lang); finished() }
+    utterance.onerror = event => { traceVoice('system.error', event?.error); finished() }
     // A broken speech implementation must not retain the active request indefinitely.
-    speech.timer = setTimeout(() => { if (activeSpeech === speech) stopActiveSpeech() }, request.timeoutMs)
+    speech.timer = setTimeout(() => {
+      if (activeSpeech !== speech) return
+      traceVoice('system.timeout', utterance.lang)
+      stopActiveSpeech()
+    }, request.timeoutMs)
+    traceVoice('system.request', utterance.lang)
     request.synth.speak(utterance)
-  } catch {
+  } catch (error) {
+    traceVoice('system.error', error)
     if (activeSpeech?.request === request) detachSpeech(activeSpeech)
   }
 }
@@ -133,6 +153,7 @@ const flushSpeech = (): void => {
 export const requestGameSpeech = (synth: SpeechSynthesis, create: () => SpeechSynthesisUtterance, timeoutMs: number): void => {
   const scope = captureScope()
   if (!scopeIsCurrent(scope)) return
+  modelSpeech?.cancel()
   const previousSynth = activeSpeech?.request.synth ?? primer?.synth
   stopActiveSpeech()
   if (previousSynth !== synth && pendingSpeech?.synth !== synth) {
@@ -177,6 +198,7 @@ const registerSound = (scope: FeedbackScope | undefined, lifetimeMs: number): So
 
 const closeContext = (): void => {
   const ctx = MutableRef.get(sharedCtx)
+  if (ctx && modelSpeech) ctx.onstatechange = null
   MutableRef.set(sharedCtx, undefined)
   lastResume = undefined
   interruptedSince = undefined
@@ -198,12 +220,16 @@ const resumeContext = (ctx: AudioContext, force: boolean): void => {
   if (!force && lastResume?.context === ctx) return
   const attempt = { context: ctx }
   lastResume = attempt
+  if (modelSpeech) traceVoice('ctx.resuming', `${ctx.state} gesture=${force}`)
   try {
-    void ctx.resume().catch(() => {}).finally(() => {
+    void ctx.resume().then(() => traceVoice('ctx.resume', ctx.state), error => traceVoice('ctx.resume.error', error)).finally(() => {
       if (lastResume === attempt) lastResume = undefined
       if (MutableRef.get(sharedCtx) === ctx && ctx.state !== 'interrupted') interruptedSince = undefined
     })
-  } catch { if (lastResume === attempt) lastResume = undefined }
+  } catch (error) {
+    traceVoice('ctx.resume.error', error)
+    if (lastResume === attempt) lastResume = undefined
+  }
 }
 
 // NOTE (iOS Safari): Resume while in a trusted touchend, pointerup, or click.
@@ -212,7 +238,11 @@ const audioContext = (trusted: boolean, resume = true): AudioContext | undefined
   let ctx = MutableRef.get(sharedCtx)
   if (ctx?.state === 'closed') { closeContext(); ctx = undefined }
   if (!ctx) {
-    try { ctx = new AudioContext() } catch { return undefined }
+    try { ctx = new AudioContext() } catch (error) { traceVoice('ctx.create.error', error); return undefined }
+    if (modelSpeech) {
+      traceVoice('ctx.create', `${ctx.state} ${ctx.sampleRate} Hz`)
+      ctx.onstatechange = () => traceVoice('ctx.state', ctx?.state)
+    }
     MutableRef.set(sharedCtx, ctx)
   }
   if (ctx.state === 'interrupted') interruptedSince ??= now()
@@ -230,8 +260,15 @@ export const warmAudio = (): void => {
     for (const sound of [...sounds]) sound.finish()
     closeContext()
   }
-  audioContext(true)
-  if (modelSpeech) return
+  const unlocked = audioContext(true)
+  if (modelSpeech) {
+    traceVoice('warmAudio', `${unlocked?.state} active=${globalThis.navigator?.userActivation?.isActive}`)
+    // An async model timeout is outside the gesture. Prime the backup once
+    // on iOS, including iPads that identify themselves as a desktop Mac.
+    const nav = globalThis.navigator
+    const ios = /iPhone|iPad|iPod/.test(nav?.userAgent ?? '') || (nav?.platform === 'MacIntel' && nav.maxTouchPoints > 1)
+    if (!ios || speechWarm || !scopeIsCurrent(captureScope())) return
+  }
   if (speechWarm || typeof globalThis.speechSynthesis === 'undefined' || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return
   const synth = globalThis.speechSynthesis
   try {
@@ -252,7 +289,9 @@ export const warmAudio = (): void => {
     primer = priming
     synth.speak(unlock)
     speechWarm = true
-  } catch {
+    traceVoice('system.primed')
+  } catch (error) {
+    traceVoice('system.primer.error', error)
     clearPrimer()
     // A browser may expose speech APIs but still reject the unlock utterance.
   }
@@ -262,13 +301,20 @@ export const mountAudioFeedbackScope = (element: Element): Stream.Stream<never> 
   yield* Effect.acquireRelease(Effect.sync(() => {
     mountedScope = element
     const doc = element.ownerDocument
-    if (modelSpeech && element.getAttribute('data-audio-feedback-muted') !== 'true') {
-      const language = element.getAttribute('data-model-speech-language')?.split('-')[0]
-      if (language === 'en' || language === 'zh') {
-        void import('./voiceModel').then(({ prepareSpeechModel }) => prepareSpeechModel(language)).catch(() => {})
-      }
+    let prepared: ModelSpeechLanguage | undefined
+    const prepare = (): void => {
+      if (doc.hidden || element.getAttribute('data-audio-feedback-muted') === 'true') return
+      const language = modelSpeechLanguage(element.getAttribute('data-model-speech-language'))
+      if (!language || language === prepared) return
+      prepared = language
+      void voiceClips.prepare().catch(() => {})
+      void prepareSpeechModel(language).catch(error => traceVoice('prepare.error', error))
     }
     const changed = (): void => {
+      if (modelSpeech) {
+        traceVoice('scope', `${element.getAttribute('data-audio-feedback-scope')} muted=${element.getAttribute('data-audio-feedback-muted')}`)
+        prepare()
+      }
       modelSpeech?.invalidate()
       if (pendingSpeech && !scopeIsCurrent(pendingSpeech.scope)) { pendingSpeech = undefined; clearSpeechTimer() }
       if (activeSpeech && !scopeIsCurrent(activeSpeech.request.scope)) stopActiveSpeech()
@@ -276,7 +322,7 @@ export const mountAudioFeedbackScope = (element: Element): Stream.Stream<never> 
       for (const sound of [...sounds]) if (doc.hidden || !scopeIsCurrent(sound.scope)) sound.finish()
     }
     const observer = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(changed)
-    observer?.observe(element, { attributes: true, attributeFilter: ['data-audio-feedback-scope', 'data-audio-feedback-muted'] })
+    observer?.observe(element, { attributes: true, attributeFilter: ['data-audio-feedback-scope', 'data-audio-feedback-muted', 'data-model-speech-language'] })
     doc.addEventListener('visibilitychange', changed)
     changed()
     return () => {
@@ -286,6 +332,11 @@ export const mountAudioFeedbackScope = (element: Element): Stream.Stream<never> 
       mountedScope = undefined
       cancelGameSpeech()
       for (const sound of [...sounds]) sound.finish()
+      if (modelSpeech) {
+        modelSpeech.release()
+        releaseSpeechModel()
+        closeContext()
+      }
     }
   }), cleanup => Effect.sync(cleanup))
   return yield* Effect.never
@@ -297,6 +348,7 @@ export const beginGameSound = (durationSeconds: number): { context: AudioContext
   if (!scopeIsCurrent(scope) || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return undefined
   const context = audioContext(false, false)
   if (!context) return undefined
+  if (modelSpeech) traceVoice('effect', `${context.state} ${Math.round(1000 * durationSeconds)} ms`)
   const delay = prepareForSound()
   if (context.state === 'suspended' || context.state === 'interrupted') resumeContext(context, delay > 0)
   // A context just released by the speech session may take a little longer to become audible.

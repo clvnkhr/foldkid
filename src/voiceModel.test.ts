@@ -32,7 +32,7 @@ describe('local speech model client', () => {
     const second = synthesizeSpeech('木', 'zh', 1)
     expect(WorkerStub.instances).toHaveLength(1)
     const worker = WorkerStub.instances[0]!
-    expect(worker.url.endsWith('/voice-model/int8-v1/worker.js')).toBe(true)
+    expect(worker.url.endsWith('/voice-model/int8-v3/worker.js')).toBe(true)
     expect(worker.posted).toEqual([
       { id: 1, type: 'prepare', language: 'en' },
       { id: 2, type: 'synthesize', text: 'two', language: 'en', rate: 0.9 },
@@ -53,7 +53,7 @@ describe('local speech model client', () => {
     const { synthesizeSpeech } = await import('./voiceModel')
     const first = synthesizeSpeech('one', 'en', 1)
     const failed = expect(first).rejects.toThrow('timed out')
-    await vi.advanceTimersByTimeAsync(90_000)
+    await vi.advanceTimersByTimeAsync(30_000)
     await failed
     const oldWorker = WorkerStub.instances[0]!
     expect(oldWorker.terminate).toHaveBeenCalledOnce()
@@ -63,6 +63,20 @@ describe('local speech model client', () => {
     oldWorker.reply({ id: 2, type: 'audio', wav: new ArrayBuffer(64) })
     newWorker.reply({ id: 2, type: 'audio', wav })
     await expect(retry).resolves.toBe(wav)
+  })
+
+  it('keeps progress separate from results and releases both pending requests and timers on unmount', async () => {
+    vi.useFakeTimers()
+    const { prepareSpeechModel, releaseSpeechModel, synthesizeSpeech } = await import('./voiceModel')
+    const preparing = expect(prepareSpeechModel('en')).rejects.toThrow('unmounted')
+    const speaking = expect(synthesizeSpeech('one', 'en', 1)).rejects.toThrow('unmounted')
+    const worker = WorkerStub.instances[0]!
+    worker.reply({ type: 'trace', event: 'loaded', detail: 'en.onnx' })
+    await vi.advanceTimersByTimeAsync(5000)
+    releaseSpeechModel()
+    await Promise.all([preparing, speaking])
+    expect(worker.terminate).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('never creates a worker in stable mode', async () => {

@@ -1,6 +1,7 @@
 import { foldkit } from '@foldkit/vite-plugin'
 import { defineConfig } from 'vite'
-import { offlineAssets } from './scripts/offlineAssets'
+import { compactGameData } from './scripts/compactGameData'
+import { offlineAssets, runtimePublicAssets } from './scripts/offlineAssets'
 import { voiceModelAssets } from './scripts/voiceModelAssets'
 
 export default defineConfig(({ mode }) => {
@@ -8,7 +9,11 @@ export default defineConfig(({ mode }) => {
   const voiceModelBundle = mode === 'voice-model'
   return {
     base: iosBundle ? '/' : voiceModelBundle ? '/foldkid-voice/' : '/foldkid/',
-    plugins: [foldkit(), ...(voiceModelBundle ? [voiceModelAssets()] : []), ...(iosBundle ? [] : [offlineAssets()])],
+    plugins: [
+      foldkit(), compactGameData(), runtimePublicAssets(),
+      ...(voiceModelBundle ? [voiceModelAssets()] : []),
+      ...(iosBundle ? [] : [offlineAssets()]),
+    ],
     build: { outDir: iosBundle ? 'dist-ios' : voiceModelBundle ? 'dist-voice' : 'dist' },
     optimizeDeps: { entries: ['src/**/*.ts'] },
   }

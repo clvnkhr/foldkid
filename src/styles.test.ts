@@ -95,12 +95,30 @@ const cssClassNames = (css: string): string[] =>
       .filter(className => !generatedClassNames.has(className)),
   )].sort()
 
-const cssRule = (selector: string): string => {
+const cssRule = (selector: string, source = styles): string => {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return styles.match(new RegExp(`${escapedSelector}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+  return source.match(new RegExp(`${escapedSelector}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
 }
 
 describe('styles.css invariants', () => {
+  it('separates the sign language round and score, including when space runs out', () => {
+    expect(cssRule('.bsl-round')).toContain('flex-wrap: wrap')
+    expect(cssRule('.bsl-round')).toContain('gap:')
+  })
+
+  it('keeps the optional voice trace out of normal builds and lets taps pass through its preview', () => {
+    const diagnostics = readStylesheet(join(srcDir, 'styles/voiceDiagnostics.css'))
+    expect(styles).not.toContain('.voice-log')
+    expect(cssRule('.voice-log', diagnostics)).toContain('pointer-events: none')
+    const level = (rule: string) => Number(rule.match(/z-index:\s*(\d+)/)?.[1])
+    expect(level(cssRule('.voice-log', diagnostics))).toBeLessThan(level(cssRule('.settings-panel')))
+    expect(cssRule('.voice-log summary', diagnostics)).toContain('pointer-events: auto')
+    const history = cssRule('.voice-log-history', diagnostics)
+    expect(history).toContain('pointer-events: auto')
+    expect(history).toContain('touch-action: pan-y')
+    expect(history).toContain('overflow-y: auto')
+  })
+
   it('keeps Character Lab touch input scoped and hash colors readable in both themes', () => {
     expect(cssRule('.character-lab-stage')).toContain('touch-action: none')
     expect(styles.match(/(?:^|\n)\.character-lab-piece\s*\{([^}]*)\}/)?.[1]).toContain('touch-action: none')

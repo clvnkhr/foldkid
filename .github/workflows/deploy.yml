@@ -22,8 +22,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install
-      - run: npm run build
+      - run: npm ci
+      - uses: actions/cache@v5
+        with:
+          path: .voice-model-assets
+          key: ${{ runner.os }}-speech-v1-${{ hashFiles('scripts/*voice*', 'src/games/bubbleLabels.ts', 'src/games/bubbles3dCreation.ts', 'src/games/*Catalogue.json', 'src/i18n.ts', 'src/numberWords.ts', 'src/speech.ts', 'package-lock.json') }}
+          restore-keys: ${{ runner.os }}-speech-v1-
+      - run: npm run build:pages
+      - run: npm test -- src/voiceCatalogue.test.ts
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

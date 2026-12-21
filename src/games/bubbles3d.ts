@@ -4,8 +4,9 @@ import { html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 
 import { chime, pop } from '../audio'
-import { normalizeLanguage, t, tf, type StringKey } from '../i18n'
+import { normalizeLanguage, t, tf } from '../i18n'
 import { speak, type SpeechOptions } from '../speech'
+import { BUBBLE3D_SHAPE_KEYS } from './bubbleLabels'
 import { createBubbles3dControls } from './bubbles3dControls'
 import { BUBBLE3D_COLORS, Bubble3dColor, bubble3dColorKey, bubble3dSizeForDuration, isBubble3dColor } from './bubbles3dCreation'
 import { BUBBLES3D_POP_FX_DURATION } from './bubbles3dPopFx'
@@ -16,16 +17,7 @@ export const SHAPES_PER_PAGE = 5
 export const SHAPE_PAGE_COUNT = Math.ceil(BUBBLE3D_SHAPES.length / SHAPES_PER_PAGE)
 export const CLEAR_POP_INTERVAL_MS = 120
 
-export const BUBBLE3D_SHAPE_KEYS = {
-  sphere: 'bubbles3dShapeSphere', cube: 'bubbles3dShapeCube', cuboid: 'bubbles3dShapeCuboid', roundedCube: 'bubbles3dShapeRoundedCube',
-  tetrahedron: 'bubbles3dShapeTetrahedron', octahedron: 'bubbles3dShapeOctahedron', dodecahedron: 'bubbles3dShapeDodecahedron', icosahedron: 'bubbles3dShapeIcosahedron',
-  cone: 'bubbles3dShapeCone', cylinder: 'bubbles3dShapeCylinder', triangularPrism: 'bubbles3dShapeTriangularPrism', pentagonalPrism: 'bubbles3dShapePentagonalPrism',
-  hexagonalPrism: 'bubbles3dShapeHexagonalPrism', pyramid: 'bubbles3dShapePyramid', triangularBipyramid: 'bubbles3dShapeTriangularBipyramid', capsule: 'bubbles3dShapeCapsule',
-  torus: 'bubbles3dShapeTorus', torusKnot: 'bubbles3dShapeTorusKnot', star: 'bubbles3dShapeStar', heart: 'bubbles3dShapeHeart',
-  crescent: 'bubbles3dShapeCrescent', gear: 'bubbles3dShapeGear', cross: 'bubbles3dShapeCross', diamond: 'bubbles3dShapeDiamond',
-  hemisphere: 'bubbles3dShapeHemisphere', ellipsoid: 'bubbles3dShapeEllipsoid', egg: 'bubbles3dShapeEgg',
-  frustum: 'bubbles3dShapeFrustum', hexagonalBipyramid: 'bubbles3dShapeHexagonalBipyramid',
-} as const satisfies Readonly<Record<Bubble3dShape, StringKey>>
+export { BUBBLE3D_SHAPE_KEYS }
 
 export const Bubble = S.Struct({ id: S.Number, shape: Bubble3dShape, color: S.String, rainbow: S.Boolean, size: S.Number, x: S.Number, y: S.Number, z: S.Number })
 export type Bubble = typeof Bubble.Type

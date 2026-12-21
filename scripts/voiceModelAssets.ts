@@ -10,21 +10,30 @@ const contentTypes: Record<string, string> = {
   '.wasm': 'application/wasm',
   '.MODEL_CARD': 'text/plain',
 }
-const assetDirectory = 'voice-model/int8-v1/'
+const assetDirectory = 'voice-model/int8-v3/'
 
-/** Serve or emit the local experiment without adding these assets to normal public builds. */
+/** Serve or emit the voice files only for the preview and Pages builds. */
 export const voiceModelAssets = (): Plugin => {
   let config: ResolvedConfig
-  const names = new Set(['worker.js', ...assets.map(asset => asset.name)])
-  const source = (name: string): string => name === 'worker.js'
-    ? join(config.root, 'scripts', 'voice-model-worker.js')
-    : join(config.root, '.voice-model-assets', name)
+  const prepared = new Set(['worker.js', 'clips.json', 'piper_phonemize.js',
+    'brotli_dec_wasm.js', 'brotli_dec_wasm_bg.wasm', 'brotli-LICENSE.txt', 'fflate-LICENSE.txt'])
+  const names = new Set([...prepared, ...assets.map(({ name }) => /\.(wasm|onnx|data)$/.test(name) ? name + '.br.bin' : name)])
+  const source = (name: string): string =>
+    join(config.root, '.voice-model-assets', prepared.has(name) || name.endsWith('.bin') ? 'prepared' : '', name)
 
   return {
     name: 'foldkid-voice-model-assets',
-    configResolved: resolved => { config = resolved },
+    configResolved(resolved) { config = resolved },
     async buildStart() {
+      const index = JSON.parse(await readFile(source('clips.json'), 'utf8')) as { pages: string[] }
+      for (const page of index.pages) {
+        if (!/^[a-f0-9]{16}\.bin$/.test(page)) throw new Error('Invalid speech clip filename')
+        names.add(page)
+      }
       if (config.command !== 'build') return
+      for (const [file, name] of [['VOICE-MODEL.md', 'NOTICE.txt'], ['onnxruntime-LICENSE.txt', 'onnxruntime-LICENSE.txt']] as const) {
+        this.emitFile({ type: 'asset', fileName: assetDirectory + name, source: await readFile(join(config.root, 'scripts', file)) })
+      }
       for (const name of names) {
         try {
           this.emitFile({ type: 'asset', fileName: `${assetDirectory}${name}`, source: await readFile(source(name)) })

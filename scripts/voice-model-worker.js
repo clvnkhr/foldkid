@@ -2,28 +2,52 @@
 const base = new URL('.', self.location.href).href;
 let initialize;
 let phonemizer;
+let createPhonemizer;
+let argumentBytes = 0;
 let printed = [];
 let activeVoice;
+let runtimeReady = false;
 let queue = Promise.resolve();
 
+const trace = (event, detail = '') => self.postMessage({ type: 'trace', event, detail });
 const fetchLocal = async name => {
+  trace('fetch', name);
   const result = await fetch(new URL(name, base));
   if (!result.ok) throw new Error(`Speech asset ${name}: ${result.status}`);
   return result;
 };
 
+const fetchBytes = async name => {
+  // The build renderer reads verified local sources. The browser loader
+  // expands the same bytes from the compressed distribution.
+  const bytes = await readVoiceBinary(name);
+  trace('loaded', `${name} ${(bytes.byteLength / 1e6).toFixed(2)} MB`);
+  return bytes;
+};
+
 const initializeRuntime = () => {
   initialize ??= (async () => {
+    trace('runtime.importScripts');
     importScripts(`${base}ort.wasm.min.js`, `${base}piper_phonemize.js`);
     self.ort.env.wasm.numThreads = 1;
     self.ort.env.wasm.proxy = false;
     self.ort.env.wasm.wasmPaths = base;
-    phonemizer = await self.createPiperPhonemize({
+    // Emscripten's default XHR loader only logs .data failures, leaving its
+    // startup promise pending forever. Fetch explicitly so we can retry.
+    const [data, wasmBinary] = await Promise.all([
+      fetchBytes('piper_phonemize.data'), fetchBytes('piper_phonemize.wasm'),
+    ]);
+    trace('phonemizer.init');
+    createPhonemizer = () => self.createPiperPhonemize({
+      getPreloadedPackage: () => data,
+      wasmBinary,
       noInitialRun: true,
       print: line => printed.push(JSON.parse(line)),
-      printErr: () => {},
+      printErr: line => trace('phonemizer.warn', line),
       locateFile: name => new URL(name, base).href,
     });
+    phonemizer = await createPhonemizer();
+    trace('phonemizer.ready');
   })().catch(error => {
     initialize = undefined;
     throw error;
@@ -38,11 +62,20 @@ const loadVoice = async language => {
   activeVoice = undefined;
   if (oldVoice) await oldVoice.session.release();
   const config = await (await fetchLocal(`${language}.onnx.json`)).json();
-  const session = await self.ort.InferenceSession.create(
-    new Uint8Array(await (await fetchLocal(`${language}.onnx`)).arrayBuffer()),
-    { executionProviders: ['wasm'] },
-  );
-  activeVoice = { language, config, session };
+  const runtimeUrl = runtimeReady ? undefined : await configureVoiceRuntime();
+  try {
+    const weights = await fetchBytes(`${language}.onnx`);
+    trace('onnx.init', language);
+    const session = await self.ort.InferenceSession.create(
+      new Uint8Array(weights),
+      { executionProviders: ['wasm'] },
+    );
+    runtimeReady = true;
+    activeVoice = { language, config, session };
+  } finally {
+    if (runtimeUrl) URL.revokeObjectURL(runtimeUrl);
+  }
+  trace('onnx.ready', language);
   return activeVoice;
 };
 
@@ -89,15 +122,32 @@ const toWav = (segments, sampleRate) => {
 const synthesize = async (language, text, rate) => {
   const { config, session } = await loadVoice(language);
   printed = [];
-  const status = phonemizer.callMain([
+  const args = [
     '-l', config.espeak.voice,
     '--input', JSON.stringify([{ text }]),
     '--espeak_data', '/espeak-ng-data',
-  ]);
+  ];
+  // This Emscripten build allocates argv on the stack on every callMain
+  // without restoring it. Recreate just the small phonemizer from cached
+  // bytes before it overflows, keeping the loaded ONNX session intact.
+  const bytes = 192 + new TextEncoder().encode(args.join('')).byteLength;
+  if (bytes > 8192) throw new Error('Speech input too long');
+  if (argumentBytes + bytes > 8192) {
+    trace('phonemizer.recycle');
+    phonemizer = await createPhonemizer();
+    argumentBytes = 0;
+  }
+  argumentBytes += bytes;
+  const status = phonemizer.callMain(args);
   if (status !== 0) throw new Error('Speech phonemization failed');
+  // The Mandarin frontend treats standalone m2 (呣) as English "m two"
+  // and me5 (么) as mo5. Use the voice's syllabic nasal and schwa here.
+  if (language === 'zh' && text === 'm2') printed = [{ phonemes: [...'ˈm-ɜ'] }];
+  if (language === 'zh' && text === 'me5') printed = [{ phonemes: [...'mˈə1'] }];
   const segments = [];
   for (const sentence of printed) {
     const ids = phonemeIds(sentence.phonemes, config);
+    trace('phonemes', sentence.phonemes.join('').slice(0, 80));
     if (!ids.length) continue;
     const { noise_scale, length_scale, noise_w } = config.inference;
     const result = await session.run({
@@ -106,6 +156,7 @@ const synthesize = async (language, text, rate) => {
       scales: new self.ort.Tensor('float32', Float32Array.of(noise_scale, length_scale / rate, noise_w), [3]),
     });
     const pcm = result.output.data;
+    trace('pcm', `${pcm.length} @ ${config.audio.sample_rate} Hz`);
     if (pcm.length) segments.push(pcm);
   }
   if (!segments.length) throw new Error('Speech model returned no audio');

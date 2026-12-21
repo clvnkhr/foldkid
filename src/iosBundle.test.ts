@@ -14,6 +14,8 @@ describe('Capacitor iOS bundle mode', () => {
     const config = await resolveConfig({ mode, logLevel: 'silent' }, 'build')
     expect(config.base).toBe(base)
     expect(config.build.outDir).toBe(output)
+    expect(config.build.copyPublicDir).toBe(false)
+    expect(config.plugins.some(plugin => plugin.name === 'foldkid-runtime-public-assets')).toBe(true)
     expect(config.plugins.some(plugin => plugin.name === 'foldkid-offline-assets')).toBe(offline)
     expect(config.plugins.some(plugin => plugin.name === 'foldkid-voice-model-assets')).toBe(mode === 'voice-model')
     if (mode === 'ios') expect(capacitor.webDir).toBe(config.build.outDir)

@@ -16,7 +16,6 @@ const UPPERCASE_PAIR_TARGETS = pairsFor(UPPERCASE_TARGETS)
 export const TARGETS = [...MODEL_LABELS, ...NUMBER_PAIR_TARGETS, ...LETTER_PAIR_TARGETS]
 const GRID_SIZE = 28
 const MODEL_DIR_URL = 'models/lenet-5-emnist-balanced/'
-const MODEL_URL = `${MODEL_DIR_URL}model.keras`
 const MODEL_MANIFEST_URL = `${MODEL_DIR_URL}weights.json`
 const MODEL_WEIGHTS_URL = `${MODEL_DIR_URL}weights.bin`
 const MODEL_LABEL = 'LeNet-5 EMNIST model stored locally'
@@ -1340,7 +1339,7 @@ export const view = (model: Model) => {
             h.Height('420'),
             h.Key(`draw-board-${model.round}-${model.clearCount}`),
             h.OnMount({ name: 'drawWhiteboard', args: { target: model.target }, f: mountWhiteboard(model.target) }),
-            h.Attribute('data-model-url', MODEL_URL),
+            h.Attribute('data-model-url', MODEL_WEIGHTS_URL),
             h.Attribute('data-recognition-mode', model.recognitionMode),
             h.Attribute('data-free-mode', model.freeMode ? 'true' : 'false'),
             h.Attribute('data-ink-color', model.inkColor),

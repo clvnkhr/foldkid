@@ -5,10 +5,11 @@ import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { build } from 'vite'
 import { describe, expect, it, vi } from 'vitest'
-import { buildOfflineManifest, offlineAssets, offlineWorkerSource, type OfflineManifest } from '../scripts/offlineAssets'
+import { buildOfflineManifest, offlineAssets, offlineWorkerSource, runtimePublicAssets, type OfflineManifest } from '../scripts/offlineAssets'
 import { TAROT_CARDS } from './games/tarotDomain'
 
 const worker = await readFile(join(process.cwd(), 'scripts/offline-worker.js'), 'utf8')
+const voiceProbe = await readFile(join(process.cwd(), 'scripts/voice-wasm.js'), 'utf8')
 const origin = 'https://foldkid.test'
 const prefix = 'foldkid-offline:/foldkid/:'
 const key = (request: Request | string): string => typeof request === 'string' ? request : request.url
@@ -17,7 +18,7 @@ const manifest = (version: string, paths = ['/', '/index.html', '/tarot/Fool.web
   assets: paths.map(path => ({ url: `/foldkid${path}`, revision: version, critical: path === '/' || path === '/index.html' })),
 })
 
-const harness = (data = manifest('one'), options: { fetch?: (request: Request | string, init?: RequestInit) => Promise<Response>; storage?: boolean } = {}) => {
+const harness = (data = manifest('one'), options: { fetch?: (request: Request | string, init?: RequestInit) => Promise<Response>; storage?: boolean; simd?: boolean } = {}) => {
   const stores = new Map<string, Map<string, Response>>()
   const open = async (name: string) => {
     if (options.storage === false) throw new Error('Storage unavailable')
@@ -32,8 +33,9 @@ const harness = (data = manifest('one'), options: { fetch?: (request: Request | 
   const fetch = vi.fn(options.fetch ?? (async (request: Request | string) => new Response(`network:${key(request)}`)))
   const skipWaiting = vi.fn(async () => {})
   const claim = vi.fn(async () => {})
-  runInNewContext(offlineWorkerSource(data, worker), {
+  runInNewContext(offlineWorkerSource(data, options.simd === undefined ? worker : voiceProbe + '\n' + worker), {
     URL, Request, Response, fetch,
+    WebAssembly: { validate: () => options.simd },
     caches: { open, keys: async () => [...stores.keys()], delete: async (name: string) => stores.delete(name) },
     self: { location: { origin }, skipWaiting, clients: { claim }, addEventListener: (type: string, listener: (event: Record<string, unknown>) => void) => listeners.set(type, listener) },
   })
@@ -83,7 +85,7 @@ describe('production offline assets build', () => {
       await writeFile(join(root, 'entry.ts'), "import './style.css'; document.addEventListener('click', () => import('./bubbles3dRuntime'))")
       await writeFile(join(root, 'bubbles3dRuntime.ts'), 'export const game = "lazy"; console.log(game)')
       await writeFile(join(root, 'style.css'), 'body { color: red; }')
-      const result = await build({ configFile: false, root, base: '/foldkid/', publicDir: join(process.cwd(), 'public'), plugins: [offlineAssets()], logLevel: 'silent', build: { write: false } })
+      const result = await build({ configFile: false, root, base: '/foldkid/', publicDir: join(process.cwd(), 'public'), plugins: [runtimePublicAssets(), offlineAssets()], logLevel: 'silent', build: { write: false } })
       const output = Array.isArray(result) ? result[0] : result
       if (!output || !('output' in output)) throw new Error('Missing production output')
       const generated = output.output.find(file => file.fileName === 'offline-worker.js')
@@ -97,6 +99,12 @@ describe('production offline assets build', () => {
       expect(urls).toContain('/foldkid/index.html')
       expect(urls).toContain('/foldkid/icon-192.png')
       expect(urls).toContain('/foldkid/models/lenet-5-emnist-balanced/weights.bin')
+      const built = output.output.map(file => file.fileName)
+      expect(built.some(path => /\.keras$|\.ogg$|\.DS_Store$/.test(path))).toBe(false)
+      expect(built).toContain('audio/phonemes/ATTRIBUTION.md')
+      const phonemes = built.filter(path => path.endsWith('.m4a'))
+      expect(phonemes.length).toBeGreaterThan(0)
+      for (const path of phonemes) expect(urls).toContain('/foldkid/' + path)
       expect(urls.some(url => /bubbles3dRuntime.*\.js$/.test(url))).toBe(true)
       expect(urls.some(url => url.endsWith('.css'))).toBe(true)
       expect(urls.some(url => /sources\.json|SOURCES\.md|\/src\//.test(url))).toBe(false)
@@ -105,6 +113,18 @@ describe('production offline assets build', () => {
 })
 
 describe('offline worker caching', () => {
+  it.each([true, false])('only downloads the runtime supported by this device (SIMD %s)', async simd => {
+    const directory = '/voice-model/int8-v3/'
+    const plain = directory + 'ort-wasm.wasm.br.bin'
+    const vector = directory + 'ort-wasm-simd.wasm.br.bin'
+    const paths = ['/', '/index.html', plain, vector, directory + 'piper_phonemize.wasm.br.bin']
+    const app = harness(manifest('voice', paths), { simd })
+    await app.lifecycle('install')
+    await app.lifecycle('message', { data: { type: 'FOLDKID_PRELOAD' } })
+    const loaded = app.fetch.mock.calls.map(([request]) => key(request))
+    expect(loaded.sort()).toEqual(paths.filter(path => path !== (simd ? plain : vector)).map(path => origin + '/foldkid' + path).sort())
+  })
+
   it('limits background downloads to three and coalesces repeated startup messages', async () => {
     let active = 0
     let peak = 0

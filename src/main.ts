@@ -8,7 +8,7 @@ import { Effect, Match as M, Option, Schema as S, Stream } from 'effect'
 import { Command, Render } from 'foldkit'
 import { Document, html, type Html } from 'foldkit/html'
 
-import { ApplyImport, CancelResetSettings, ClickedAudioTest, ClickedBsl, ClickedBubbles, ClickedBubbles3d, ClickedHandwriting, ClickedChineseHandwriting, ClickedDotShapes, ClickedShapeMatch, ClickedPicnicBasket, ClickedCounter, ClickedDarkMode, ClickedFindIt, ClickedGrowingNumbers, ClickedLanding, ClickedDraw, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedPhonemeGarden, ClickedRps, ClickedShapeWorkshop, ClickedSpeakerCalculator, ClickedSettings, ClickedTalkingClock, ClickedTalkingKeyboard, ClickedWhackamole, ClickedPattern, ConfirmResetSettings, CopyExportData, DismissMessage, ExportSettings, ImportSettings, ImportedSettings, LandingDragEnded, LandingDragStarted, LandingDroppedOn, LandingSettingsDragEnded, LandingSettingsDragStarted, LandingSettingsDroppedOn, LandingToggleGameVisibility, ResetSettings, SetExportData, SetLanguage, SetSpeechPitch, SetSpeechRate, SettingsDragEnded, SettingsDragMoved, SettingsDragStarted, SettingsImportFailed, SettingsPersisted, SystemDarkModeChanged, ToggleMute } from './message'
+import { ApplyImport, CancelResetSettings, ClickedAudioTest, ClickedBsl, ClickedBubbles, ClickedBubbles3d, ClickedHandwriting, ClickedChineseHandwriting, ClickedDotShapes, ClickedShapeMatch, ClickedPicnicBasket, ClickedCounter, ClickedDarkMode, ClickedFindIt, ClickedGrowingNumbers, ClickedLanding, ClickedDraw, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedPhonemeGarden, ClickedRps, ClickedShapeWorkshop, ClickedSpeakerCalculator, ClickedSettings, ClickedTalkingClock, ClickedTalkingKeyboard, ClickedWhackamole, ClickedPattern, ConfirmResetSettings, CopyExportData, DismissMessage, ExportSettings, ImportSettings, ImportedSettings, LandingDragEnded, LandingDragStarted, LandingDroppedOn, LandingSettingsDragEnded, LandingSettingsDragStarted, LandingSettingsDroppedOn, LandingToggleGameVisibility, ResetSettings, SetExportData, SetLanguage, SetSpeechPitch, SetSpeechRate, SettingsDragEnded, SettingsDragMoved, SettingsDragStarted, SettingsImportFailed, SettingsPersisted, SystemDarkModeChanged, ToggleMute, ToggleVoiceLog } from './message'
 
 import { Page, PageAudioTest, PageBsl, PageBubbles, PageBubbles3d, PageHandwriting, PageChineseHandwriting, PageDotShapes, PageShapeMatch, PagePicnicBasket, PageCounter, PageFindIt, PageGrowingNumbers, PageLanding, PageDraw, PageMagneticBlocks, PageMemory, PageMusicBox, PagePhonemeGarden, PageRps, PageShapeWorkshop, PageSpeakerCalculator, PageTalkingClock, PageTalkingKeyboard, PageWhackamole, PagePattern } from './route'
 
@@ -41,6 +41,7 @@ import * as AudioTest from './pages/audiotest'
 import { Language, normalizeLanguage, t, tf } from './i18n'
 import { DEFAULT_SPEECH_PITCH, DEFAULT_SPEECH_RATE, speak } from './speech'
 import { mountAudioFeedbackScope } from './audio'
+import { mountVoiceDiagnostics } from './voiceDiagnostics'
 import { pointerReorder } from './pointerReorder'
 import { multitouchClickStream, withMultitouchClicks } from './multitouch'
 import { mountOfflineAssets } from './offline'
@@ -68,6 +69,7 @@ const PersistedSettingsSchema = S.Struct({
   language: S.optionalKey(Language),
   darkMode: S.optionalKey(DarkModeType),
   muted: S.optionalKey(S.Boolean),
+  voiceLogEnabled: S.optionalKey(S.Boolean),
   speechRate: S.optionalKey(S.Number),
   speechPitch: S.optionalKey(S.Number),
   counterDisplayMode: S.optionalKey(Counter.DisplayMode),
@@ -185,6 +187,7 @@ const buildSettingsData = (model: Model): PersistedSettings => ({
   language: model.language,
   darkMode: model.darkMode,
   muted: model.muted,
+  voiceLogEnabled: model.voiceLogEnabled,
   speechRate: model.speechRate,
   speechPitch: model.speechPitch,
   counterDisplayMode: model.counter.displayMode,
@@ -247,6 +250,7 @@ export const Model = S.Struct({
   language: Language,
   showSettings: S.Boolean,
   muted: S.Boolean,
+  voiceLogEnabled: S.Boolean,
   speechRate: S.Number,
   speechPitch: S.Number,
   musicBox: MusicBox.Model,
@@ -305,6 +309,7 @@ export const Message = S.Union([
   SetLanguage,
   SystemDarkModeChanged,
   ToggleMute,
+  ToggleVoiceLog,
   SetSpeechRate,
   SetSpeechPitch,
   ClickedCounter,
@@ -571,8 +576,9 @@ export type Message = typeof Message.Type
 
 // INIT
 
-export const init = (): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
-  const saved = loadSettings()
+export const init = (): readonly [Model, ReadonlyArray<Command.Command<Message>>] => initialModel(loadSettings())
+
+const initialModel = (saved: Partial<PersistedSettings>): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   const language = normalizeLanguage(saved.language)
   const speechRate = saved.speechRate ?? DEFAULT_SPEECH_RATE
   const speechPitch = saved.speechPitch ?? DEFAULT_SPEECH_PITCH
@@ -594,6 +600,7 @@ export const init = (): readonly [Model, ReadonlyArray<Command.Command<Message>>
       language,
       showSettings: false,
       muted: saved.muted ?? false,
+      voiceLogEnabled: saved.voiceLogEnabled ?? false,
       speechRate,
       speechPitch,
       musicBox: {
@@ -788,7 +795,7 @@ const updateBubbles = (
   model: Model,
   message: Bubbles.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
-  const [next, cmds] = Bubbles.update(model.bubbles, message, model.muted, model.language)
+  const [next, cmds] = Bubbles.update(model.bubbles, message, model.muted, model.language, { rate: model.speechRate, pitch: model.speechPitch })
   return [{ ...model, bubbles: next }, cmds]
 }
 
@@ -888,7 +895,7 @@ const updateBsl = (
   model: Model,
   message: Bsl.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
-  const [next, cmds] = Bsl.update(model.bsl, message, model.muted, model.language)
+  const [next, cmds] = Bsl.update(model.bsl, message, model.muted, model.language, { rate: model.speechRate, pitch: model.speechPitch })
   return [{ ...model, bsl: next }, cmds]
 }
 
@@ -939,6 +946,7 @@ const applyImportData = (model: Model, s: PersistedSettings): Model => {
     muted: s.muted ?? model.muted,
     speechRate: s.speechRate ?? model.speechRate,
     speechPitch: s.speechPitch ?? model.speechPitch,
+    voiceLogEnabled: s.voiceLogEnabled ?? model.voiceLogEnabled,
     counter: {
       ...model.counter,
       displayMode: s.counterDisplayMode ?? model.counter.displayMode,
@@ -1114,6 +1122,7 @@ const _update = (
       ClickedSettings: () => [{ ...model, showSettings: !model.showSettings, isDraggingSettings: false }, []],
       SetLanguage: (msg) => [{ ...model, language: msg.value }, []],
       ToggleMute: () => [{ ...model, muted: !model.muted }, []],
+      ToggleVoiceLog: () => [{ ...model, voiceLogEnabled: !model.voiceLogEnabled }, []],
       SetSpeechRate: (msg) => [{ ...model, speechRate: msg.value }, []],
       SetSpeechPitch: (msg) => [{ ...model, speechPitch: msg.value }, []],
       ClickedCounter: () => [{ ...model, page: PageCounter() }, []],
@@ -1473,7 +1482,7 @@ const _update = (
       ResetSettings: () => [{ ...model, showResetConfirm: true }, []],
       CancelResetSettings: () => [{ ...model, showResetConfirm: false }, []],
       ConfirmResetSettings: () => {
-        const fresh = init()[0]
+        const fresh = initialModel({})[0]
         return [
           { ...fresh, showSettings: model.showSettings, settingsPanelWidth: model.settingsPanelWidth, showResetConfirm: false, importExportMessage: t('settingsResetConfirm', model.language) },
           [removeSettings()],
@@ -1498,7 +1507,7 @@ const _update = (
   )
 
 export const PERSISTED_SETTINGS_MESSAGE_TAGS = [
-  'ClickedDarkMode', 'SetLanguage', 'ToggleMute', 'SetSpeechRate', 'SetSpeechPitch',
+  'ClickedDarkMode', 'SetLanguage', 'ToggleMute', 'ToggleVoiceLog', 'SetSpeechRate', 'SetSpeechPitch',
   'CounterSetDisplayMode',
   'FindItSetAnyWins', 'FindItSetVoiceMode', 'FindItSetPairsMode', 'FindItSetEmojiPackEnabled',
   'BubblesSetSayColor', 'BubblesSetShapeMode',
@@ -1776,6 +1785,18 @@ export const view = (model: Model): Document => {
                 h.span([], [model.speechPitch.toFixed(1)]),
               ]),
             ]),
+            import.meta.env.MODE === 'voice-model' ? h.div([h.Class('lang-buttons')], [
+              h.button([
+                h.Type('button'),
+                h.Class(model.voiceLogEnabled ? 'btn btn-primary' : 'btn btn-secondary'),
+                h.Attribute('aria-label', t('voiceLog', model.language)),
+                h.Attribute('aria-pressed', String(model.voiceLogEnabled)),
+                settingsOnClick(ToggleVoiceLog()),
+              ], [
+                h.span([h.Attribute('aria-hidden', 'true')], [model.voiceLogEnabled ? '✓ ' : '○ ']),
+                t('voiceLog', model.language),
+              ]),
+            ]) : null,
           ]),
           model.page._tag === 'PageCounter'
             ? h.div([h.Class('setting-section')], [
@@ -2212,7 +2233,14 @@ export const view = (model: Model): Document => {
               ? h.div([h.Class('settings-message'), h.OnClick(DismissMessage())], [model.importExportMessage])
               : null,
           ]),
-          h.p([h.Class('settings-note')], [t('voiceNote', model.language)]),
+          import.meta.env.MODE === 'voice-model'
+            ? h.p([h.Class('settings-note voice-credits')], [
+              t('mandarinRecordings', model.language), ' · ',
+              h.a([h.Href('https://github.com/hugolpz/audio-cmn'), h.Target('_blank')], ['Audio-CMN']),
+              ' (2015) · Chen Wang, Yue Tan, Nicolas Vion, Hugo Pierre Lopez · ',
+              h.a([h.Href('https://creativecommons.org/licenses/by-sa/4.0/'), h.Target('_blank')], ['CC BY-SA 4.0']),
+            ])
+            : h.p([h.Class('settings-note')], [t('voiceNote', model.language)]),
         ]) : null,
           M.value(model.page).pipe(
             M.tagsExhaustive({
@@ -2247,6 +2275,17 @@ export const view = (model: Model): Document => {
       PageShapeWorkshop: () => ShapeWorkshop.view(model.shapeWorkshop, model.language),
     }),
           ),
+          import.meta.env.MODE === 'voice-model' && model.voiceLogEnabled ? h.aside([
+            h.Key('voice-log'), h.Class('voice-log'), h.Attribute('dir', 'ltr'),
+            h.OnMount({ name: 'voiceDiagnostics', f: mountVoiceDiagnostics }),
+          ], [
+            h.details([], [
+              h.summary([], [t('voiceLog', model.language)]),
+              h.div([h.Class('voice-log-problem')], []),
+              h.pre([h.Class('voice-log-history'), h.Attribute('tabindex', '0')], []),
+            ]),
+            h.pre([h.Class('voice-log-latest'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite')], []),
+          ]) : null,
           model.settingsOverlay
             ? h.div([
               h.Style({

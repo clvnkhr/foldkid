@@ -29,7 +29,7 @@ import * as TalkingKeyboard from './games/talkingKeyboard'
 import * as GrowingNumbers from './games/growingNumbers'
 import * as ShapeWorkshop from './games/shapeWorkshop'
 import { LANDING_GAME_COUNT, LANDING_GAMES } from './pages/landing'
-import { ApplyImport, ClickedLanding, ClickedCounter, ClickedFindIt, ClickedBubbles, ClickedBubbles3d, ClickedDarkMode, ClickedGrowingNumbers, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedSettings, ClickedShapeWorkshop, ClickedTalkingKeyboard, ConfirmResetSettings, ExportSettings, ImportedSettings, LandingDragEnded, LandingDragStarted, LandingDroppedOn, LandingSettingsDragEnded, LandingSettingsDragStarted, LandingSettingsDroppedOn, LandingToggleGameVisibility, SetExportData, SetLanguage, SetSpeechPitch, SetSpeechRate, SettingsDragEnded, SettingsPersisted, ToggleMute } from './message'
+import { ApplyImport, ClickedLanding, ClickedCounter, ClickedFindIt, ClickedBubbles, ClickedBubbles3d, ClickedDarkMode, ClickedGrowingNumbers, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedSettings, ClickedShapeWorkshop, ClickedTalkingKeyboard, ConfirmResetSettings, ExportSettings, ImportedSettings, LandingDragEnded, LandingDragStarted, LandingDroppedOn, LandingSettingsDragEnded, LandingSettingsDragStarted, LandingSettingsDroppedOn, LandingToggleGameVisibility, SetExportData, SetLanguage, SetSpeechPitch, SetSpeechRate, SettingsDragEnded, SettingsPersisted, ToggleMute, ToggleVoiceLog } from './message'
 
 const resolveSettings = [{ name: 'PersistSettings' }, SettingsPersisted()] as const
 const resolveBubblesChime = [{ name: 'PlayChime' }, Bubbles.SoundPlayed()] as const
@@ -669,6 +669,7 @@ describe('settings persistence', () => {
     { label: 'ClickedDarkMode', msg: ClickedDarkMode() },
     { label: 'SetLanguage', msg: SetLanguage({ value: 'fr' }) },
     { label: 'ToggleMute', msg: ToggleMute() },
+    { label: 'ToggleVoiceLog', msg: ToggleVoiceLog() },
     { label: 'SetSpeechRate', msg: SetSpeechRate({ value: 1.2 }) },
     { label: 'SetSpeechPitch', msg: SetSpeechPitch({ value: 0.9 }) },
     { label: 'CounterSetDisplayMode', msg: Counter.SetDisplayMode({ value: 'both' }) },
@@ -1942,6 +1943,7 @@ describe('Main', () => {
     expect(model.showSettings).toBe(false)
     expect(model.speechRate).toBe(0.85)
     expect(model.speechPitch).toBe(1.1)
+    expect(model.voiceLogEnabled).toBe(false)
     expect(model.counter.count).toBe(0)
     expect(model.findIt.enabledPacks).toEqual(FindIt.DEFAULT_EMOJI_PACK_KEYS)
     expect(model.talkingKeyboard.enabledPacks).toEqual(TalkingKeyboard.DEFAULT_WORD_PACK_KEYS)
@@ -2186,6 +2188,23 @@ describe('Main', () => {
       muted ? Story.Command.expectNone() : Story.Command.resolveAll([{ name: 'Bubbles3dPlayPop' }, Bubbles3d.SoundPlayed()]),
       Story.Command.expectNone(),
     )
+  })
+
+  it('forwards root language, rate, and pitch to coloured 2D shape speech', async () => {
+    await withSpeechMock(async spoken => {
+      const [created, commands] = Main.update(
+        { ...createModel(), language: 'en', speechRate: 1.3, speechPitch: 0.8,
+          bubbles: { ...Bubbles.init(), shapeMode: true, selectedShape: 'triangle' } },
+        Bubbles.ClickedColor({ color: '#2ED573', duration: 400 }),
+      )
+      expect(commands.map(command => command.name)).toEqual(['PlayChime', 'Speak'])
+      for (const command of commands) {
+        const result = await Effect.runPromise(command.effect)
+        expect(result).toEqual(Bubbles.SoundPlayed())
+        expect(Main.update(created, result)).toEqual([created, []])
+      }
+      expect(spoken).toEqual([{ text: 'green triangle', rate: 1.3, pitch: 0.8, lang: 'en' }])
+    })
   })
 
   it('forwards root language, rate, and pitch to 3D creation speech', async () => {
@@ -2937,6 +2956,7 @@ describe('Main', () => {
         muted: true,
         speechRate: 1.6,
         speechPitch: 0.7,
+        voiceLogEnabled: true,
         counter: {
           ...createModel().counter,
           displayMode: 'both' as const,
@@ -2982,6 +3002,7 @@ describe('Main', () => {
       expect(imported.muted).toBe(customized.muted)
       expect(imported.speechRate).toBe(customized.speechRate)
       expect(imported.speechPitch).toBe(customized.speechPitch)
+      expect(imported.voiceLogEnabled).toBe(true)
       expect(imported.counter.displayMode).toBe(customized.counter.displayMode)
       expect(imported.findIt.anyWins).toBe(customized.findIt.anyWins)
       expect(imported.findIt.voiceMode).toBe(customized.findIt.voiceMode)
@@ -3002,12 +3023,28 @@ describe('Main', () => {
       expect(cmds[0]?.name).toBe('PersistSettings')
     })
 
-    it('reset removes persisted settings through a command effect', async () => {
+    it('loads the log preference, rejects invalid imports and keeps legacy settings off', async () => {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ language: 'ja' }))
+      const [legacy] = Main.init()
+      expect(legacy.voiceLogEnabled).toBe(false)
+      const [enabled, commands] = Main.update(legacy, ToggleVoiceLog())
+      expect(enabled.voiceLogEnabled).toBe(true)
+      expect(commands.map(command => command.name)).toEqual(['PersistSettings'])
+      await Effect.runPromise(commands[0]!.effect)
+      const [loaded] = Main.init()
+      expect(loaded.voiceLogEnabled).toBe(true)
+      const data = JSON.stringify({ version: 1, settings: { voiceLogEnabled: 'false', language: 'fr' } })
+      const [unchanged] = Main.update(loaded, ImportedSettings({ data }))
+      expect(unchanged).toMatchObject({ voiceLogEnabled: true, language: 'ja' })
+    })
+
+    it('reset removes persisted settings through a command effect', async () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ language: 'ja', voiceLogEnabled: true }))
       const [next, cmds] = Main.update({ ...createModel(), showResetConfirm: true }, ConfirmResetSettings())
       const cmd = cmds[0]
 
       expect(next.showResetConfirm).toBe(false)
+      expect(next.voiceLogEnabled).toBe(false)
       expect(cmd?.name).toBe('RemoveSettings')
       expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull()
 
@@ -3019,6 +3056,36 @@ describe('Main', () => {
   })
 
   describe('mount lifecycles', () => {
+    it('mounts the localized voice log only when enabled and keeps the recording credits visible', () => {
+      try {
+        vi.stubEnv('MODE', 'voice-model')
+        const toggle = Scene.role('button', { name: t('voiceLog', 'zh') })
+        Scene.scene({ update: Main.update, view: Main.view }, Scene.with({ ...createModel(), language: 'zh', showSettings: true }),
+          Scene.Mount.resolveAll(
+            [{ name: 'appRuntime' }, SettingsPersisted()],
+            [{ name: 'settingsResize' }, SettingsDragEnded()],
+            [{ name: 'landingSettingsPointerReorder' }, LandingSettingsDragEnded()],
+            [{ name: 'landingGamePointerReorder' }, LandingDragEnded()],
+          ),
+          Scene.expect(Scene.selector('.voice-log')).not.toExist(),
+          Scene.expect(toggle).toHaveAttr('aria-pressed', 'false'),
+          Scene.click(toggle),
+          Scene.Command.resolveAll(resolveSettings),
+          Scene.Mount.resolveAll([{ name: 'voiceDiagnostics' }, SettingsPersisted()]),
+          Scene.expect(toggle).toHaveAttr('aria-pressed', 'true'),
+          Scene.expect(Scene.selector('.voice-log-latest')).toHaveAttr('aria-live', 'polite'),
+          Scene.expect(Scene.selector('.voice-log-history')).toHaveAttr('tabindex', '0'),
+          Scene.expect(Scene.selector('.voice-credits')).toExist(),
+          Scene.click(toggle),
+          Scene.Command.resolveAll(resolveSettings),
+          Scene.Mount.expectEnded({ name: 'voiceDiagnostics' }),
+          Scene.expect(Scene.selector('.voice-log')).not.toExist(),
+          Scene.expect(toggle).toHaveAttr('aria-pressed', 'false'),
+          Scene.Command.expectNone(),
+        )
+      } finally { vi.unstubAllEnvs() }
+    })
+
     it('starts the app-wide preload from the persistent root while the home buttons remain usable', () => {
       Scene.scene({ update: Main.update, view: Main.view }, Scene.with({ ...createModel(), language: 'en' }),
         Scene.Mount.resolveAll(
@@ -3028,6 +3095,8 @@ describe('Main', () => {
           [{ name: 'landingGamePointerReorder' }, LandingDragEnded()],
         ),
         Scene.expect(Scene.selector('.landing-random')).toHaveAttr('type', 'button'),
+        Scene.expect(Scene.selector('.voice-log')).not.toExist(),
+        Scene.expect(Scene.role('button', { name: t('voiceLog', 'en') })).not.toExist(),
         Scene.expect(Scene.selector('.landing-random')).not.toBeDisabled(),
         Scene.Command.expectNone())
     })
@@ -3223,6 +3292,18 @@ describe('matching game speech context interruption', () => {
 
 
 describe('home screen game announcements', () => {
+  it('applies root voice settings to sign language letters and respects mute', async () => {
+    const model = { ...createModel(), language: 'fr' as const, speechRate: 1.25, speechPitch: 0.9 }
+    const msg = { _tag: 'BslClickedLetter' as const, letter: model.bsl.letter }
+    const [, commands] = Main.update(model, msg)
+    expect(commands.map(command => command.name)).toEqual(['Speak'])
+    await withSpeechMock(async spoken => {
+      expect(await Effect.runPromise(commands[0]!.effect)).toEqual({ _tag: 'BslSoundPlayed' })
+      expect(spoken).toEqual([{ text: msg.letter.toLowerCase(), lang: 'fr', rate: 1.25, pitch: 0.9 }])
+    })
+    expect(Main.update({ ...model, muted: true }, msg)[1]).toEqual([])
+  })
+
   it('speaks each catalogue title with the current locale, rate and pitch', async () => {
     const initial = { ...createModel(), language: 'fr' as const, speechRate: 1.4, speechPitch: 1.8,
       landingHiddenGames: LANDING_GAMES.map(() => false) }
