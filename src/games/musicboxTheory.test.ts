@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createFrequencyTable, MUSICBOX_FREQUENCIES, transposePitch } from './musicboxDomain'
-import { SONGS } from './musicboxSongs'
+import { NURSERY_SONGS, SONGS } from './musicboxSongs'
 import {
   accompanimentChords,
   scalePitchClasses,
@@ -32,7 +32,7 @@ describe('Music Box arrangement tonality', () => {
     expect(soundingNotes.at(-1)?.pitch.slice(0, -1)).toBe(scale[0])
   })
 
-  it.each(SONGS.slice(expectedKeys.length).map(song => [song.key, song] as const))('keeps the added %s melody in its declared key with a tonic ending', (_id, song) => {
+  it.each(NURSERY_SONGS.slice(expectedKeys.length).map(song => [song.key, song] as const))('keeps the added %s melody in its declared key with a tonic ending', (_id, song) => {
     const scale = scalePitchClasses(song.tonality)
     const pitches = song.notes.filter(note => note.pitch).map(note => note.pitch.slice(0, -1))
     expect(new Set(pitches).size).toBeGreaterThanOrEqual(3)
@@ -49,7 +49,7 @@ describe('Music Box arrangement tonality', () => {
     }
   })
 
-  it.each(SONGS.map(song => [song.key, song] as const))('keeps transposed %s notes and accompaniment in the same key', (_id, song) => {
+  it.each(NURSERY_SONGS.map(song => [song.key, song] as const))('keeps transposed %s notes and accompaniment in the same key', (_id, song) => {
     for (let semitones = -12; semitones <= 12; semitones++) {
       const key = transposeKey(song.tonality, semitones)
       const scale = scalePitchClasses(key)
@@ -66,6 +66,38 @@ describe('Music Box arrangement tonality', () => {
         }
       }
     }
+  })
+})
+
+describe('Music Box Christmas tonality', () => {
+  const carols = SONGS.slice(NURSERY_SONGS.length)
+  const pitches = Object.keys(MUSICBOX_FREQUENCIES.values)
+    .sort((a, b) => MUSICBOX_FREQUENCIES.get(a)! - MUSICBOX_FREQUENCIES.get(b)!)
+
+  // A carol may change mode or end on a half cadence. Check that the tonic
+  // appears in both parts and that transposition respects every accidental.
+  it.each(carols.map(song => [song.key, song] as const))('preserves the key and full melody of %s across both octaves', (_id, song) => {
+    const melody = [...new Set(song.notes.map(n => n.pitch).filter(Boolean))]
+    const scale = scalePitchClasses(song.tonality)
+    expect(new Set(melody.map(p => p.slice(0, -1))).size).toBeGreaterThanOrEqual(3)
+    expect(melody.map(p => p.slice(0, -1))).toContain(scale[0])
+    expect(song.pulses?.some(pulse => pulse.bass.slice(0, -1) === scale[0])).toBe(true)
+    const positions = melody.map(p => pitches.indexOf(p))
+    expect(Math.min(...positions)).toBeGreaterThanOrEqual(12)
+    expect(Math.max(...positions)).toBeLessThan(pitches.length - 12)
+    for (let shift = -12; shift <= 12; shift++) {
+      const key = transposeKey(song.tonality, shift)
+      expect(key.mode).toBe(song.tonality.mode)
+      expect(scalePitchClasses(key)).toEqual(scale.map(pc => transposePitch(pc + '4', shift).slice(0, -1)))
+      expect(melody.map(p => transposePitch(p, shift))).toEqual(positions.map(i => pitches[i + shift]))
+    }
+  })
+
+  it('resolves The First Noel to a D major chord under the sung third', () => {
+    const noel = carols.find(song => song.key === 'firstNoel')!
+    expect(noel.tonality).toEqual({ tonic: 'D', mode: 'major' })
+    expect(noel.notes.at(-1)?.pitch).toBe('F#4')
+    expect(noel.pulses?.at(-1)?.chord).toEqual(['D3', 'F#3', 'A3'])
   })
 })
 

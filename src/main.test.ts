@@ -461,19 +461,42 @@ describe('Music Box accompaniment preferences', () => {
 })
 
 describe('Music Box catalogue migration', () => {
+  it('keeps a 21-song library intact and stays in Christmas after hiding a playing song', () => {
+    const existing = Array.from({ length: 21 }, (_, i) => 20 - i)
+    const hidden = existing.map((_, i) => i === 20)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ musicBoxSongOrder: existing, musicBoxHiddenSongs: hidden }))
+    const [initial] = Main.init()
+    expect(initial.musicBox.songOrder.slice(0, 21)).toEqual(existing)
+    expect(initial.musicBox.hiddenSongs.slice(0, 21)).toEqual(hidden)
+    expect(initial.musicBox.selectedSong).toBe(19)
+    const [filtered] = Main.update(initial, MusicBox.SetCollection({ value: 'christmas' }))
+    expect(filtered.musicBox.selectedSong).toBe(21)
+    Story.story(Main.update, Story.with({ ...filtered, musicBox: { ...filtered.musicBox, isPlaying: true } }),
+      Story.message(MusicBox.ToggleSongVisibility({ index: 21 })),
+      Story.model(model => { expect(model.musicBox.selectedSong).toBe(21) }),
+      Story.Command.resolveAll(resolveSettings),
+      Story.message(MusicBox.Stop()),
+      Story.model(model => {
+        expect(model.musicBox.collection).toBe('christmas')
+        expect(model.musicBox.selectedSong).toBe(22)
+      }),
+      Story.Command.expectNone(),
+    )
+  })
+
   const legacyOrder = [10, 2, 0, 8, 5, 1, 9, 6, 3, 7, 4]
   const legacyHidden = [false, true, false, true, false, false, true, false, true, false, true]
-  const appended = Array.from({ length: 10 }, (_, index) => index + 11)
+  const appended = MusicBox.SONGS.map((_, i) => i).slice(11)
   const migratedOrder = [...legacyOrder, ...appended]
   const migratedHidden = [...legacyHidden, ...appended.map(() => false)]
 
-  it('loads an 11-song custom order and visibility while appending 10 visible songs', () => {
+  it('loads an 11-song custom order and visibility while appending newer songs', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       version: 1, language: 'fr', musicBoxSongOrder: legacyOrder,
       musicBoxHiddenSongs: legacyHidden, musicBoxDrumVolume: 0.35,
     }))
     const [loaded, commands] = Main.init()
-    expect(MusicBox.SONGS).toHaveLength(21)
+    expect(MusicBox.SONGS).toHaveLength(181)
     expect(loaded.language).toBe('fr')
     expect(loaded.musicBox.songOrder).toEqual(migratedOrder)
     expect(loaded.musicBox.hiddenSongs).toEqual(migratedHidden)
@@ -633,11 +656,11 @@ describe('Music Box catalogue migration', () => {
   })
 
   it('normalizes malformed numeric saved song indices without losing valid preferences', () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ musicBoxSongOrder: [10, 10, 99, 2, -1, 0, 1.5], musicBoxHiddenSongs: legacyHidden }))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ musicBoxSongOrder: [10, 10, MusicBox.SONGS.length, 2, -1, 0, 1.5], musicBoxHiddenSongs: legacyHidden }))
     const [loaded] = Main.init()
     expect(loaded.musicBox.songOrder).toEqual([10, 2, 0, 1, 3, 4, 5, 6, 7, 8, 9, ...appended])
     expect(loaded.musicBox.hiddenSongs).toEqual(migratedHidden)
-    expect(new Set(loaded.musicBox.songOrder).size).toBe(21)
+    expect(new Set(loaded.musicBox.songOrder).size).toBe(MusicBox.SONGS.length)
   })
 
   it.each([

@@ -87,6 +87,21 @@ afterEach(async () => {
 })
 
 describe('musicboxPlayback', () => {
+  it('follows score tempo and explicit line boundaries even with unequal phrases', async () => {
+    const rig = makeRig({
+      ...song, bpm: 120, lyrics: ['A', '', 'B'],
+      notes: [{ pitch: 'C4', dur: 1, lyric: 0 }, { pitch: 'D4', dur: 5, lyric: 2 }],
+    })
+    await tick(499)
+    expect(melodyNotes(rig).map(({ note }) => note.duration)).toEqual([0.5])
+    expect(rig.hooks.highlightLyricLine).toHaveBeenLastCalledWith(0)
+    await tick(1)
+    expect(melodyNotes(rig).map(({ at }) => at)).toEqual([0, 500])
+    expect(rig.hooks.highlightLyricLine).toHaveBeenLastCalledWith(2)
+    await tick(2500)
+    await rig.done
+  })
+
   it('synchronizes melody, unsorted percussion and accompaniment on one absolute clock', async () => {
     const rig = makeRig(song, { style: 'arpeggio' })
     await tick(0)

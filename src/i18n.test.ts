@@ -32,6 +32,18 @@ describe('i18n completeness', () => {
     }
   })
 
+  it('names all carols distinctly in every song picker', () => {
+    for (const language of langKeys) {
+      const titles = Object.entries(i18n.translations[language])
+        .filter(([key]) => key.startsWith('musicBoxCarol_'))
+        .map(([, title]) => String(title).trim())
+      expect(titles).toHaveLength(160)
+      expect(titles).not.toContain('')
+      expect(new Set(titles).size).toBe(titles.length)
+    }
+    expect(i18n.t('musicBoxCarol_jingleBells', 'zh')).toBe('铃儿响叮当')
+  })
+
   it('localizes both handwriting pickers and formats the Chinese character library count', () => {
     for (const language of langKeys) {
       for (const key of ['chineseHandwritingTitle', 'pageTitleChineseHandwriting', 'chineseHandwritingCharacters', 'handwritingRandom', 'handwritingMore'] as const) {

@@ -33,7 +33,7 @@ export interface MusicBoxPlaybackDeps {
   readonly highlightLyricLine: (index: number) => void
 }
 
-const BEAT_MS = 350
+const DEFAULT_BEAT_MS = 350
 const POLL_MS = 20
 const EPSILON = 0.000000001
 const beatTime = (value: number): number => Math.round(value * 1e9) / 1e9
@@ -62,6 +62,7 @@ interface MelodyEvent {
   readonly at: number
   readonly end: number
   readonly pitch: string
+  readonly lyric: number | undefined
 }
 
 type PlaybackEvent = MelodyEvent
@@ -85,11 +86,12 @@ export const playMusicBoxSong = (song: Song, deps: MusicBoxPlaybackDeps): Effect
     const stopped = (): boolean => safeRead(deps.shouldStop, true)
     if (stopped() || song.notes.length === 0 || song.notes.some(note => !Number.isFinite(note.dur) || note.dur <= 0)) return
 
+    const beatMs = song.bpm && Number.isFinite(song.bpm) && song.bpm > 0 ? 60000 / song.bpm : DEFAULT_BEAT_MS
     let total = 0
     const melody: MelodyEvent[] = song.notes.map(note => {
       const at = total
       total = beatTime(total + note.dur)
-      return { kind: 'melody', at, end: total, pitch: note.pitch }
+      return { kind: 'melody', at, end: total, pitch: note.pitch, lyric: note.lyric }
     })
     if (!Number.isFinite(total) || total <= 0) return
     const accompaniment = {
@@ -130,13 +132,13 @@ export const playMusicBoxSong = (song: Song, deps: MusicBoxPlaybackDeps): Effect
         const pitch = Pitch.fromString(transposePitch(event.pitch, controls.transpose), MUSICBOX_FREQUENCIES)
         const instrument = safeRead(deps.getInstrument, undefined)
         if (pitch && instrument) safely(() => deps.playScheduledNote({
-          pitch, duration: (event.end - beat) * BEAT_MS / 1000 / tempo, track: 'melody',
+          pitch, duration: (event.end - beat) * beatMs / 1000 / tempo, track: 'melody',
         }, instrument))
         if (pitch && !stopped()) safely(() => deps.highlightKey(pitch))
       }
       if (lyricLines.length > 0 && !stopped()) {
         const line = Math.min(lyricLines.length - 1, Math.floor(event.at / total * lyricLines.length))
-        safely(() => deps.highlightLyricLine(lyricLines[line]!))
+        safely(() => deps.highlightLyricLine(event.lyric ?? lyricLines[line]!))
       }
     }
 
@@ -153,14 +155,14 @@ export const playMusicBoxSong = (song: Song, deps: MusicBoxPlaybackDeps): Effect
       for (const pitch of pitches) {
         if (stopped()) return
         safely(() => deps.playScheduledNote({
-          pitch, duration: remaining * BEAT_MS / 1000 / tempo, track: 'accompaniment',
+          pitch, duration: remaining * beatMs / 1000 / tempo, track: 'accompaniment',
         }, instrument))
       }
     }
 
     while (!stopped()) {
       const now = yield* Clock.currentTimeMillis
-      const beat = Math.min(total, paused ? anchorBeat : anchorBeat + Math.max(0, now - anchorTime) * tempo / BEAT_MS)
+      const beat = Math.min(total, paused ? anchorBeat : anchorBeat + Math.max(0, now - anchorTime) * tempo / beatMs)
       const nextTempo = tempoValue(safeRead(deps.getTempo, 1))
       const nextPaused = safeRead(deps.isPaused, false)
       const nextControls = readControls()
@@ -209,13 +211,13 @@ export const playMusicBoxSong = (song: Song, deps: MusicBoxPlaybackDeps): Effect
         } else {
           const drumVolume = volume(safeRead(deps.getDrumVolume, 0))
           // A suspended tab must not replay a burst of old percussion on waking.
-          if (drumVolume > 0 && (beat - event.at) * BEAT_MS / tempo <= POLL_MS * 2) {
+          if (drumVolume > 0 && (beat - event.at) * beatMs / tempo <= POLL_MS * 2) {
             safely(() => deps.playDrumHit({ kind: event.hit.kind, gain: (event.hit.gain ?? 1) * drumVolume }))
           }
         }
       }
       const nextBeat = events[eventIndex]?.at ?? total
-      yield* Effect.sleep(Math.max(1, Math.min(POLL_MS, (nextBeat - beat) * BEAT_MS / tempo)))
+      yield* Effect.sleep(Math.max(1, Math.min(POLL_MS, (nextBeat - beat) * beatMs / tempo)))
     }
     if (!stopped()) safely(deps.unhighlightAllKeys)
   }).pipe(Effect.catchCause(() => Effect.void))

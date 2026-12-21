@@ -89,7 +89,7 @@ describe('codebase invariants', () => {
     expect(MusicBox.SONGS.slice(0, 11).map(song => song.key)).toEqual([
       'twinkle', 'mary', 'london', 'row', 'oldMac', 'incy', 'fish', 'duke', 'frere', 'happy', 'birthday',
     ])
-    expect(MusicBox.SONGS.slice(11).map(song => song.key)).toEqual([
+    expect(MusicBox.SONGS.slice(11, 21).map(song => song.key)).toEqual([
       'baaBaa', 'hickory', 'hotCross', 'blindMice', 'polly', 'humpty', 'jackJill', 'heyDiddle', 'thisOldMan', 'boPeep',
     ])
   })
@@ -407,6 +407,7 @@ describe('codebase invariants', () => {
       ['Bubbles color duration', Bubbles.Message, { _tag: 'BubblesClickedColor', color: '#fff', duration: 'fast' }],
       ['Memory card id', Memory.Message, { _tag: 'MemoryClickedCard', id: '0' }],
       ['MusicBox song index', MusicBox.Message, { _tag: 'MusicBoxToggleSongVisibility', index: '1' }],
+      ['MusicBox collection', MusicBox.Message, { _tag: 'MusicBoxSetCollection', value: 'missing' }],
       ['Growing Numbers choice', GrowingNumbers.Message, { _tag: 'GrowingNumbersChooseGrowth', amount: '1' }],
       ['Shape Workshop piece', ShapeWorkshop.Message, { _tag: 'ShapeWorkshopTapPiece', index: '0' }],
       ['Main nested FindIt message', Main.Message, { _tag: 'FindItSetEmojiPackEnabled', key: 'space', value: true }],

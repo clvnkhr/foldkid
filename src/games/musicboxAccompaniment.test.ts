@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { ACCOMPANIMENT_STYLES, buildAccompaniment, type AccompanimentStyle } from './musicboxAccompaniment'
 import { MUSICBOX_FREQUENCIES, transposePitch, type Song } from './musicboxDomain'
-import { SONGS } from './musicboxSongs'
+import { NURSERY_SONGS, SONGS } from './musicboxSongs'
 import { scalePitchClasses, transposeKey } from './musicboxTheory'
 
 const song = (key: string): Song => SONGS.find(song => song.key === key)!
 const duration = (song: Song): number => song.notes.reduce((sum, note) => sum + note.dur, 0)
 const styles = ['chords', 'arpeggio'] as const
-const cases = SONGS.flatMap(song => styles.map(style => [song.key, style, song] as const))
+const cases = NURSERY_SONGS.flatMap(song => styles.map(style => [song.key, style, song] as const))
+const carols = SONGS.slice(NURSERY_SONGS.length)
 
 describe('Music Box accompaniment catalogue', () => {
   it('offers the two accompaniment styles and the silent default', () => {
     expect(ACCOMPANIMENT_STYLES).toEqual(['off', 'chords', 'arpeggio'])
-    expect(SONGS).toHaveLength(21)
+    expect(NURSERY_SONGS).toHaveLength(21)
+    expect(SONGS.slice(0, NURSERY_SONGS.length)).toEqual(NURSERY_SONGS)
+    expect(carols.length).toBeGreaterThan(0)
     for (const arranged of SONGS) expect(buildAccompaniment(arranged, 'off')).toEqual([])
   })
 
@@ -68,6 +71,68 @@ describe('Music Box accompaniment catalogue', () => {
       const nextVerse = events.filter(event => event.at >= cycle && event.at < cycle * 2)
       expect(nextVerse).toEqual(verse.map(event => ({ ...event, at: event.at + cycle })))
     }
+  })
+})
+
+describe('Music Box Christmas accompaniment', () => {
+  const carolCases = carols.flatMap(song => styles.map(style => [song.key, style, song] as const))
+
+  it.each(carolCases)('follows the written harmony and pulse boundaries of %s in %s', (_id, style, arranged) => {
+    const pulses = arranged.pulses!
+    const length = duration(arranged)
+    const events = buildAccompaniment(arranged, style)
+    expect(pulses.length).toBeGreaterThan(0)
+    expect(pulses.every((pulse, i) => pulse.at >= 0 && pulse.dur > 0 &&
+      pulse.at + pulse.dur <= (pulses[i + 1]?.at ?? length) &&
+      pulse.chord.length === 3 && new Set(pulse.chord).size === 3 &&
+      MUSICBOX_FREQUENCIES.has(pulse.bass) && pulse.bass.endsWith('2') &&
+      pulse.chord.every(pitch => MUSICBOX_FREQUENCIES.has(pitch) && /[34]$/.test(pitch)))).toBe(true)
+    expect(events.some(event => event.voice === 'chord')).toBe(true)
+    const downbeats = pulses.filter(p => p.strong)
+    expect(downbeats.length).toBeGreaterThan(0)
+    expect(events.filter(event => event.voice === 'bass').map(e => [e.at, e.pitches]))
+      .toEqual(downbeats.map(p => [p.at, [p.bass]]))
+    let index = 0
+    const covered = new Set<number>()
+    const invalid = events.find((event, i) => {
+      while (index + 1 < pulses.length && pulses[index + 1]!.at <= event.at) index++
+      const pulse = pulses[index]!
+      covered.add(index)
+      if (!(event.at >= (events[i - 1]?.at ?? 0) && event.at >= pulse.at &&
+        event.dur > 0 && event.at + event.dur <= pulse.at + pulse.dur &&
+        event.gain > 0 && event.gain <= 0.16)) return true
+      if (event.voice === 'bass') return false
+      return style === 'chords'
+        ? event.pitches.length !== 3 || event.pitches.some((p, j) => p !== pulse.chord[j])
+        : event.pitches.length !== 1 || !pulse.chord.includes(event.pitches[0]!)
+    })
+    expect(invalid).toBeUndefined()
+    expect(covered.size).toBe(pulses.length)
+  })
+
+  it.each(carolCases)('shifts every %s %s pitch without changing rhythm or voicing', (_id, style, arranged) => {
+    const original = buildAccompaniment(arranged, style)
+    for (const shift of [-12, -2, 7, 12]) {
+      const shifted = buildAccompaniment(arranged, style, shift)
+      expect(shifted).toHaveLength(original.length)
+      const mismatch = shifted.find((event, i) => {
+        const source = original[i]!
+        return event.voice !== source.voice || event.at !== source.at || event.dur !== source.dur ||
+          event.gain !== source.gain || event.pitches.length !== source.pitches.length ||
+          event.pitches.some((pitch, j) => pitch === source.pitches[j] || pitch !== transposePitch(source.pitches[j]!, shift))
+      })
+      expect(mismatch, `shift of ${shift}`).toBeUndefined()
+    }
+  })
+
+  it('lets the Greensleeves pickup sound alone and raises the leading tone in its B7 cadence', () => {
+    const carol = song('whatChildIsThis')
+    const chords = buildAccompaniment(carol, 'chords')
+    expect(chords[0]).toMatchObject({ at: 0.5, voice: 'bass', pitches: ['E2'] })
+    expect(chords.find(event => event.at === 20)?.pitches).toEqual(['D#4', 'F#4', 'A4'])
+    const broken = buildAccompaniment(carol, 'arpeggio')
+    expect(broken.filter(event => event.at >= 20 && event.at < 21.5).map(event => event.pitches[0]))
+      .toEqual(['D#4', 'F#4', 'A4'])
   })
 })
 
@@ -142,6 +207,7 @@ describe('Music Box accompaniment phrasing', () => {
 describe('Music Box accompaniment malformed input', () => {
   it.each([NaN, Infinity, -Infinity, 0.5, Number.MAX_SAFE_INTEGER + 1, 1000, -1000])('rejects the unavailable transposition %s', shift => {
     expect(buildAccompaniment(song('twinkle'), 'chords', shift)).toEqual([])
+    for (const style of styles) expect(buildAccompaniment(song('silentNight'), style, shift)).toEqual([])
   })
 
   it.each([

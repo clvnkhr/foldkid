@@ -163,12 +163,6 @@ const normalizeHiddenSongs = (value: readonly boolean[] | undefined): boolean[] 
   return hidden.every(Boolean) ? MusicBox.SONGS.map(() => false) : hidden
 }
 
-const visibleSongSelection = (order: readonly number[], hidden: readonly boolean[], current?: number): number => {
-  const visible = (index: number): boolean => Number.isInteger(index) && index >= 0 && index < MusicBox.SONGS.length && hidden[index] !== true
-  if (current !== undefined && order.includes(current) && visible(current)) return current
-  return order.find(visible) ?? 0
-}
-
 const normalizeDrumVolume = (value: number | undefined, fallback: number): number =>
   value === undefined ? fallback : Math.min(1, Math.max(0, value))
 
@@ -526,6 +520,7 @@ export const Message = S.Union([
   MusicBox.Play,
   MusicBox.Stop,
   MusicBox.SetSong,
+  MusicBox.SetCollection,
   MusicBox.SetInstrument,
   MusicBox.SongEnded,
   MusicBox.PreviousSong,
@@ -607,7 +602,7 @@ const initialModel = (saved: Partial<PersistedSettings>): readonly [Model, Reado
         ...musicBoxInit,
         songOrder: musicBoxSongOrder,
         hiddenSongs: musicBoxHiddenSongs,
-        selectedSong: visibleSongSelection(musicBoxSongOrder, musicBoxHiddenSongs),
+        selectedSong: musicBoxSongOrder.find(index => !musicBoxHiddenSongs[index]) ?? 0,
         drumVolume: normalizeDrumVolume(saved.musicBoxDrumVolume, musicBoxInit.drumVolume),
         accompanimentStyle: saved.musicBoxAccompanimentStyle ?? musicBoxInit.accompanimentStyle,
         accompanimentVolume: normalizeAccompanimentVolume(saved.musicBoxAccompanimentVolume, musicBoxInit.accompanimentVolume),
@@ -700,8 +695,7 @@ const updateMusicBox = (
   message: MusicBox.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   const [next, cmds] = MusicBox.update(model.musicBox, message)
-  const selectedSong = next.isPlaying ? next.selectedSong : visibleSongSelection(next.songOrder, next.hiddenSongs, next.selectedSong)
-  return [{ ...model, musicBox: { ...next, selectedSong } }, cmds]
+  return [{ ...model, musicBox: MusicBox.withVisibleSong(next) }, cmds]
 }
 
 const updateBubbles3d = (
@@ -916,7 +910,7 @@ const cycleDarkMode = (current: DarkMode): DarkMode => {
 const applyImportData = (model: Model, s: PersistedSettings): Model => {
   const songOrder = normalizeSongOrder(s.musicBoxSongOrder, model.musicBox.songOrder)
   const hiddenSongs = normalizeHiddenSongs(s.musicBoxHiddenSongs ?? model.musicBox.hiddenSongs)
-  const selectedSong = model.musicBox.isPlaying ? model.musicBox.selectedSong : visibleSongSelection(songOrder, hiddenSongs, model.musicBox.selectedSong)
+  const musicBox = MusicBox.withVisibleSong({ ...model.musicBox, songOrder, hiddenSongs })
   const findItAnyWins = s.findItAnyWins ?? model.findIt.anyWins
   const findItVoiceMode = s.findItVoiceMode ?? model.findIt.voiceMode
   const findItPairsMode = s.findItPairsMode ?? model.findIt.pairsMode
@@ -984,10 +978,7 @@ const applyImportData = (model: Model, s: PersistedSettings): Model => {
       ? model.talkingKeyboard
       : TalkingKeyboard.init(s.talkingKeyboardEnabledPacks),
     musicBox: {
-      ...model.musicBox,
-      songOrder,
-      hiddenSongs,
-      selectedSong,
+      ...musicBox,
       drumVolume: normalizeDrumVolume(s.musicBoxDrumVolume, model.musicBox.drumVolume),
       accompanimentStyle: s.musicBoxAccompanimentStyle ?? model.musicBox.accompanimentStyle,
       accompanimentVolume: normalizeAccompanimentVolume(s.musicBoxAccompanimentVolume, model.musicBox.accompanimentVolume),
@@ -1430,6 +1421,7 @@ const _update = (
       BslSoundPlayed: (msg) => updateBsl(model, msg),
       MusicBoxPlay: (msg) => updateMusicBox(model, msg),
       MusicBoxStop: (msg) => updateMusicBox(model, msg),
+      MusicBoxSetCollection: (msg) => updateMusicBox(model, msg),
       MusicBoxSetSong: (msg) => updateMusicBox(model, msg),
       MusicBoxSetInstrument: (msg) => updateMusicBox(model, msg),
       MusicBoxSongEnded: (msg) => updateMusicBox(model, msg),
@@ -1662,6 +1654,8 @@ export const view = (model: Model): Document => {
   const settingsOnDrop = (message: PersistedSettingsMessage) => h.OnDrop(message)
   const settingsOnInput = (toMessage: (value: string) => PersistedSettingsMessage) => h.OnInput(toMessage)
 
+  const visibleSongCount = model.page._tag === 'PageMusicBox'
+    ? model.musicBox.songOrder.filter(i => !model.musicBox.hiddenSongs[i]).length : 0
   const isLanding = model.page._tag === 'PageLanding'
   const isDark = model.darkMode === 'dark' || (model.darkMode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   const darkLabel = model.darkMode === 'auto' ? '🌗' : model.darkMode === 'light' ? '☀️' : '🌙'
@@ -2127,7 +2121,7 @@ export const view = (model: Model): Document => {
                   .map((songIdx, displayIdx) => {
                     const song = MusicBox.SONGS[songIdx]!
                     const isHidden = model.musicBox.hiddenSongs[songIdx]
-                    const isLastVisibleSong = !isHidden && model.musicBox.songOrder.filter(i => !model.musicBox.hiddenSongs[i]).length <= 1
+                    const isLastVisibleSong = !isHidden && visibleSongCount <= 1
                     const isDragged = model.musicBox.dragIndex === displayIdx
                     const songKey = MusicBox.SONG_TKEYS[song.key]
                     return h.div(

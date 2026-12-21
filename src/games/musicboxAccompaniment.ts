@@ -1,4 +1,4 @@
-import { MUSICBOX_FREQUENCIES, transposePitch, type Pitch, type Song } from './musicboxDomain'
+import { MUSICBOX_FREQUENCIES, transposePitch, type Pitch, type Song, type SongPulse } from './musicboxDomain'
 import { accompanimentChords, type AccompanimentChords } from './musicboxTheory'
 
 export const ACCOMPANIMENT_STYLES = ['off', 'chords', 'arpeggio'] as const
@@ -187,13 +187,37 @@ const voicePitches = (chords: AccompanimentChords, transpose: number): Readonly<
   return voices as Readonly<Record<Degree, { readonly bass: Pitch; readonly chord: readonly Pitch[] }>>
 }
 
+// The carols include mode changes, chromatic chords and changing meters.
+// Their scores specify the harmony and downbeats directly.
+const scoreBacking = (pulses: readonly SongPulse[], style: AccompanimentStyle, transpose: number): AccompanimentEvent[] => {
+  const events: AccompanimentEvent[] = []
+  const shift = (pitch: Pitch) => MUSICBOX_FREQUENCIES.pitch(transposePitch(pitch, transpose))!
+  let index = 0
+  for (const { at, dur, strong, chord, bass } of pulses) {
+    if (strong) {
+      events.push({ at, dur: dur * 0.92, voice: 'bass', pitches: [shift(bass)], gain: 0.14 })
+      index = 0
+    }
+    if (style === 'chords') {
+      if (!strong) events.push({ at, dur: dur * 0.78, voice: 'chord', pitches: chord.map(shift), gain: 0.08 })
+    } else {
+      for (let beat = 0; beat < dur; beat += 0.5) {
+        const pitch = chord[index++ % chord.length]!
+        events.push({ at: at + beat, dur: Math.min(0.44, dur - beat), voice: 'chord', pitches: [shift(pitch)], gain: 0.1 })
+      }
+    }
+  }
+  return events
+}
+
 export const buildAccompaniment = (
   song: Song,
   style: AccompanimentStyle,
   transpose = 0,
 ): readonly AccompanimentEvent[] => {
-  if (!song || typeof song.key !== 'string' || style === 'off' || !['chords', 'arpeggio'].includes(style) || !Number.isSafeInteger(transpose)
-    || !Object.hasOwn(ARRANGEMENTS, song.key)) return []
+  if (!song || typeof song.key !== 'string' || style === 'off' || !['chords', 'arpeggio'].includes(style) || !Number.isSafeInteger(transpose)) return []
+  if (song.pulses) return Math.abs(transpose) <= 12 ? scoreBacking(song.pulses, style, transpose) : []
+  if (!Object.hasOwn(ARRANGEMENTS, song.key)) return []
   const arrangement = ARRANGEMENTS[song.key]!
   if (!validMelody(song, arrangement)) return []
   const chords = accompanimentChords(song.tonality)

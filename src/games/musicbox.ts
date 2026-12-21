@@ -19,11 +19,12 @@ import {
   MUSICBOX_FREQUENCIES,
   Pitch,
   shiftStart,
+  transposePitch,
   type DrumKind,
   type KeyDef,
   type Song,
 } from './musicboxDomain'
-import { SONGS, SONG_TKEYS } from './musicboxSongs'
+import { COLLECTIONS, collectionCounts, inCollection, SONGS, SONG_TKEYS, type Collection } from './musicboxSongs'
 import { INSTRUMENTS } from './musicboxInstruments'
 import { tonicLabel, transposeKey } from './musicboxTheory'
 import { ACCOMPANIMENT_STYLES, type AccompanimentStyle } from './musicboxAccompaniment'
@@ -280,7 +281,15 @@ const repeatModeOrDefault = (value: RepeatMode | undefined): RepeatMode =>
 const nextRepeatMode = (mode: RepeatMode): RepeatMode =>
   REPEAT_MODES[(REPEAT_MODES.indexOf(mode) + 1) % REPEAT_MODES.length]!
 
+const CollectionSchema = S.Literals(COLLECTIONS)
+const collectionTitles: Record<Collection, StringKey> = {
+  all: 'musicBoxAllSongs', nursery: 'musicBoxNursery', christmas: 'musicBoxChristmas',
+  sing: 'musicBoxSingAlong', favourites: 'musicBoxFavourites', classics: 'musicBoxClassics', world: 'musicBoxWorld',
+  instrumental: 'musicBoxInstrumental', choir: 'musicBoxChoir', traditions: 'musicBoxTraditions', old: 'musicBoxHistorical',
+}
+
 export const Model = S.Struct({
+  collection: CollectionSchema,
   selectedSong: S.Number,
   selectedInstrument: S.Number,
   isPlaying: S.Boolean,
@@ -305,6 +314,7 @@ export type Model = typeof Model.Type
 
 export const Play = m('MusicBoxPlay')
 export const Stop = m('MusicBoxStop')
+export const SetCollection = m('MusicBoxSetCollection', { value: CollectionSchema })
 export const SetSong = m('MusicBoxSetSong', { value: S.Number })
 export const SetInstrument = m('MusicBoxSetInstrument', { value: S.Number })
 export const SongEnded = m('MusicBoxSongEnded', { playbackId: S.Number })
@@ -336,11 +346,22 @@ export const SongDragStarted = m('MusicBoxSongDragStarted', { index: S.Number })
 export const SongDroppedOn = m('MusicBoxSongDroppedOn', { index: S.Number })
 export const SongDragEnded = m('MusicBoxSongDragEnded')
 
-export const Message = S.Union([Play, Stop, SetSong, SetInstrument, SongEnded, PreviousSong, SkipSong, NoteOn, NoteOff, AddKey, RemoveKey, OctaveUp, OctaveDown, ToggleBottomKeyboard, SetBottomPanelMode, ShiftBottom, ShiftTop, TempoUp, TempoDown, ToggleLyrics, TogglePause, TransposeUp, TransposeDown, CycleRepeatMode, SetDrumVolume, SetAccompanimentStyle, SetAccompanimentVolume, DrumPadHit, ToggleSongVisibility, SongDragStarted, SongDroppedOn, SongDragEnded])
+export const Message = S.Union([Play, Stop, SetCollection, SetSong, SetInstrument, SongEnded, PreviousSong, SkipSong, NoteOn, NoteOff, AddKey, RemoveKey, OctaveUp, OctaveDown, ToggleBottomKeyboard, SetBottomPanelMode, ShiftBottom, ShiftTop, TempoUp, TempoDown, ToggleLyrics, TogglePause, TransposeUp, TransposeDown, CycleRepeatMode, SetDrumVolume, SetAccompanimentStyle, SetAccompanimentVolume, DrumPadHit, ToggleSongVisibility, SongDragStarted, SongDroppedOn, SongDragEnded])
 export type Message = typeof Message.Type
 
-const visibleSongOrder = (model: Model): number[] =>
-  model.songOrder.filter(i => !model.hiddenSongs[i] && i < SONGS.length && SONGS[i] !== undefined)
+const visibleSongOrder = (model: Model, collection = model.collection): number[] =>
+  model.songOrder.filter(i => !model.hiddenSongs[i] && inCollection(i, collection))
+
+// A song can be hidden in settings while it is playing. Finish it first,
+// then prefer the next visible song in the same collection.
+export const withVisibleSong = (model: Model): Model => {
+  if (!model.hiddenSongs[model.selectedSong] && inCollection(model.selectedSong, model.collection)
+    && model.songOrder.includes(model.selectedSong)) return model
+  const visible = visibleSongOrder(model)
+  const collection = visible.length ? model.collection : 'all'
+  const selectedSong = model.isPlaying ? model.selectedSong : visible[0] ?? visibleSongOrder(model, 'all')[0] ?? 0
+  return { ...model, collection, selectedSong }
+}
 
 const adjacentVisibleSong = (model: Model, delta: -1 | 1): number | undefined => {
   const visible = visibleSongOrder(model)
@@ -401,7 +422,7 @@ export const init = (): Model => {
   MutableRef.set(playbackDrumVolume, 1)
   MutableRef.set(playbackId, 0)
   MutableRef.set(currentLyricLine, -1)
-  return { selectedSong: 0, selectedInstrument: 0, isPlaying: false, isPaused: false, songTranspose: 0, whiteKeys: 8, bottomPanelMode: 'simple', octaveOffset: 0, bottomShift: 0, topShift: 0, tempo: 1, drumVolume: 1, accompanimentStyle: 'chords', accompanimentVolume: 0.45, repeatMode: 'off', lyricsExpanded: false, songOrder: SONGS.map((_, i) => i), hiddenSongs: SONGS.map(() => false), dragIndex: -1 }
+  return { collection: 'all', selectedSong: 0, selectedInstrument: 0, isPlaying: false, isPaused: false, songTranspose: 0, whiteKeys: 8, bottomPanelMode: 'simple', octaveOffset: 0, bottomShift: 0, topShift: 0, tempo: 1, drumVolume: 1, accompanimentStyle: 'chords', accompanimentVolume: 0.45, repeatMode: 'off', lyricsExpanded: false, songOrder: SONGS.map((_, i) => i), hiddenSongs: SONGS.map(() => false), dragIndex: -1 }
 }
 
 export const update = (
@@ -430,7 +451,16 @@ export const update = (
         unhighlightAllLyricLines()
         return [{ ...model, isPlaying: false, isPaused: false }, []]
       },
+      MusicBoxSetCollection: ({ value }) => {
+        if (!COLLECTIONS.includes(value) || value === model.collection) return [model, []]
+        const visible = visibleSongOrder(model, value)
+        if (!visible.length) return [model, []]
+        const next = { ...model, collection: value }
+        if (visible.includes(model.selectedSong)) return [next, []]
+        return update(next, SetSong({ value: visible[0]! }))
+      },
       MusicBoxSetSong: (msg) => {
+        if (!visibleSongOrder(model).includes(msg.value)) return [model, []]
         if (model.isPlaying) stopPlaybackForSongChange()
         else unhighlightAllLyricLines()
         return [{ ...model, selectedSong: msg.value, isPlaying: false, isPaused: false }, []]
@@ -568,18 +598,13 @@ export const update = (
         return [model, []]
       },
       MusicBoxToggleSongVisibility: (msg) => {
-        if (msg.index < 0 || msg.index >= SONGS.length) return [model, []]
+        if (!Number.isInteger(msg.index) || msg.index < 0 || msg.index >= SONGS.length) return [model, []]
         const hidden = [...model.hiddenSongs]
         const currentlyHidden = hidden[msg.index] === true
         const visibleCount = model.songOrder.filter(i => !hidden[i]).length
         if (!currentlyHidden && visibleCount <= 1) return [model, []]
         hidden[msg.index] = !hidden[msg.index]
-        let selected = model.selectedSong
-        if (hidden[msg.index] && selected === msg.index) {
-          const visible = model.songOrder.filter(i => !hidden[i])
-          selected = visible.length > 0 ? visible[0]! : 0
-        }
-        return [{ ...model, hiddenSongs: hidden, selectedSong: selected }, []]
+        return [withVisibleSong({ ...model, hiddenSongs: hidden }), []]
       },
       MusicBoxSongDragStarted: (msg) => {
         return [{ ...model, dragIndex: msg.index }, []]
@@ -684,6 +709,10 @@ export const view = (model: Model, language: string = 'en') => {
   const song = SONGS[model.selectedSong]
   const musicalKey = song ? transposeKey(song.tonality, model.songTranspose) : undefined
   const visibleSongs = visibleSongOrder(model)
+  const christmas = model.collection !== 'all' && model.collection !== 'nursery'
+  const counts = collectionCounts(model.songOrder, model.hiddenSongs)
+  const number = new Intl.NumberFormat(language)
+  const guide = (line: string) => line.split(' ').map(note => transposePitch(note, model.songTranspose).replace('#', '♯')).join('  ')
   const topKb = buildKeyboard(shiftStart('C4', model.topShift), model.whiteKeys, model.octaveOffset)
   const topWhite = topKb.keys.filter(k => k.type === 'white')
   const topBlack = topKb.keys.filter(k => k.type === 'black')
@@ -697,7 +726,23 @@ export const view = (model: Model, language: string = 'en') => {
           h.Attribute('data-accompaniment-volume', model.accompanimentVolume.toString()),
         ], [
         h.div([h.Class('musicbox-card-inner'), h.Key('inner')], [
-          h.h1([h.Class('title')], [t('musicBoxTitle', language)]),
+          h.div([h.Class('musicbox-heading')], [
+            h.h1([h.Class('title')], [t('musicBoxTitle', language)]),
+            h.select([
+              h.Class('musicbox-select'), h.Attribute('aria-label', t('musicBoxCollection', language)),
+              h.Value(model.collection), h.OnChange(value => SetCollection({ value: value as Collection })),
+            ], COLLECTIONS.map(group => {
+              const count = counts.get(group)!
+              const icon = group === 'christmas' ? '🎄 ' : group === 'sing' ? '🎤 ' : group === 'instrumental' ? '🎹 ' : ''
+              return h.option([h.Value(group), h.Selected(group === model.collection), h.Disabled(!count)],
+                [`${icon}${t(collectionTitles[group], language)} (${number.format(count)})`])
+            })),
+            h.button([
+              h.Class('musicbox-inline-btn'), h.Attribute('aria-label', t('musicBoxChristmas', language)),
+              h.Attribute('aria-pressed', String(christmas)), h.Disabled(!counts.get('christmas')),
+              h.OnClick(SetCollection({ value: christmas ? 'all' : 'christmas' })),
+            ], ['🎄']),
+          ]),
 
           h.div([h.Class('musicbox-controls')], [
             h.div([h.Class('musicbox-dropdown musicbox-song-picker')], [
@@ -741,7 +786,7 @@ export const view = (model: Model, language: string = 'en') => {
                       const song = SONGS[songIdx]!
                       const key = SONG_TKEYS[song.key]
                       return h.option(
-                        [h.Value(songIdx.toString())],
+                        [h.Value(songIdx.toString()), h.Selected(songIdx === model.selectedSong)],
                         [`${song.emoji} ${t(key ?? 'musicBoxTwinkle', language)}`],
                       )
                     }),
@@ -831,11 +876,16 @@ export const view = (model: Model, language: string = 'en') => {
           ]),
 
           h.div(
-            [h.Class('lyrics-box' + (model.lyricsExpanded ? '' : ' lyrics-box--compact')), h.OnClick(ToggleLyrics())],
-            (SONGS[model.selectedSong]?.lyrics ?? []).map((line, idx) =>
+            [
+              h.Key(song?.key ?? 'lyrics'), h.Class('lyrics-box' + (model.lyricsExpanded ? '' : ' lyrics-box--compact')),
+              h.Attribute('dir', 'ltr'), h.Attribute('role', 'group'),
+              h.Attribute('aria-label', t(song?.instrumental ? 'musicBoxNotes' : 'musicBoxLyrics', language)),
+              h.OnClick(ToggleLyrics()),
+            ],
+            (song?.lyrics ?? []).map((line, idx) =>
               line === ''
                 ? h.div([h.Class('lyrics-gap')], [])
-                : h.p([h.Class('lyrics-line'), h.Attribute('data-lyric-index', idx.toString())], [line]),
+                : h.p([h.Class('lyrics-line'), h.Attribute('data-lyric-index', idx.toString())], [song?.instrumental ? guide(line) : line]),
               ),
             ),
           ]),

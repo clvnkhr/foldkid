@@ -168,7 +168,7 @@ afterEach(() => {
 describe('MusicBox', () => {
   it('init state', () => {
     expect(MusicBox.init()).toStrictEqual({
-      selectedSong: 0, selectedInstrument: 0, isPlaying: false, isPaused: false, songTranspose: 0,
+      collection: 'all', selectedSong: 0, selectedInstrument: 0, isPlaying: false, isPaused: false, songTranspose: 0,
       whiteKeys: 8, bottomPanelMode: 'simple', octaveOffset: 0, bottomShift: 0, topShift: 0, tempo: 1, drumVolume: 1, accompanimentStyle: 'chords', accompanimentVolume: 0.45, repeatMode: 'off', lyricsExpanded: false,
       songOrder: defaultSongOrder(), hiddenSongs: defaultHiddenSongs(), dragIndex: -1,
     })
@@ -785,7 +785,7 @@ describe('MusicBox', () => {
       }
 
       expect(MusicBox.nextSongForRepeat(model, 0)).toBe(2)
-      expect(MusicBox.nextSongForRepeat(model, 0.99)).toBe(MusicBox.SONGS.length - 1)
+      expect(MusicBox.nextSongForRepeat(model, 1 - Number.EPSILON)).toBe(MusicBox.SONGS.length - 1)
     })
 
     it('nextSongForRepeat loops through the configured visible order', () => {
@@ -1239,6 +1239,71 @@ describe('MusicBox', () => {
     it('all instruments have unique keys', () => {
       const keys = MusicBox.INSTRUMENTS.map(i => i.key)
       expect(new Set(keys).size).toBe(keys.length)
+    })
+  })
+
+  describe('Christmas collection', () => {
+    const box = { update: MusicBox.update, view: (model: MusicBox.Model) => MusicBox.view(model) }
+    const tree = Scene.role('button', { name: 'Christmas' })
+    const picker = Scene.label('Song collection')
+    const firstLine = Scene.selector('[data-lyric-index="0"]')
+
+    it('opens the Christmas picker, filters by collection and returns to the full list', () => {
+      Scene.scene(box, Scene.with(MusicBox.init()), Scene.Mount.resolveAll(...resolveMount),
+        Scene.expect(tree).toHaveAttr('aria-pressed', 'false'),
+        Scene.click(tree),
+        Scene.expect(tree).toHaveAttr('aria-pressed', 'true'),
+        Scene.expect(Scene.role('option', { name: '🎄 Christmas (160)' })).toHaveAttr('selected', 'true'),
+        Scene.expect(Scene.role('option', { name: '🛷 Jingle Bells' })).toHaveAttr('selected', 'true'),
+        Scene.expect(Scene.role('group', { name: 'Lyrics' })).toExist(),
+        Scene.change(picker, 'instrumental'),
+        Scene.expect(Scene.role('group', { name: 'Melody notes' })).toExist(),
+        Scene.expect(firstLine).toHaveText('G4  E4  C5  G4  E5  D5  C5  G4'),
+        Scene.click(tree),
+        Scene.expect(Scene.role('option', { name: 'All songs (181)' })).toHaveAttr('selected', 'true'),
+        Scene.Command.expectNone(),
+      )
+    })
+
+    it('shows the same transposed notes that the instrument plays', () => {
+      Scene.scene(box, Scene.with({ ...MusicBox.init(), songTranspose: 1 }), Scene.Mount.resolveAll(...resolveMount),
+        Scene.change(picker, 'choir'),
+        Scene.expect(firstLine).toHaveText('G♯4  F4  C♯5  G♯4  F5  D♯5  C♯5  G♯4'),
+        Scene.Command.expectNone(),
+      )
+    })
+
+    it('honours custom order and exclusions for navigation, loop and shuffle', () => {
+      const songOrder = [23, 0, 21, ...defaultSongOrder().filter(i => ![0, 21, 23].includes(i))]
+      const hiddenSongs = songOrder.map((_, i) => i >= 21 && i !== 23 && i !== 21)
+      Story.story(MusicBox.update, Story.with({ ...MusicBox.init(), hiddenSongs, songOrder }),
+        Story.message(MusicBox.SetCollection({ value: 'christmas' })),
+        Story.model(model => {
+          expect(model.selectedSong).toBe(23)
+          expect(MusicBox.nextSongForRepeat({ ...model, repeatMode: 'shuffle' }, 0)).toBe(21)
+        }),
+        Story.message(MusicBox.PreviousSong()),
+        Story.model(model => {
+          expect(model.selectedSong).toBe(21)
+          expect(MusicBox.nextSongForRepeat({ ...model, repeatMode: 'loop' })).toBe(23)
+        }),
+        Story.message(MusicBox.SkipSong()),
+        Story.message(MusicBox.SetSong({ value: 0 })),
+        Story.message(MusicBox.SetSong({ value: 22 })),
+        Story.message(MusicBox.SetCollection({ value: 'world' })),
+        Story.model(model => { expect([model.collection, model.selectedSong]).toEqual(['christmas', 23]) }),
+        Story.message(MusicBox.ToggleSongVisibility({ index: 23 })),
+        Story.model(model => { expect(model.selectedSong).toBe(21) }),
+        Story.message(MusicBox.ToggleSongVisibility({ index: 21 })),
+        Story.model(model => { expect([model.collection, model.selectedSong]).toEqual(['all', 0]) }),
+        Story.Command.expectNone(),
+      )
+    })
+
+    it('disables the tree when every Christmas song is hidden', () => {
+      Scene.scene(box, Scene.with({ ...MusicBox.init(), hiddenSongs: defaultSongOrder().map(i => i >= 21) }),
+        Scene.Mount.resolveAll(...resolveMount), Scene.expect(tree).toBeDisabled(), Scene.Command.expectNone(),
+      )
     })
   })
 

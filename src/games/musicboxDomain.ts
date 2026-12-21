@@ -3,6 +3,7 @@ import type { MusicalKey } from './musicboxTheory'
 export interface Note {
   pitch: string
   dur: number
+  readonly lyric?: number
 }
 
 export const DRUM_KINDS = [
@@ -25,9 +26,20 @@ export interface DrumHit {
   readonly gain?: number
 }
 
+export interface SongPulse {
+  readonly at: number
+  readonly dur: number
+  readonly strong: boolean
+  readonly bass: Pitch
+  readonly chord: readonly Pitch[]
+}
+
 export interface Song {
   key: string
   readonly tonality: MusicalKey
+  readonly bpm?: number
+  readonly instrumental?: boolean
+  readonly pulses?: readonly SongPulse[]
   emoji: string
   notes: Note[]
   drums: DrumHit[]
