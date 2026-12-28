@@ -16,4 +16,4 @@ The leading voice supplies the melody, with answering parts during long rests. T
 
 ## Catalogue maintenance
 
-Preferences use numeric song positions. Preserve the ordering in `collections.ts` and within each group. Adding scores inside an existing group requires migrating the later positions. Append new groups after the current ones to preserve existing positions.
+Preferences use numeric song positions. Preserve the ordering in `collections.ts` and within each group. The nursery expansion follows the Christmas collection. Append new songs at the end of the full catalogue in `../index.ts` or migrate later positions.

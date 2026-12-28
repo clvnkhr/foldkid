@@ -23,6 +23,9 @@ import * as Memory from './games/memory'
 import * as MusicBox from './games/musicbox'
 import { accompanimentChords, scalePitchClasses } from './games/musicboxTheory'
 import * as Main from './main'
+import * as EarlyLearning from './games/earlyLearning'
+import * as Storybook from './games/storybook'
+import * as ReadingLessons from './games/readingLessons'
 import * as GrowingNumbers from './games/growingNumbers'
 import * as ShapeWorkshop from './games/shapeWorkshop'
 import { translations, t } from './i18n'
@@ -92,6 +95,9 @@ describe('codebase invariants', () => {
     expect(MusicBox.SONGS.slice(11, 21).map(song => song.key)).toEqual([
       'baaBaa', 'hickory', 'hotCross', 'blindMice', 'polly', 'humpty', 'jackJill', 'heyDiddle', 'thisOldMan', 'boPeep',
     ])
+    expect(MusicBox.SONGS[21]?.key).toBe('jingleBells')
+    expect(MusicBox.SONGS[180]?.key).toBe('carolWhenChristWasBornOfMaryFree')
+    expect(MusicBox.SONGS[181]?.key).toBe('nurseryDingdong')
   })
 
   it('Music Box accompaniment preferences are explicit in child and root schemas', () => {
@@ -329,6 +335,9 @@ describe('codebase invariants', () => {
       ['Tarot', Tarot.Model, Tarot.init()],
       ['Memory', Memory.Model, Memory.init()],
       ['MusicBox', MusicBox.Model, MusicBox.init()],
+      ['Early Learning', EarlyLearning.Model, EarlyLearning.init()],
+      ['Storybook', Storybook.Model, Storybook.init],
+      ['Reading Lessons', ReadingLessons.Model, ReadingLessons.init],
       ['GrowingNumbers', GrowingNumbers.Model, GrowingNumbers.init],
       ['ShapeWorkshop', ShapeWorkshop.Model, ShapeWorkshop.init],
       ['Main', Main.Model, Main.init()[0]],
@@ -408,6 +417,16 @@ describe('codebase invariants', () => {
       ['Memory card id', Memory.Message, { _tag: 'MemoryClickedCard', id: '0' }],
       ['MusicBox song index', MusicBox.Message, { _tag: 'MusicBoxToggleSongVisibility', index: '1' }],
       ['MusicBox collection', MusicBox.Message, { _tag: 'MusicBoxSetCollection', value: 'missing' }],
+      ['Early Learning unknown room', Main.Message, { _tag: 'ClickedEarlyLearning', room: 'unknown' }],
+      ['Early Learning malformed step', Main.Message, { _tag: 'EarlyLearningPicked', room: 'pond', round: 0, step: .5, choice: '1' }],
+      ['Growing Numbers crop', Main.Message, { _tag: 'GrowingNumbersTendCrop', crop: 'unknown' }],
+      ['Growing Numbers planting amount', Main.Message, { _tag: 'GrowingNumbersSetGardenAmount', amount: 4 }],
+      ['Storybook selection', Main.Message, { _tag: 'StorybookOpened', book: 'unknown', revision: 0 }],
+      ['Storybook turn', Main.Message, { _tag: 'StorybookTurned', direction: 'next', revision: 0.5 }],
+      ['Reading Lesson index', Main.Message, { _tag: 'ReadingLessonsSelected', lesson: '1', revision: 0 }],
+      ['Reading Lesson collection', Main.Message, { _tag: 'ReadingLessonsCollectionSelected', collection: 'unknown', revision: 0 }],
+      ['Reading Lesson pointing target', Main.Message, { _tag: 'ReadingLessonsPointed', row: 0, word: '1', revision: 0 }],
+      ['Reading Lesson outcome', Main.Message, { _tag: 'ReadingLessonsSettled', outcome: 'unknown', revision: 0 }],
       ['Growing Numbers choice', GrowingNumbers.Message, { _tag: 'GrowingNumbersChooseGrowth', amount: '1' }],
       ['Shape Workshop piece', ShapeWorkshop.Message, { _tag: 'ShapeWorkshopTapPiece', index: '0' }],
       ['Main nested FindIt message', Main.Message, { _tag: 'FindItSetEmojiPackEnabled', key: 'space', value: true }],

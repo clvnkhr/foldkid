@@ -160,13 +160,39 @@ describe('landing catalogue migration', () => {
     expect(commands).toHaveLength(0)
   })
 
-  it.each([17, 18, 19, 20, 21, 22, 23, 24, 25, 26])('appends all missing games to a complete historical catalogue of %s games', count => {
+  it.each([17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 33, 34])('appends all missing games to a complete historical catalogue of %s games', count => {
     const order = Array.from({ length: count }, (_, index) => index).reverse()
     const hidden = Array.from({ length: count }, (_, index) => index === 2)
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: order, landingHiddenGames: hidden }))
     const [loaded] = Main.init()
     expect(loaded.landingOrder).toEqual([...order, ...Array.from({ length: LANDING_GAME_COUNT - count }, (_, index) => count + index)])
     expect(loaded.landingHiddenGames).toEqual([...hidden, ...Array.from({ length: LANDING_GAME_COUNT - count }, () => false)])
+  })
+
+  it('folds the old activity cards into room cards at their first position and keeps shared visibility', () => {
+    const preferred = [46, 27, 12, 29, 31, 34, 41]
+    const original = Array.from({ length: 47 }, (_, index) => index)
+    const order = [...preferred, ...original.filter(index => !preferred.includes(index))]
+    const hidden = original.map(index => [2, 27, 28, 34, 37, 38, 40].includes(index))
+    const settings = { landingOrder: order, landingHiddenGames: hidden }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+
+    const [loaded] = Main.init()
+    expect(loaded.landingOrder).toEqual([32, 27, 12, 28, 29, 30, 31, ...original.slice(0, 27).filter(index => index !== 12), 33, 34])
+    expect(loaded.landingHiddenGames).toEqual(loaded.landingOrder.map((_, index) => index === 2 || index === 27))
+
+    localStorage.clear()
+    const [imported] = Main.update(Main.init()[0], ImportedSettings({ data: JSON.stringify({ version: 1, settings }) }))
+    expect(imported.landingOrder).toEqual(loaded.landingOrder)
+    expect(imported.landingHiddenGames).toEqual(loaded.landingHiddenGames)
+  })
+
+  it('migrates the first ten activities and makes the subsequently added rooms reachable', () => {
+    const order = Array.from({ length: 37 }, (_, index) => index).reverse()
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: order, landingHiddenGames: order.map(() => false) }))
+    const [loaded] = Main.init()
+    expect(loaded.landingOrder).toEqual([30, 29, 28, 27, ...order.slice(10), 31, 32, 33, 34])
+    expect(loaded.landingHiddenGames.every(hidden => !hidden)).toBe(true)
   })
 
   it('imports, persists, exports and reimports the old catalogue order with the new game appended', async () => {
@@ -224,7 +250,7 @@ describe('landing catalogue migration', () => {
   it('fills missing visibility flags from catalogue defaults', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingHiddenGames: [true, false] }))
     const [loaded] = Main.init()
-    expect(loaded.landingHiddenGames).toEqual(LANDING_GAMES.map((game, index) => index === 0 || game.title === 'phonemeGardenTitle'))
+    expect(loaded.landingHiddenGames).toEqual(LANDING_GAMES.map((_, index) => index === 0))
     expect(loaded.landingHiddenGames[previousCount]).toBe(false)
   })
 
@@ -239,7 +265,7 @@ describe('landing catalogue migration', () => {
   it('restores visibility defaults if a saved catalogue hides every current game', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingHiddenGames: migratedOrder.map(() => true) }))
     const [loaded] = Main.init()
-    expect(loaded.landingHiddenGames).toEqual(LANDING_GAMES.map(game => game.title === 'phonemeGardenTitle'))
+    expect(loaded.landingHiddenGames).toEqual(LANDING_GAMES.map(() => false))
     expect(loaded.landingHiddenGames.some(hidden => !hidden)).toBe(true)
   })
 
@@ -461,6 +487,18 @@ describe('Music Box accompaniment preferences', () => {
 })
 
 describe('Music Box catalogue migration', () => {
+  it('keeps saved Christmas preferences when appending the new nursery books', () => {
+    const order = Array.from({ length: 181 }, (_, i) => 180 - i)
+    const hidden = order.map((_, i) => i === 180 || i === 21)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ musicBoxSongOrder: order, musicBoxHiddenSongs: hidden }))
+    const [loaded] = Main.init()
+    expect(loaded.musicBox.songOrder.slice(0, 181)).toEqual(order)
+    expect(loaded.musicBox.hiddenSongs.slice(0, 181)).toEqual(hidden)
+    expect(loaded.musicBox.songOrder.slice(181)).toEqual(MusicBox.SONGS.map((_, i) => i).slice(181))
+    expect(loaded.musicBox.hiddenSongs.slice(181).some(Boolean)).toBe(false)
+    expect(loaded.musicBox.selectedSong).toBe(179)
+  })
+
   it('keeps a 21-song library intact and stays in Christmas after hiding a playing song', () => {
     const existing = Array.from({ length: 21 }, (_, i) => 20 - i)
     const hidden = existing.map((_, i) => i === 20)
@@ -496,7 +534,7 @@ describe('Music Box catalogue migration', () => {
       musicBoxHiddenSongs: legacyHidden, musicBoxDrumVolume: 0.35,
     }))
     const [loaded, commands] = Main.init()
-    expect(MusicBox.SONGS).toHaveLength(181)
+    expect(MusicBox.SONGS.length).toBeGreaterThan(181)
     expect(loaded.language).toBe('fr')
     expect(loaded.musicBox.songOrder).toEqual(migratedOrder)
     expect(loaded.musicBox.hiddenSongs).toEqual(migratedHidden)
@@ -2549,6 +2587,26 @@ describe('Main', () => {
     expect(shapeWorkshop.page._tag).toBe('PageShapeWorkshop')
   })
 
+  it('routes garden actions independently of guided Growing Numbers play', () => {
+    Story.story(Main.update, Story.with({ ...createModel(), muted: true }),
+      Story.message(ClickedGrowingNumbers()),
+      Story.message(GrowingNumbers.SetMode({ mode: 'garden' })),
+      Story.message(GrowingNumbers.SetGardenAmount({ amount: 5 })),
+      Story.message(GrowingNumbers.TendCrop({ crop: 'sunflower' })),
+      Story.message(GrowingNumbers.SetMode({ mode: 'explore' })),
+      Story.message(GrowingNumbers.TendCrop({ crop: 'strawberry' })),
+      Story.message(GrowingNumbers.SetMode({ mode: 'garden' })),
+      Story.model(model => expect(model.growingNumbers.garden.beds).toEqual({
+        sunflower: 5, strawberry: 0, carrot: 0, mushroom: 0,
+      })),
+      Story.message(ClickedLanding()),
+      Story.message(ClickedCounter()),
+      Story.message(GrowingNumbers.ClearGarden()),
+      Story.model(model => expect(model.growingNumbers.garden.beds.sunflower).toBe(5)),
+      Story.Command.expectNone(),
+    )
+  })
+
   it('delegates both visual geometry game messages', () => {
     const base = createModel()
     const [growingNumbers] = Main.update({ ...base, growingNumbers: { ...base.growingNumbers, mode: 'quiz' } }, GrowingNumbers.ChooseGrowth({ amount: 1 }))
@@ -2572,13 +2630,17 @@ describe('Main', () => {
     expect(unchanged.landingHiddenGames).toEqual(hiddenExceptCounter)
   })
 
-  it('hides Phoneme Garden by default while keeping it available in settings', () => {
+  it('shows Phoneme Garden by default and honors a saved visibility choice', () => {
     const model = createModel()
     const phonemeGardenIndex = LANDING_GAMES.findIndex(game => game.title === 'phonemeGardenTitle')
 
     expect(phonemeGardenIndex).toBeGreaterThanOrEqual(0)
-    expect(model.landingHiddenGames[phonemeGardenIndex]).toBe(true)
+    expect(model.landingHiddenGames[phonemeGardenIndex]).toBe(false)
     expect(model.landingOrder).toContain(phonemeGardenIndex)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      landingHiddenGames: model.landingOrder.map(index => index === phonemeGardenIndex),
+    }))
+    expect(Main.init()[0].landingHiddenGames[phonemeGardenIndex]).toBe(true)
   })
 
   it('reorders all landing games from settings', () => {

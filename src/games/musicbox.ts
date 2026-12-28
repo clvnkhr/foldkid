@@ -24,7 +24,10 @@ import {
   type KeyDef,
   type Song,
 } from './musicboxDomain'
-import { COLLECTIONS, collectionCounts, inCollection, SONGS, SONG_TKEYS, type Collection } from './musicboxSongs'
+import {
+  CHRISTMAS_COLLECTIONS, NURSERY_COLLECTIONS, COLLECTIONS, collectionCounts,
+  inCollection, SONGS, SONG_TKEYS, type Collection,
+} from './musicboxSongs'
 import { INSTRUMENTS } from './musicboxInstruments'
 import { tonicLabel, transposeKey } from './musicboxTheory'
 import { ACCOMPANIMENT_STYLES, type AccompanimentStyle } from './musicboxAccompaniment'
@@ -284,6 +287,10 @@ const nextRepeatMode = (mode: RepeatMode): RepeatMode =>
 const CollectionSchema = S.Literals(COLLECTIONS)
 const collectionTitles: Record<Collection, StringKey> = {
   all: 'musicBoxAllSongs', nursery: 'musicBoxNursery', christmas: 'musicBoxChristmas',
+  originals: 'musicBoxOriginals', motherGoose: 'musicBoxMotherGoose', animals: 'musicBoxAnimals',
+  playground: 'musicBoxPlayground', fingers: 'musicBoxFingers', cradle: 'musicBoxCradle', storySongs: 'musicBoxStorySongs',
+  chants: 'musicBoxChants', singalong: 'musicBoxFamilySongs',
+  comptines: 'musicBoxComptines', kinderlieder: 'musicBoxKinderlieder',
   sing: 'musicBoxSingAlong', favourites: 'musicBoxFavourites', classics: 'musicBoxClassics', world: 'musicBoxWorld',
   instrumental: 'musicBoxInstrumental', choir: 'musicBoxChoir', traditions: 'musicBoxTraditions', old: 'musicBoxHistorical',
 }
@@ -709,9 +716,15 @@ export const view = (model: Model, language: string = 'en') => {
   const song = SONGS[model.selectedSong]
   const musicalKey = song ? transposeKey(song.tonality, model.songTranspose) : undefined
   const visibleSongs = visibleSongOrder(model)
-  const christmas = model.collection !== 'all' && model.collection !== 'nursery'
   const counts = collectionCounts(model.songOrder, model.hiddenSongs)
   const number = new Intl.NumberFormat(language)
+  const collectionOption = (group: Collection) => {
+    const count = counts.get(group)!
+    const icon = group === 'sing' ? '🎤 ' : group === 'instrumental' ? '🎹 ' : ''
+    return h.option([h.Value(group), h.Selected(group === model.collection), h.Disabled(!count)],
+      [`${icon}${t(collectionTitles[group], language)} (${number.format(count)})`])
+  }
+  const families = [NURSERY_COLLECTIONS, CHRISTMAS_COLLECTIONS] as const
   const guide = (line: string) => line.split(' ').map(note => transposePitch(note, model.songTranspose).replace('#', '♯')).join('  ')
   const topKb = buildKeyboard(shiftStart('C4', model.topShift), model.whiteKeys, model.octaveOffset)
   const topWhite = topKb.keys.filter(k => k.type === 'white')
@@ -731,17 +744,20 @@ export const view = (model: Model, language: string = 'en') => {
             h.select([
               h.Class('musicbox-select'), h.Attribute('aria-label', t('musicBoxCollection', language)),
               h.Value(model.collection), h.OnChange(value => SetCollection({ value: value as Collection })),
-            ], COLLECTIONS.map(group => {
-              const count = counts.get(group)!
-              const icon = group === 'christmas' ? '🎄 ' : group === 'sing' ? '🎤 ' : group === 'instrumental' ? '🎹 ' : ''
-              return h.option([h.Value(group), h.Selected(group === model.collection), h.Disabled(!count)],
-                [`${icon}${t(collectionTitles[group], language)} (${number.format(count)})`])
-            })),
-            h.button([
-              h.Class('musicbox-inline-btn'), h.Attribute('aria-label', t('musicBoxChristmas', language)),
-              h.Attribute('aria-pressed', String(christmas)), h.Disabled(!counts.get('christmas')),
-              h.OnClick(SetCollection({ value: christmas ? 'all' : 'christmas' })),
-            ], ['🎄']),
+            ], [
+              collectionOption('all'),
+              ...families.map(groups => h.optgroup([h.Attribute('label', t(collectionTitles[groups[0]], language))],
+                groups.map(collectionOption))),
+            ]),
+            ...families.map(groups => {
+              const family = groups[0]
+              const pressed = groups.some(group => group === model.collection)
+              return h.button([
+                h.Class('musicbox-inline-btn'), h.Attribute('aria-label', t(collectionTitles[family], language)),
+                h.Attribute('aria-pressed', String(pressed)), h.Disabled(!counts.get(family)),
+                h.OnClick(SetCollection({ value: pressed ? 'all' : family })),
+              ], [family === 'nursery' ? '🧸' : '🎄'])
+            }),
           ]),
 
           h.div([h.Class('musicbox-controls')], [

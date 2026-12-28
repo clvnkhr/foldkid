@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createFrequencyTable, MUSICBOX_FREQUENCIES, transposePitch } from './musicboxDomain'
-import { NURSERY_SONGS, SONGS } from './musicboxSongs'
+import { CHRISTMAS_SONGS, ORIGINAL_SONGS, SONGS } from './musicboxSongs'
 import {
   accompanimentChords,
   scalePitchClasses,
@@ -32,7 +32,7 @@ describe('Music Box arrangement tonality', () => {
     expect(soundingNotes.at(-1)?.pitch.slice(0, -1)).toBe(scale[0])
   })
 
-  it.each(NURSERY_SONGS.slice(expectedKeys.length).map(song => [song.key, song] as const))('keeps the added %s melody in its declared key with a tonic ending', (_id, song) => {
+  it.each(ORIGINAL_SONGS.slice(expectedKeys.length).map(song => [song.key, song] as const))('keeps the added %s melody in its declared key with a tonic ending', (_id, song) => {
     const scale = scalePitchClasses(song.tonality)
     const pitches = song.notes.filter(note => note.pitch).map(note => note.pitch.slice(0, -1))
     expect(new Set(pitches).size).toBeGreaterThanOrEqual(3)
@@ -49,7 +49,7 @@ describe('Music Box arrangement tonality', () => {
     }
   })
 
-  it.each(NURSERY_SONGS.map(song => [song.key, song] as const))('keeps transposed %s notes and accompaniment in the same key', (_id, song) => {
+  it.each(ORIGINAL_SONGS.map(song => [song.key, song] as const))('keeps transposed %s notes and accompaniment in the same key', (_id, song) => {
     for (let semitones = -12; semitones <= 12; semitones++) {
       const key = transposeKey(song.tonality, semitones)
       const scale = scalePitchClasses(key)
@@ -70,7 +70,7 @@ describe('Music Box arrangement tonality', () => {
 })
 
 describe('Music Box Christmas tonality', () => {
-  const carols = SONGS.slice(NURSERY_SONGS.length)
+  const carols = CHRISTMAS_SONGS
   const pitches = Object.keys(MUSICBOX_FREQUENCIES.values)
     .sort((a, b) => MUSICBOX_FREQUENCIES.get(a)! - MUSICBOX_FREQUENCIES.get(b)!)
 

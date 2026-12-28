@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { ACCOMPANIMENT_STYLES, buildAccompaniment, type AccompanimentStyle } from './musicboxAccompaniment'
 import { MUSICBOX_FREQUENCIES, transposePitch, type Song } from './musicboxDomain'
-import { NURSERY_SONGS, SONGS } from './musicboxSongs'
+import { CHRISTMAS_SONGS, NEW_RHYMES, ORIGINAL_SONGS, SONGS } from './musicboxSongs'
 import { scalePitchClasses, transposeKey } from './musicboxTheory'
 
 const song = (key: string): Song => SONGS.find(song => song.key === key)!
 const duration = (song: Song): number => song.notes.reduce((sum, note) => sum + note.dur, 0)
 const styles = ['chords', 'arpeggio'] as const
-const cases = NURSERY_SONGS.flatMap(song => styles.map(style => [song.key, style, song] as const))
-const carols = SONGS.slice(NURSERY_SONGS.length)
+const cases = ORIGINAL_SONGS.flatMap(song => styles.map(style => [song.key, style, song] as const))
+const carols = CHRISTMAS_SONGS
 
 describe('Music Box accompaniment catalogue', () => {
   it('offers the two accompaniment styles and the silent default', () => {
     expect(ACCOMPANIMENT_STYLES).toEqual(['off', 'chords', 'arpeggio'])
-    expect(NURSERY_SONGS).toHaveLength(21)
-    expect(SONGS.slice(0, NURSERY_SONGS.length)).toEqual(NURSERY_SONGS)
+    expect(ORIGINAL_SONGS).toHaveLength(21)
+    expect(SONGS.slice(0, ORIGINAL_SONGS.length)).toEqual(ORIGINAL_SONGS)
     expect(carols.length).toBeGreaterThan(0)
     for (const arranged of SONGS) expect(buildAccompaniment(arranged, 'off')).toEqual([])
   })
@@ -74,10 +74,10 @@ describe('Music Box accompaniment catalogue', () => {
   })
 })
 
-describe('Music Box Christmas accompaniment', () => {
-  const carolCases = carols.flatMap(song => styles.map(style => [song.key, style, song] as const))
+describe('Music Box score accompaniment', () => {
+  const scoreCases = [...carols, ...NEW_RHYMES].flatMap(song => styles.map(style => [song.key, style, song] as const))
 
-  it.each(carolCases)('follows the written harmony and pulse boundaries of %s in %s', (_id, style, arranged) => {
+  it.each(scoreCases)('follows the written harmony and pulse boundaries of %s in %s', (_id, style, arranged) => {
     const pulses = arranged.pulses!
     const length = duration(arranged)
     const events = buildAccompaniment(arranged, style)
@@ -110,7 +110,7 @@ describe('Music Box Christmas accompaniment', () => {
     expect(covered.size).toBe(pulses.length)
   })
 
-  it.each(carolCases)('shifts every %s %s pitch without changing rhythm or voicing', (_id, style, arranged) => {
+  it.each(scoreCases)('shifts every %s %s pitch without changing rhythm or voicing', (_id, style, arranged) => {
     const original = buildAccompaniment(arranged, style)
     for (const shift of [-12, -2, 7, 12]) {
       const shifted = buildAccompaniment(arranged, style, shift)

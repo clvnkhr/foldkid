@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { LANDING_GAME_COUNT } from './pages/landing'
+import { LANDING_GAMES } from './pages/landing'
+import { earlyLearningRooms } from './games/earlyLearningCatalogue'
 
 const srcDir = dirname(fileURLToPath(import.meta.url))
 const stylesEntryPath = join(srcDir, 'styles.css')
@@ -31,10 +32,14 @@ const stylesEntry = readFileSync(stylesEntryPath, 'utf8')
 const NON_GAME_OVERHEAD = { lines: 800, bytes: 15000, gzip: 5000 }
 const PER_GAME_CONTRIBUTION = { lines: 210, bytes: 6000, gzip: 1100 }
 
+// Each playroom groups several games under a single landing card.
+const playableActivityCount = LANDING_GAMES.reduce(
+  (total, { room }) => total + (room ? earlyLearningRooms[room].games.length : 1), 0,
+)
 const appWideStylesheetBudget = {
-  lines: NON_GAME_OVERHEAD.lines + LANDING_GAME_COUNT * PER_GAME_CONTRIBUTION.lines,
-  bytes: NON_GAME_OVERHEAD.bytes + LANDING_GAME_COUNT * PER_GAME_CONTRIBUTION.bytes,
-  gzipBytes: NON_GAME_OVERHEAD.gzip + LANDING_GAME_COUNT * PER_GAME_CONTRIBUTION.gzip,
+  lines: NON_GAME_OVERHEAD.lines + playableActivityCount * PER_GAME_CONTRIBUTION.lines,
+  bytes: NON_GAME_OVERHEAD.bytes + playableActivityCount * PER_GAME_CONTRIBUTION.bytes,
+  gzipBytes: NON_GAME_OVERHEAD.gzip + playableActivityCount * PER_GAME_CONTRIBUTION.gzip,
 }
 
 const readSourceFiles = (dir: string): string[] =>
@@ -101,6 +106,24 @@ const cssRule = (selector: string, source = styles): string => {
 }
 
 describe('styles.css invariants', () => {
+  it('keeps playroom drags inside the stage and feedback clear of touch targets', () => {
+    expect(cssRule('.early-learning-stage [data-early-drag]')).toContain('touch-action: none')
+    expect(cssRule('.early-learning-stage [data-early-moving]')).toContain('pointer-events: none')
+    expect(cssRule('.early-learning-cheer')).toContain('pointer-events: none')
+    expect(cssRule('.early-learning-activities')).toContain('flex-wrap: wrap')
+    expect(cssRule('.early-learning-room button:focus-visible')).toContain('outline:')
+  })
+
+  it('keeps playrooms, stories and reading lessons clear of the fixed navigation', () => {
+    for (const page of ['.early-learning-page', '.storybook-page', '.reading-lessons-page']) {
+      expect(cssRule(page), page).toContain('var(--safe-top)')
+      expect(cssRule(page), page).toContain('var(--safe-bottom)')
+    }
+    expect(cssRule('.storybook-page')).toContain('touch-action: pan-y')
+    expect(cssRule('.storybook-control svg')).toContain('pointer-events: none')
+    expect(cssRule('.reading-lessons-control svg')).toContain('pointer-events: none')
+  })
+
   it('separates the sign language round and score, including when space runs out', () => {
     expect(cssRule('.bsl-round')).toContain('flex-wrap: wrap')
     expect(cssRule('.bsl-round')).toContain('gap:')

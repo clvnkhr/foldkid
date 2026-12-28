@@ -22,9 +22,10 @@ import { song as heyDiddle } from './heyDiddle'
 import { song as thisOldMan } from './thisOldMan'
 import { song as boPeep } from './boPeep'
 import { carols, carolGroups } from './christmas/collections'
-import { catalogueSong } from './christmas/score'
+import { nurseryGroups, rhymes } from './nursery/collections'
+import { catalogueSong } from './score'
 
-export const NURSERY_SONGS: Song[] = [
+export const ORIGINAL_SONGS: Song[] = [
   twinkle,
   mary,
   london,
@@ -48,17 +49,32 @@ export const NURSERY_SONGS: Song[] = [
   boPeep,
 ]
 
-export const SONGS = [...NURSERY_SONGS, ...carols.map(catalogueSong)]
-export const COLLECTIONS = ['all', 'nursery', 'christmas', 'sing', 'favourites', 'classics', 'world', 'instrumental', 'choir', 'traditions', 'old'] as const
+// Preferences store indices. The original 21 songs and the 160 Christmas
+// arrangements retain their places even when browsing the nursery collection.
+export const CHRISTMAS_SONGS = carols.map(catalogueSong)
+export const NEW_RHYMES = rhymes.map(catalogueSong)
+export const SONGS = [...ORIGINAL_SONGS, ...CHRISTMAS_SONGS, ...NEW_RHYMES]
+
+export const NURSERY_COLLECTIONS = [
+  'nursery', 'originals', 'motherGoose', 'animals', 'playground', 'fingers',
+  'cradle', 'storySongs', 'chants', 'singalong', 'comptines', 'kinderlieder',
+] as const
+export const CHRISTMAS_COLLECTIONS = [
+  'christmas', 'sing', 'favourites', 'classics', 'world', 'instrumental', 'choir', 'traditions', 'old',
+] as const
+export const COLLECTIONS = ['all', ...NURSERY_COLLECTIONS, ...CHRISTMAS_COLLECTIONS] as const
 export type Collection = typeof COLLECTIONS[number]
-const membership = SONGS.map((song): Collection[] => {
-  for (const group of Object.keys(carolGroups) as Array<keyof typeof carolGroups>) {
-    if (carolGroups[group].some(score => score.id === song.key)) {
-      return ['all', 'christmas', song.instrumental ? 'instrumental' : 'sing', group]
-    }
-  }
-  return ['all', 'nursery']
-})
+
+const membership: Collection[][] = [
+  ...ORIGINAL_SONGS.map((): Collection[] => ['all', 'nursery', 'originals']),
+  ...CHRISTMAS_SONGS.map((song): Collection[] => ['all', 'christmas', song.instrumental ? 'instrumental' : 'sing']),
+  ...NEW_RHYMES.map((): Collection[] => ['all', 'nursery']),
+]
+const songIndex = new Map(SONGS.map((song, index) => [song.key, index]))
+const groups = { ...nurseryGroups, ...carolGroups }
+for (const group of Object.keys(groups) as Array<keyof typeof groups>) {
+  for (const score of groups[group]) membership[songIndex.get(score.id)!]!.push(group)
+}
 
 export const inCollection = (index: number, collection: Collection): boolean =>
   membership[index]?.includes(collection) ?? false
@@ -73,6 +89,7 @@ export const collectionCounts = (order: readonly number[], hidden: readonly bool
 }
 
 export const SONG_TKEYS: Record<string, StringKey> = {
+  ...Object.fromEntries(rhymes.map(({ id }) => [id, `musicBoxRhyme_${id}` as const])),
   ...Object.fromEntries(carols.map(({ id }) => [id, `musicBoxCarol_${id}` as const])),
   twinkle: 'musicBoxTwinkle',
   mary: 'musicBoxMary',

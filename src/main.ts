@@ -1,6 +1,6 @@
 import { ClickedLandingGame, ClickedRandomGame, LandingGameNameSpoken, LandingRandomChosen, ClickedCharacterLab } from './message'
-import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot } from './message'
-import { PageColorMixing, PageSequenceWords, PageTarot, PageCharacterLab } from './route'
+import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedEarlyLearning, ClickedStorybook, ClickedReadingLessons } from './message'
+import { PageColorMixing, PageSequenceWords, PageTarot, PageCharacterLab, PageEarlyLearning, PageStorybook, PageReadingLessons } from './route'
 import * as ColorMixing from './games/colorMixing'
 import * as SequenceWords from './games/sequenceWords'
 import * as Tarot from './games/tarot'
@@ -18,6 +18,10 @@ import * as CharacterLab from './games/characterLab'
 import * as DotShapes from './games/dotShapes'
 import * as ShapeMatch from './games/shapeMatch'
 import * as PicnicBasket from './games/picnicBasket'
+import * as EarlyLearning from './games/earlyLearning'
+import { EarlyLearningRoom, earlyLearningRooms } from './games/earlyLearningCatalogue'
+import * as Storybook from './games/storybook'
+import * as ReadingLessons from './games/readingLessons'
 import * as FindIt from './games/findit'
 import * as MusicBox from './games/musicbox'
 import * as Counter from './games/counter'
@@ -37,6 +41,7 @@ import * as TalkingClock from './games/talkingClock'
 import * as GrowingNumbers from './games/growingNumbers'
 import * as ShapeWorkshop from './games/shapeWorkshop'
 import { LANDING_GAME_COUNT, LANDING_GAMES, view as landingView } from './pages/landing'
+import { isLegacyActivityCatalogue, mergeActivityOrder, mergeActivityVisibility } from './pages/landingEarlyLearningMigration'
 import * as AudioTest from './pages/audiotest'
 import { Language, normalizeLanguage, t, tf } from './i18n'
 import { DEFAULT_SPEECH_PITCH, DEFAULT_SPEECH_RATE, speak } from './speech'
@@ -57,7 +62,7 @@ const ICON_VOICE_MODE = '🔊'
 const STORAGE_KEY = 'foldkid-settings'
 const SETTINGS_VERSION = 1
 const DEFAULT_LANDING_ORDER = Array.from({ length: LANDING_GAME_COUNT }, (_, i) => i)
-const DEFAULT_LANDING_HIDDEN_GAMES = LANDING_GAMES.map(game => game.title === 'phonemeGardenTitle')
+const DEFAULT_LANDING_HIDDEN_GAMES = LANDING_GAMES.map(() => false)
 
 const DarkModeValues = ['auto', 'light', 'dark'] as const
 type DarkMode = typeof DarkModeValues[number]
@@ -134,13 +139,19 @@ const sameStringArray = (a: readonly string[], b: readonly string[]): boolean =>
 
 const isLandingOrder = (value: readonly number[] | undefined): value is number[] =>
   Array.isArray(value) &&
-  value.length > 0 && value.length <= LANDING_GAME_COUNT &&
+  value.length > 0 && (value.length <= LANDING_GAME_COUNT || isLegacyActivityCatalogue(value.length)) &&
   new Set(value).size === value.length &&
   value.every(index => Number.isInteger(index) && index >= 0 && index < value.length)
 
+const normalizeLandingOrder = (order: readonly number[]): readonly number[] => {
+  const merged = mergeActivityOrder(order)
+  const included = new Set(merged)
+  return [...merged, ...DEFAULT_LANDING_ORDER.filter(index => !included.has(index))]
+}
+
 const normalizeLandingHiddenGames = (value: readonly boolean[] | undefined): boolean[] => {
   if (!Array.isArray(value)) return [...DEFAULT_LANDING_HIDDEN_GAMES]
-  const hidden = DEFAULT_LANDING_HIDDEN_GAMES.map((defaultHidden, index) => value[index] ?? defaultHidden)
+  const hidden = DEFAULT_LANDING_HIDDEN_GAMES.map((defaultHidden, index) => mergeActivityVisibility(value, index) ?? defaultHidden)
   return hidden.every(Boolean) ? [...DEFAULT_LANDING_HIDDEN_GAMES] : hidden
 }
 
@@ -274,6 +285,9 @@ export const Model = S.Struct({
   talkingClock: TalkingClock.Model,
   growingNumbers: GrowingNumbers.Model,
   shapeWorkshop: ShapeWorkshop.Model,
+  earlyLearning: EarlyLearning.Model,
+  storybook: Storybook.Model,
+  readingLessons: ReadingLessons.Model,
   settingsPanelWidth: S.Number,
   isDraggingSettings: S.Boolean,
   settingsDragStartMouseX: S.Number,
@@ -392,14 +406,13 @@ export const Message = S.Union([
   ClickedTalkingClock,
   ClickedGrowingNumbers,
   ClickedShapeWorkshop,
-  GrowingNumbers.ChooseGrowth,
-  GrowingNumbers.FinishGrowth,
-  GrowingNumbers.NextPuzzle,
-  GrowingNumbers.PreviousPuzzle,
-  GrowingNumbers.SetMode,
-  GrowingNumbers.RevealNext,
-  GrowingNumbers.SequenceScrolled,
-  GrowingNumbers.SoundPlayed,
+  ClickedEarlyLearning,
+  EarlyLearning.Message,
+  ClickedStorybook,
+  Storybook.Message,
+  ClickedReadingLessons,
+  ReadingLessons.Message,
+  GrowingNumbers.Message,
   ShapeWorkshop.TapPiece,
   ShapeWorkshop.PieceFlightFinished,
   ShapeWorkshop.NextPuzzle,
@@ -653,6 +666,9 @@ const initialModel = (saved: Partial<PersistedSettings>): readonly [Model, Reado
       talkingClock: TalkingClock.init(),
       growingNumbers: GrowingNumbers.init,
       shapeWorkshop: ShapeWorkshop.init,
+      earlyLearning: EarlyLearning.init(),
+      storybook: Storybook.init,
+      readingLessons: ReadingLessons.init,
       settingsPanelWidth: 150,
       isDraggingSettings: false,
       settingsDragStartMouseX: 0,
@@ -662,7 +678,7 @@ const initialModel = (saved: Partial<PersistedSettings>): readonly [Model, Reado
       settingsOverlay: '',
       landingRandomToken: 0,
       landingOrder: isLandingOrder(saved.landingOrder)
-        ? [...saved.landingOrder, ...DEFAULT_LANDING_ORDER.slice(saved.landingOrder.length)]
+        ? normalizeLandingOrder(saved.landingOrder)
         : [...DEFAULT_LANDING_ORDER],
       landingHiddenGames: normalizeLandingHiddenGames(saved.landingHiddenGames),
       landingDragIndex: -1,
@@ -748,6 +764,31 @@ const updateTarot = (model: Model, message: Tarot.Message): readonly [Model, Rea
   if (model.page._tag !== 'PageTarot') return [model, []]
   const [next, commands] = Tarot.update(model.tarot, message, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch, lang: model.language })
   return [{ ...model, tarot: next }, commands]
+}
+
+const updateEarlyLearning = (
+  model: Model, message: EarlyLearning.Message,
+): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (message._tag === 'EarlyLearningSoundPlayed' || model.page._tag !== 'PageEarlyLearning' ||
+    message.room !== model.page.room || model.showSettings) return [model, []]
+  const [earlyLearning, commands] = EarlyLearning.update(model.earlyLearning, message, model.language, model.muted, {
+    rate: model.speechRate, pitch: model.speechPitch,
+  })
+  return [earlyLearning === model.earlyLearning ? model : { ...model, earlyLearning }, commands]
+}
+
+const updateStorybook = (model: Model, message: Storybook.Message): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (model.page._tag !== 'PageStorybook' || model.showSettings) return [model, []]
+  const [storybook, commands] = Storybook.update(model.storybook, message, model.language, model.muted, {
+    rate: model.speechRate, pitch: model.speechPitch,
+  })
+  return [storybook === model.storybook ? model : { ...model, storybook }, commands]
+}
+
+const updateReadingLessons = (model: Model, message: ReadingLessons.Message): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (model.page._tag !== 'PageReadingLessons' || (model.showSettings && message._tag !== 'ReadingLessonsSettled')) return [model, []]
+  const [readingLessons, commands] = ReadingLessons.update(model.readingLessons, message)
+  return [readingLessons === model.readingLessons ? model : { ...model, readingLessons }, commands]
 }
 
 const updatePicnicBasket = (
@@ -873,6 +914,7 @@ const updateGrowingNumbers = (
   model: Model,
   message: GrowingNumbers.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (model.growingNumbers.mode === 'garden' && (model.page._tag !== 'PageGrowingNumbers' || model.showSettings)) return [model, []]
   const [next, cmds] = GrowingNumbers.update(model.growingNumbers, message, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch })
   return [{ ...model, growingNumbers: next }, cmds]
 }
@@ -985,7 +1027,7 @@ const applyImportData = (model: Model, s: PersistedSettings): Model => {
       dragIndex: -1,
     },
     landingOrder: isLandingOrder(s.landingOrder)
-      ? [...s.landingOrder, ...DEFAULT_LANDING_ORDER.slice(s.landingOrder.length)]
+      ? normalizeLandingOrder(s.landingOrder)
       : model.landingOrder,
     landingHiddenGames: normalizeLandingHiddenGames(s.landingHiddenGames ?? model.landingHiddenGames),
     landingDragIndex: -1,
@@ -1153,6 +1195,13 @@ const _update = (
       TarotNextReading: msg => updateTarot(model, msg),
       TarotShuffleFinished: msg => updateTarot(model, msg),
       TarotFeedbackFinished: msg => updateTarot(model, msg),
+      ClickedEarlyLearning: ({ room }) => !EarlyLearningRoom.literals.includes(room) || (model.page._tag === 'PageEarlyLearning' && model.page.room === room)
+        ? [model, []] : [{ ...model, page: PageEarlyLearning({ room }) }, []],
+      EarlyLearningPicked: msg => updateEarlyLearning(model, msg),
+      EarlyLearningReady: msg => updateEarlyLearning(model, msg),
+      EarlyLearningNext: msg => updateEarlyLearning(model, msg),
+      EarlyLearningSwitched: msg => updateEarlyLearning(model, msg),
+      EarlyLearningSoundPlayed: () => [model, []],
       ClickedPicnicBasket: () => model.page._tag === 'PagePicnicBasket'
         ? [model, []] : updatePicnicBasket({ ...model, page: PagePicnicBasket() }, PicnicBasket.Entered(), introduction),
       PicnicBasketPickFood: msg => updatePicnicBasket(model, msg),
@@ -1256,6 +1305,22 @@ const _update = (
       ClickedMagneticBlocks: () => [{ ...model, page: PageMagneticBlocks() }, []],
       ClickedTalkingKeyboard: () => [{ ...model, page: PageTalkingKeyboard() }, []],
       ClickedTalkingClock: () => [{ ...model, page: PageTalkingClock() }, []],
+      ClickedStorybook: () => model.page._tag === 'PageStorybook' ? [model, []] : [{ ...model, page: PageStorybook() }, []],
+      StorybookOpened: msg => updateStorybook(model, msg),
+      StorybookClosed: msg => updateStorybook(model, msg),
+      StorybookTurned: msg => updateStorybook(model, msg),
+      StorybookReadAgain: msg => updateStorybook(model, msg),
+      StorybookSpeechHandled: msg => updateStorybook(model, msg),
+      ClickedReadingLessons: () => model.page._tag === 'PageReadingLessons' ? [model, []] : [{
+        ...model, page: PageReadingLessons(), readingLessons: ReadingLessons.enter(model.readingLessons),
+      }, []],
+      ReadingLessonsSelected: msg => updateReadingLessons(model, msg),
+      ReadingLessonsCollectionSelected: msg => updateReadingLessons(model, msg),
+      ReadingLessonsPointed: msg => updateReadingLessons(model, msg),
+      ReadingLessonsRetried: msg => updateReadingLessons(model, msg),
+      ReadingLessonsZoomToggled: msg => updateReadingLessons(model, msg),
+      ReadingLessonsGuideToggled: msg => updateReadingLessons(model, msg),
+      ReadingLessonsSettled: msg => updateReadingLessons(model, msg),
       ClickedGrowingNumbers: () => [{ ...model, page: PageGrowingNumbers() }, []],
       ClickedShapeWorkshop: () => [{ ...model, page: PageShapeWorkshop() }, []],
       GrowingNumbersChooseGrowth: (msg) => updateGrowingNumbers(model, msg),
@@ -1263,8 +1328,14 @@ const _update = (
       GrowingNumbersNextPuzzle: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersPreviousPuzzle: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersSetMode: (msg) => updateGrowingNumbers(model, msg),
+      GrowingNumbersRestart: msg => updateGrowingNumbers(model, msg),
       GrowingNumbersRevealNext: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersSequenceScrolled: (msg) => updateGrowingNumbers(model, msg),
+      GrowingNumbersSetGardenAmount: msg => updateGrowingNumbers(model, msg),
+      GrowingNumbersSetGardenTool: msg => updateGrowingNumbers(model, msg),
+      GrowingNumbersTendCrop: msg => updateGrowingNumbers(model, msg),
+      GrowingNumbersClearGarden: msg => updateGrowingNumbers(model, msg),
+      GrowingNumbersHearGardenTotal: msg => updateGrowingNumbers(model, msg),
       GrowingNumbersSoundPlayed: (msg) => updateGrowingNumbers(model, msg),
       ShapeWorkshopTapPiece: (msg) => updateShapeWorkshop(model, msg),
       ShapeWorkshopPieceFlightFinished: (msg) => updateShapeWorkshop(model, msg),
@@ -1550,8 +1621,21 @@ export const update = (
   const interruptedPicnic = model.page._tag === 'PagePicnicBasket' && (interruptedMatching.page._tag !== 'PagePicnicBasket' || matchingContextChanged)
     ? { ...interruptedMatching, picnicBasket: PicnicBasket.interrupt(interruptedMatching.picnicBasket) }
     : interruptedMatching
+  const leftStorybook = model.page._tag === 'PageStorybook' && interruptedPicnic.page._tag !== 'PageStorybook'
+  const storybookInterrupted = model.page._tag === 'PageStorybook' && (
+    leftStorybook || matchingContextChanged || (!model.showSettings && interruptedPicnic.showSettings)
+  )
   const activeGamesInterrupted = {
     ...interruptedPicnic,
+    storybook: storybookInterrupted ? {
+      ...interruptedPicnic.storybook,
+      shelfBook: leftStorybook ? null : interruptedPicnic.storybook.shelfBook,
+      revision: model.storybook.revision + 1,
+    } : interruptedPicnic.storybook,
+    earlyLearning: model.page._tag === 'PageEarlyLearning' &&
+      (interruptedPicnic.page._tag !== 'PageEarlyLearning' || interruptedPicnic.page.room !== model.page.room ||
+        (!model.showSettings && interruptedPicnic.showSettings))
+      ? EarlyLearning.interrupt(interruptedPicnic.earlyLearning, model.page.room) : interruptedPicnic.earlyLearning,
     characterLab: model.page._tag === 'PageCharacterLab' && interruptedPicnic.page._tag !== 'PageCharacterLab' ? CharacterLab.interrupt(interruptedPicnic.characterLab) : interruptedPicnic.characterLab,
     colorMixing: model.page._tag === 'PageColorMixing' && (interruptedPicnic.page._tag !== 'PageColorMixing' || matchingContextChanged) ? ColorMixing.interrupt(interruptedPicnic.colorMixing) : interruptedPicnic.colorMixing,
     sequenceWords: model.page._tag === 'PageSequenceWords' && (interruptedPicnic.page._tag !== 'PageSequenceWords' || matchingContextChanged) ? SequenceWords.interrupt(interruptedPicnic.sequenceWords) : interruptedPicnic.sequenceWords,
@@ -1591,6 +1675,10 @@ const pageTitle = (model: Model): string =>
     M.withReturnType<string>(),
     M.tagsExhaustive({
       PageLanding: () => t('pageTitleLanding', model.language),
+      PageEarlyLearning: ({ room }) => tf('pageTitleEarlyLearning', model.language,
+        t(earlyLearningRooms[room].title, model.language), t('appName', model.language)),
+      PageStorybook: () => t('pageTitleStorybook', model.language),
+      PageReadingLessons: () => t('pageTitleReadingLessons', model.language),
       PageCounter: () => t('pageTitleCounter', model.language),
       PageFindIt: () => t('pageTitleFindIt', model.language),
       PageBubbles: () => t('pageTitleBubbles', model.language),
@@ -1672,7 +1760,8 @@ export const view = (model: Model): Document => {
       [
           !isLanding
             ? h.div(
-              [h.Class('nav-bar')],
+              [h.Class('nav-bar' + (model.page._tag === 'PageStorybook' ? ' storybook-nav'
+                : model.page._tag === 'PageReadingLessons' ? ' reading-lessons-nav' : ''))],
               [
                 h.button(
                   [h.OnClick(ClickedLanding()), h.Class('back-btn')],
@@ -2238,6 +2327,9 @@ export const view = (model: Model): Document => {
         ]) : null,
           M.value(model.page).pipe(
             M.tagsExhaustive({
+              PageEarlyLearning: ({ room }) => EarlyLearning.view(model.earlyLearning, room, model.language, model.muted, model.showSettings),
+              PageStorybook: () => Storybook.view(model.storybook, model.language, model.muted),
+              PageReadingLessons: () => ReadingLessons.view(model.readingLessons, model.language),
               PageLanding: () => landingView([...model.landingOrder], model.landingHiddenGames, model.language, model.landingDragSource === 'landing' ? model.landingDragIndex : -1),
               PageCounter: () => Counter.view(model.counter, model.language),
               PageFindIt: () => FindIt.view(model.findIt, model.language),
@@ -2265,7 +2357,7 @@ export const view = (model: Model): Document => {
       PageMagneticBlocks: () => MagneticBlocks.view(model.magneticBlocks, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch, lang: model.language }),
       PageTalkingKeyboard: () => TalkingKeyboard.view(model.talkingKeyboard, model.language),
       PageTalkingClock: () => TalkingClock.view(model.talkingClock),
-      PageGrowingNumbers: () => GrowingNumbers.view(model.growingNumbers, model.language),
+      PageGrowingNumbers: () => GrowingNumbers.view(model.growingNumbers, model.language, model.muted),
       PageShapeWorkshop: () => ShapeWorkshop.view(model.shapeWorkshop, model.language),
     }),
           ),

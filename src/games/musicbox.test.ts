@@ -1242,6 +1242,44 @@ describe('MusicBox', () => {
     })
   })
 
+  describe('Nursery collection', () => {
+    it('switches between nursery, its smaller groups and Christmas without mixing the lists', () => {
+      const bear = Scene.role('button', { name: 'Nursery rhymes' })
+      const tree = Scene.role('button', { name: 'Christmas' })
+      const picker = Scene.label('Song collection')
+      Scene.scene(
+        { update: MusicBox.update, view: model => MusicBox.view(model) },
+        Scene.with(MusicBox.init()), Scene.Mount.resolveAll(...resolveMount),
+        Scene.click(bear),
+        Scene.expect(Scene.role('option', { name: 'Nursery rhymes (221)' })).toHaveAttr('selected', 'true'),
+        Scene.change(picker, 'animals'),
+        Scene.expect(bear).toHaveAttr('aria-pressed', 'true'),
+        Scene.expect(tree).toHaveAttr('aria-pressed', 'false'),
+        Scene.expect(Scene.role('option', { name: '🧤 Three Little Kittens' })).toHaveAttr('selected', 'true'),
+        Scene.click(tree),
+        Scene.expect(bear).toHaveAttr('aria-pressed', 'false'),
+        Scene.expect(tree).toHaveAttr('aria-pressed', 'true'),
+        Scene.expect(Scene.role('option', { name: '🛷 Jingle Bells' })).toHaveAttr('selected', 'true'),
+        Scene.Command.expectNone(),
+      )
+    })
+
+    it('skips over Christmas in both directions and respects hidden rhymes on repeat', () => {
+      Story.story(MusicBox.update, Story.with({ ...MusicBox.init(), selectedSong: 20 }),
+        Story.message(MusicBox.SetCollection({ value: 'nursery' })),
+        Story.message(MusicBox.ToggleSongVisibility({ index: 181 })),
+        Story.message(MusicBox.SkipSong()),
+        Story.model(model => { expect(model.selectedSong).toBe(182) }),
+        Story.message(MusicBox.PreviousSong()),
+        Story.model(model => {
+          expect(model.selectedSong).toBe(20)
+          expect(MusicBox.nextSongForRepeat({ ...model, repeatMode: 'loop' })).toBe(182)
+        }),
+        Story.Command.expectNone(),
+      )
+    })
+  })
+
   describe('Christmas collection', () => {
     const box = { update: MusicBox.update, view: (model: MusicBox.Model) => MusicBox.view(model) }
     const tree = Scene.role('button', { name: 'Christmas' })
@@ -1253,14 +1291,14 @@ describe('MusicBox', () => {
         Scene.expect(tree).toHaveAttr('aria-pressed', 'false'),
         Scene.click(tree),
         Scene.expect(tree).toHaveAttr('aria-pressed', 'true'),
-        Scene.expect(Scene.role('option', { name: '🎄 Christmas (160)' })).toHaveAttr('selected', 'true'),
+        Scene.expect(Scene.role('option', { name: 'Christmas (160)' })).toHaveAttr('selected', 'true'),
         Scene.expect(Scene.role('option', { name: '🛷 Jingle Bells' })).toHaveAttr('selected', 'true'),
         Scene.expect(Scene.role('group', { name: 'Lyrics' })).toExist(),
         Scene.change(picker, 'instrumental'),
         Scene.expect(Scene.role('group', { name: 'Melody notes' })).toExist(),
         Scene.expect(firstLine).toHaveText('G4  E4  C5  G4  E5  D5  C5  G4'),
         Scene.click(tree),
-        Scene.expect(Scene.role('option', { name: 'All songs (181)' })).toHaveAttr('selected', 'true'),
+        Scene.expect(Scene.role('option', { name: `All songs (${MusicBox.SONGS.length})` })).toHaveAttr('selected', 'true'),
         Scene.Command.expectNone(),
       )
     })

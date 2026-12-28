@@ -1,11 +1,48 @@
 import { Schema as S } from 'effect'
 import { carolTitles } from './games/musicboxSongs/christmas/titles'
+import { rhymeTitles } from './games/musicboxSongs/nursery/collections'
 
-const withCarols = <const T extends object>(language: Language, labels: T) =>
-  ({ ...labels, ...carolTitles(language) })
+import { earlyLearningDiscoveryTranslations } from './i18n/earlyLearningDiscovery'
+import { earlyLearningEverydayTranslations } from './i18n/earlyLearningEveryday'
+import { earlyLearningMathTranslations } from './i18n/earlyLearningMath'
+import { earlyLearningMoreTranslations } from './i18n/earlyLearningMore'
+import { earlyLearningPondTranslations } from './i18n/earlyLearningPond'
+import { earlyLearningRoomTranslations } from './i18n/earlyLearningRooms'
+import { earlyLearningTeddyTranslations } from './i18n/earlyLearningTeddy'
+import { earlyLearningTranslations } from './i18n/earlyLearning'
+import { earlyLearningWorkshopTranslations } from './i18n/earlyLearningWorkshop'
+import { growingNumbersV2Translations } from './i18n/growingNumbersV2'
+import { readingLessonsTranslations } from './i18n/readingLessons'
+import { storyBookCrowTranslations } from './i18n/storybookCrow'
+import { storyBookHareTranslations } from './i18n/storybookHare'
+import { storyBookLionTranslations } from './i18n/storybookLion'
+import { storyBookTranslations } from './i18n/storybook'
+import { storybookDictionary } from './i18n/storybookCollection'
+
+const activityLabels = <L extends Language>(language: L) => ({
+  ...earlyLearningDiscoveryTranslations[language],
+  ...earlyLearningEverydayTranslations[language],
+  ...earlyLearningMathTranslations[language],
+  ...earlyLearningMoreTranslations[language],
+  ...earlyLearningPondTranslations[language],
+  ...earlyLearningRoomTranslations[language],
+  ...earlyLearningTeddyTranslations[language],
+  ...earlyLearningTranslations[language],
+  ...earlyLearningWorkshopTranslations[language],
+  ...growingNumbersV2Translations[language],
+  ...readingLessonsTranslations[language],
+  ...storyBookCrowTranslations[language],
+  ...storyBookHareTranslations[language],
+  ...storyBookLionTranslations[language],
+  ...storyBookTranslations[language],
+  ...storybookDictionary(language),
+})
+
+const withSongTitles = <const T extends object>(language: Language, labels: T) =>
+  Object.assign({}, labels, carolTitles(language), rhymeTitles)
 
 export const translations = {
-  en: withCarols('en', {
+  en: withSongTitles('en', {
     characterLabTitle: "Character Lab",
     pageTitleCharacterLab: "Character Lab - FoldKid",
     characterLabPalette: "Choose a character",
@@ -542,6 +579,17 @@ export const translations = {
     musicBoxCollection: 'Song collection',
     musicBoxAllSongs: 'All songs',
     musicBoxNursery: 'Nursery rhymes',
+    musicBoxOriginals: 'First favourites',
+    musicBoxMotherGoose: 'Mother Goose',
+    musicBoxAnimals: 'Animal rhymes',
+    musicBoxPlayground: 'Playground songs',
+    musicBoxFingers: 'Finger plays',
+    musicBoxCradle: 'Lullabies',
+    musicBoxStorySongs: 'Story songs',
+    musicBoxComptines: 'French rhymes',
+    musicBoxKinderlieder: 'German rhymes',
+    musicBoxChants: 'Counting & chants',
+    musicBoxFamilySongs: 'Family sing-alongs',
     musicBoxChristmas: 'Christmas',
     musicBoxSingAlong: 'Sing-alongs',
     musicBoxFavourites: 'Festive favourites',
@@ -766,8 +814,9 @@ export const translations = {
     bslPlayAgain: 'Play Again',
     correct: 'Correct!',
     pageTitleBsl: 'BSL Fingerspelling - FoldKid',
+    ...activityLabels('en'),
   }),
-  zh: withCarols('zh', {
+  zh: withSongTitles('zh', {
     characterLabTitle: "汉字碰碰乐",
     pageTitleCharacterLab: "汉字碰碰乐 - 折纸娃",
     characterLabPalette: "选择字或部件",
@@ -1304,6 +1353,17 @@ export const translations = {
     musicBoxCollection: '歌曲分类',
     musicBoxAllSongs: '全部歌曲',
     musicBoxNursery: '儿歌',
+    musicBoxOriginals: '熟悉的儿歌',
+    musicBoxMotherGoose: '鹅妈妈童谣',
+    musicBoxAnimals: '动物儿歌',
+    musicBoxPlayground: '游戏歌',
+    musicBoxFingers: '手指谣',
+    musicBoxCradle: '摇篮曲',
+    musicBoxStorySongs: '故事歌',
+    musicBoxComptines: '法语儿歌',
+    musicBoxKinderlieder: '德语儿歌',
+    musicBoxChants: '数数与童谣',
+    musicBoxFamilySongs: '全家唱',
     musicBoxChristmas: '圣诞颂歌',
     musicBoxSingAlong: '跟唱',
     musicBoxFavourites: '节日精选',
@@ -1526,8 +1586,9 @@ export const translations = {
     bslPlayAgain: '再玩一次',
     correct: '对了！',
     pageTitleBsl: 'BSL 指拼 - 折纸娃',
+    ...activityLabels('zh'),
   }),
-  fr: withCarols('fr', {
+  fr: withSongTitles('fr', {
     characterLabTitle: "Labo des caractères",
     pageTitleCharacterLab: "Labo des caractères - PliEnfant",
     characterLabPalette: "Choisir un caractère",
@@ -2064,6 +2125,17 @@ export const translations = {
     musicBoxCollection: 'Recueil',
     musicBoxAllSongs: 'Toutes les chansons',
     musicBoxNursery: 'Comptines',
+    musicBoxOriginals: 'Premiers favoris',
+    musicBoxMotherGoose: 'Ma mère l’Oye',
+    musicBoxAnimals: 'Animaux',
+    musicBoxPlayground: 'Jeux chantés',
+    musicBoxFingers: 'Jeux de doigts',
+    musicBoxCradle: 'Berceuses',
+    musicBoxStorySongs: 'Histoires chantées',
+    musicBoxComptines: 'Comptines françaises',
+    musicBoxKinderlieder: 'Comptines allemandes',
+    musicBoxChants: 'Rimes et nombres',
+    musicBoxFamilySongs: 'En famille',
     musicBoxChristmas: 'Noël',
     musicBoxSingAlong: 'À chanter',
     musicBoxFavourites: 'Airs de fête',
@@ -2287,8 +2359,9 @@ export const translations = {
     bslPlayAgain: 'Rejouer',
     correct: 'Correct !',
     pageTitleBsl: 'Épellation BSL - PliEnfant',
+    ...activityLabels('fr'),
   }),
-  de: withCarols('de', {
+  de: withSongTitles('de', {
     characterLabTitle: "Zeichenlabor",
     pageTitleCharacterLab: "Zeichenlabor - FaltKind",
     characterLabPalette: "Zeichen auswählen",
@@ -2825,6 +2898,17 @@ export const translations = {
     musicBoxCollection: 'Liedersammlung',
     musicBoxAllSongs: 'Alle Lieder',
     musicBoxNursery: 'Kinderlieder',
+    musicBoxOriginals: 'Erste Lieblingslieder',
+    musicBoxMotherGoose: 'Mother Goose',
+    musicBoxAnimals: 'Tierlieder',
+    musicBoxPlayground: 'Spiellieder',
+    musicBoxFingers: 'Fingerspiele',
+    musicBoxCradle: 'Wiegenlieder',
+    musicBoxStorySongs: 'Geschichtenlieder',
+    musicBoxComptines: 'Französische Lieder',
+    musicBoxKinderlieder: 'Deutsche Kinderlieder',
+    musicBoxChants: 'Zählen und Reime',
+    musicBoxFamilySongs: 'Familienlieder',
     musicBoxChristmas: 'Weihnachten',
     musicBoxSingAlong: 'Zum Mitsingen',
     musicBoxFavourites: 'Festliche Favoriten',
@@ -3047,8 +3131,9 @@ export const translations = {
     bslPlayAgain: 'Nochmal',
     correct: 'Richtig!',
     pageTitleBsl: 'BSL Fingeralphabet - FaltKind',
+    ...activityLabels('de'),
   }),
-  fa: withCarols('fa', {
+  fa: withSongTitles('fa', {
     characterLabTitle: "آزمایشگاه نویسه‌ها",
     pageTitleCharacterLab: "آزمایشگاه نویسه‌ها - بچهاوری",
     characterLabPalette: "یک نویسه انتخاب کن",
@@ -3585,6 +3670,17 @@ export const translations = {
     musicBoxCollection: 'مجموعهٔ آهنگ‌ها',
     musicBoxAllSongs: 'همهٔ آهنگ‌ها',
     musicBoxNursery: 'ترانه‌های کودکانه',
+    musicBoxOriginals: 'آهنگ‌های آشنا',
+    musicBoxMotherGoose: 'مادر غازه',
+    musicBoxAnimals: 'شعر حیوانات',
+    musicBoxPlayground: 'ترانه‌های بازی',
+    musicBoxFingers: 'بازی با انگشتان',
+    musicBoxCradle: 'لالایی‌ها',
+    musicBoxStorySongs: 'داستان‌های آهنگین',
+    musicBoxComptines: 'ترانه‌های فرانسوی',
+    musicBoxKinderlieder: 'ترانه‌های آلمانی',
+    musicBoxChants: 'شمارش و شعر',
+    musicBoxFamilySongs: 'هم‌خوانی خانوادگی',
     musicBoxChristmas: 'کریسمس',
     musicBoxSingAlong: 'هم‌خوانی',
     musicBoxFavourites: 'محبوب‌های جشن',
@@ -3807,8 +3903,9 @@ export const translations = {
     bslPlayAgain: 'دوباره',
     correct: 'درست!',
     pageTitleBsl: 'هجی کردن با انگشت BSL - بچهاوری',
+    ...activityLabels('fa'),
   }),
-  ms: withCarols('ms', {
+  ms: withSongTitles('ms', {
     characterLabTitle: "Makmal Aksara",
     pageTitleCharacterLab: "Makmal Aksara - LipatBudak",
     characterLabPalette: "Pilih aksara",
@@ -4345,6 +4442,17 @@ export const translations = {
     musicBoxCollection: 'Koleksi lagu',
     musicBoxAllSongs: 'Semua lagu',
     musicBoxNursery: 'Lagu kanak-kanak',
+    musicBoxOriginals: 'Kegemaran awal',
+    musicBoxMotherGoose: 'Mother Goose',
+    musicBoxAnimals: 'Lagu haiwan',
+    musicBoxPlayground: 'Lagu permainan',
+    musicBoxFingers: 'Permainan jari',
+    musicBoxCradle: 'Lagu dodoi',
+    musicBoxStorySongs: 'Lagu cerita',
+    musicBoxComptines: 'Lagu Perancis',
+    musicBoxKinderlieder: 'Lagu Jerman',
+    musicBoxChants: 'Kiraan dan rima',
+    musicBoxFamilySongs: 'Nyanyian sekeluarga',
     musicBoxChristmas: 'Krismas',
     musicBoxSingAlong: 'Nyanyi bersama',
     musicBoxFavourites: 'Kegemaran perayaan',
@@ -4568,8 +4676,9 @@ export const translations = {
     bslPlayAgain: 'Main Lagi',
     correct: 'Betul!',
     pageTitleBsl: 'Ejaan Jari BSL - LipatBudak',
+    ...activityLabels('ms'),
   }),
-  'zh-HK': withCarols('zh-HK', {
+  'zh-HK': withSongTitles('zh-HK', {
     characterLabTitle: "漢字碰碰樂",
     pageTitleCharacterLab: "漢字碰碰樂 - 摺紙細路",
     characterLabPalette: "揀字或者部件",
@@ -5106,6 +5215,17 @@ export const translations = {
     musicBoxCollection: '歌曲分類',
     musicBoxAllSongs: '所有歌曲',
     musicBoxNursery: '兒歌',
+    musicBoxOriginals: '熟悉的兒歌',
+    musicBoxMotherGoose: '鵝媽媽童謠',
+    musicBoxAnimals: '動物兒歌',
+    musicBoxPlayground: '遊戲歌',
+    musicBoxFingers: '手指謠',
+    musicBoxCradle: '搖籃曲',
+    musicBoxStorySongs: '故事歌',
+    musicBoxComptines: '法語兒歌',
+    musicBoxKinderlieder: '德語兒歌',
+    musicBoxChants: '數數與童謠',
+    musicBoxFamilySongs: '全家唱',
     musicBoxChristmas: '聖誕頌歌',
     musicBoxSingAlong: '一起唱',
     musicBoxFavourites: '節日精選',
@@ -5328,8 +5448,9 @@ export const translations = {
     bslPlayAgain: '再玩過',
     correct: '啱咗！',
     pageTitleBsl: 'BSL 手指拼寫 - 摺紙細路',
+    ...activityLabels('zh-HK'),
   }),
-  ja: withCarols('ja', {
+  ja: withSongTitles('ja', {
     characterLabTitle: "漢字ラボ",
     pageTitleCharacterLab: "漢字ラボ - 折り紙っ子",
     characterLabPalette: "漢字や部品をえらぶ",
@@ -5866,6 +5987,17 @@ export const translations = {
     musicBoxCollection: '曲集',
     musicBoxAllSongs: 'すべての曲',
     musicBoxNursery: '童謡',
+    musicBoxOriginals: 'おなじみの歌',
+    musicBoxMotherGoose: 'マザーグース',
+    musicBoxAnimals: '動物の歌',
+    musicBoxPlayground: '遊び歌',
+    musicBoxFingers: '手遊び歌',
+    musicBoxCradle: '子守歌',
+    musicBoxStorySongs: '物語の歌',
+    musicBoxComptines: 'フランスの童謡',
+    musicBoxKinderlieder: 'ドイツの童謡',
+    musicBoxChants: '数え歌とことば遊び',
+    musicBoxFamilySongs: '家族で歌おう',
     musicBoxChristmas: 'クリスマス',
     musicBoxSingAlong: '一緒に歌おう',
     musicBoxFavourites: '人気の曲',
@@ -6088,6 +6220,7 @@ export const translations = {
     bslPlayAgain: 'もういちど',
     correct: 'せいかい！',
     pageTitleBsl: 'BSL 指文字 - 折り紙っ子',
+    ...activityLabels('ja'),
   }),
 } as const
 

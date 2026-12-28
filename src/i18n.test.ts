@@ -5,6 +5,22 @@ import * as i18n from './i18n'
 describe('i18n completeness', () => {
   const langKeys = Object.keys(i18n.translations) as Array<keyof typeof i18n.translations>
 
+  it('localizes the restored games, room headers and garden controls', () => {
+    for (const lang of langKeys) {
+      const titles = [
+        'earlyRoomPondTitle', 'earlyRoomWorkshopTitle', 'earlyRoomWoodlandTitle', 'earlyRoomTeddyTitle',
+        'earlyRoomStudioTitle', 'earlyRoomPairsTitle', 'storyBookTitle', 'readingLessonsTitle',
+      ] as const
+      const labels = titles.map(key => i18n.t(key, lang))
+      expect(new Set(labels).size).toBe(titles.length)
+      for (const label of labels) {
+        expect(label.trim()).not.toBe('')
+        expect(i18n.tf('pageTitleEarlyLearning', lang, label, i18n.t('appName', lang))).toContain(label)
+      }
+      expect(i18n.tf('growingGardenTotal', lang, '51')).toContain('51')
+    }
+  })
+
   it('every language has exactly the same keys', () => {
     const keysByLang = langKeys.map(lang => ({ lang, keys: new Set(Object.keys(i18n.translations[lang])) }))
     if (keysByLang.length < 2) return
@@ -28,6 +44,19 @@ describe('i18n completeness', () => {
           typeof val === 'string' || typeof val === 'function',
           `${lang}.${key} is ${typeof val}`,
         ).toBe(true)
+      }
+    }
+  })
+
+  it('names every new nursery rhyme and its collections in each locale', () => {
+    for (const lang of langKeys) {
+      const titles = Object.keys(i18n.translations[lang]).filter(k => k.startsWith('musicBoxRhyme_'))
+      expect(titles).toHaveLength(200)
+      expect(i18n.t('musicBoxRhyme_nurseryKittens', lang)).toBe('Three Little Kittens')
+      for (const key of ['musicBoxMotherGoose', 'musicBoxAnimals', 'musicBoxPlayground', 'musicBoxChants',
+        'musicBoxCradle', 'musicBoxComptines', 'musicBoxKinderlieder', 'musicBoxFingers', 'musicBoxFamilySongs',
+        'musicBoxOriginals', 'musicBoxStorySongs'] as const) {
+        expect(i18n.t(key, lang).trim()).not.toBe('')
       }
     }
   })
