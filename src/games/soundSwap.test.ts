@@ -14,7 +14,7 @@ describe('Sound Swap', () => {
     'slip flip flop flap flat flag',
     'stamp stomp stump slump clump clamp cramp crimp crisp',
     'ship chip', 'ship shop', 'ship shin',
-  ])('plays %s with exactly one selected tile changing per move', chain => {
+  ])('plays %s directly on one wheel per move', chain => {
     const words = chain.split(' ')
     const start = words[0]!
     const path = words.slice(1)
@@ -22,12 +22,10 @@ describe('Sound Swap', () => {
       ...path.flatMap((text, index) => {
         const from = wordFor(words[index]!)
         const slot = from.reels.findIndex(reel => reel.includes(text))
-        const revision = index * 2
+        const revision = index
         const final = index === path.length - 1
         return [
-          Story.message(Game.Selected({ slot, revision })),
-          Story.Command.resolveAll([play, heard(revision + 1)]),
-          Story.message(Game.Swapped({ slot, revision: revision + 1, text })),
+          Story.message(Game.Swapped({ slot, revision, text })),
           Story.model<Game.Model>(model => {
             expect(model.current).toBe(text)
             expect(model.moved).toBe(slot)
@@ -37,25 +35,25 @@ describe('Sound Swap', () => {
             expect(from.sounds[slot]).not.toBe(result.sounds[slot])
             expect(model.stars).toBe(Number(final))
           }),
-          ...(final ? [Story.Command.resolveAll([play, heard(revision + 2)],
-            [advance, Game.Advanced({ revision: revision + 2, sample: .2 })])] :
-            [Story.Command.resolveAll([play, heard(revision + 2)])]),
+          ...(final ? [Story.Command.resolveAll([play, heard(revision + 1)],
+            [advance, Game.Advanced({ revision: revision + 1, sample: .2 })])] :
+            [Story.Command.resolveAll([play, heard(revision + 1)])]),
         ]
       }),
       Story.Command.expectNone(),
     )
   })
 
-  it('requires a selected slot, accepts only a real replacement there, and keeps the word after winning', () => {
+  it('checks the released wheel, accepts only a legal replacement, and keeps the word after winning', () => {
     Story.story(update, Story.with(Game.init),
-      Story.message(Game.Swapped({ slot: 0, revision: 0, text: 'dot' })),
+      Story.message(Game.Swapped({ slot: 2, revision: 0, text: 'dot' })),
       Story.message(Game.Selected({ slot: 4, revision: 0 })),
       Story.message({ _tag: 'SoundSwapSelected', slot: .5, revision: 0 }),
       Story.model(model => expect(model).toBe(Game.init)),
       Story.message(Game.Selected({ slot: 0, revision: 0 })),
       Story.Command.expectExact(play),
       Story.Command.resolveAll([play, heard(1)]),
-      Story.message(Game.Swapped({ slot: 1, revision: 1, text: 'cat' })),
+      Story.message(Game.Swapped({ slot: 1, revision: 1, text: 'dot' })),
       Story.message(Game.Swapped({ slot: 0, revision: 1, text: 'zot' })),
       Story.message(Game.Swapped({ slot: 0, revision: 1, text: 'dog' })),
       Story.message(Game.Swapped({ slot: 0, revision: 0, text: 'dot' })),
@@ -128,7 +126,7 @@ describe('Sound Swap', () => {
     )
   })
 
-  it('offers native named controls and reveals choices only for the chosen sound', () => {
+  it('keeps native wheel controls accessible for stepping, hints and isolated sounds', () => {
     const button = (name: string) => Scene.role('button', { name })
     const sound = button('Hear the sound of sh')
     const swap = button('Swap to z')
@@ -140,15 +138,15 @@ describe('Sound Swap', () => {
       Scene.expect(swap).not.toExist(),
       Scene.click(button('Show a helpful swap')),
       Scene.expect(sound).toHaveAttr('aria-pressed', 'false'),
-      Scene.expect(swap).not.toExist(),
+      Scene.expect(sound).toHaveAttr('aria-keyshortcuts', 'ArrowUp ArrowDown'),
       Scene.click(sound),
-      Scene.expect(swap).toHaveAttr('data-hint', 'true'),
+      Scene.expect(swap).toHaveAttr('aria-description', 'Show a helpful swap'),
       Scene.Command.resolveAll([play, heard(1)]),
       Scene.expect(sound).toHaveAttr('aria-pressed', 'true'),
       Scene.expectAll(Scene.all.selector('[data-swap-cell]')).toHaveCount(3),
       Scene.click(swap),
       Scene.expect(Scene.role('status')).toContainText('You made zip!'),
-      Scene.expectAll(Scene.all.selector('.swap-arrive')).toHaveCount(1),
+      Scene.expect(button('Hear the sound of z')).toBeDisabled(),
       Scene.Command.resolveAll([play, heard(2)]),
       Scene.Command.resolveAll([advance, Game.Advanced({ revision: 3, sample: .5 })]),
       Scene.click(button('Sound out and blend zip')),

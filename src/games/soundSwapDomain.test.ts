@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newRoute, phones, route, vocabulary, vowels, type Word, wordFor } from './soundSwapDomain'
+import { newRoute, phones, route, vocabulary, vowels, wheelAt, wheelWords, type Word, wordFor } from './soundSwapDomain'
 import { fiveSoundWords, fourSoundWords } from './soundSwapLong'
 import { threeSoundWords } from './soundSwapThree'
 
@@ -54,6 +54,59 @@ describe('Sound Swap catalogue', () => {
           (part === other.parts[i] && word.sounds[i] === other.sounds[i]))) expected[slot]!.push(other.text)
       }
       expect(word.reels.map(reel => [...reel].sort()), word.text).toEqual(expected.map(reel => reel.sort()))
+    }
+  })
+})
+
+describe('Sound Swap wheels', () => {
+  it('puts the current word at zero and wraps in both directions through multiple turns', () => {
+    const wheel = wheelWords(wordFor('cot'), 0)
+    expect(wheel).toEqual(['cot', 'dot', 'got', 'hot', 'jot', 'lot', 'not', 'pot', 'rot', 'shot', 'tot', 'bot'])
+    for (const turns of [-5, -1, 0, 1, 5]) {
+      const start = turns * wheel.length
+      expect(wheelAt(wheel, start - 1)).toBe('bot')
+      expect(wheelAt(wheel, start)).toBe('cot')
+      expect(wheelAt(wheel, start + 1)).toBe('dot')
+    }
+  })
+
+  it('orders the actual graphemes, including when one is a prefix of another', () => {
+    expect(wheelWords(wordFor('cot'), 1)).toEqual(['cot', 'coat', 'coot', 'cut', 'cat', 'cart'])
+    expect(wheelAt(wheelWords(wordFor('ship'), 0), -1)).toBe('sip')
+    expect(wheelAt(wheelWords(wordFor('sip'), 0), 1)).toBe('ship')
+  })
+
+  it('moves only a hidden legal hint next to the current word without changing future spins', () => {
+    const word = wordFor('cot')
+    const original = [...word.reels[0]!]
+    const normal = wheelWords(word, 0)
+    expect(wheelWords(word, 0, 'shot')).toEqual(['cot', 'shot', ...normal.slice(1).filter(text => text !== 'shot')])
+    for (const hint of ['dot', 'bot', 'cot', 'cat', 'missing']) expect(wheelWords(word, 0, hint)).toEqual(normal)
+    expect(wheelWords(word, 0)).toEqual(normal)
+    expect(word.reels[0]).toEqual(original)
+  })
+
+  it('leaves locked or unavailable slots stationary and supports a single replacement', () => {
+    for (const slot of [0, -1, 4, .5, NaN]) {
+      const wheel = wheelWords(wordFor('frog'), slot, 'frock')
+      expect(wheel).toEqual(['frog'])
+      expect(wheelAt(wheel, -3)).toBe('frog')
+    }
+    const pair = wheelWords(wordFor('stamp'), 1, 'scamp')
+    expect(pair).toEqual(['stamp', 'scamp'])
+    expect(wheelAt(pair, -1)).toBe(wheelAt(pair, 1))
+  })
+
+  it('includes each available swap exactly once in circular alphabetic order across all sizes', () => {
+    for (const word of vocabulary) {
+      for (const [slot, reel] of word.reels.entries()) {
+        const wheel = wheelWords(word, slot)
+        expect(wheel[0]).toBe(word.text)
+        expect(wheel.slice(1).sort()).toEqual([...reel].sort())
+        const letters = wheel.map(text => wordFor(text).parts[slot]!)
+        const wraps = letters.filter((part, i) => part > wheelAt(letters, i + 1))
+        expect(wraps, word.text).toHaveLength(reel.length ? 1 : 0)
+      }
     }
   })
 })

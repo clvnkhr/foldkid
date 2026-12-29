@@ -6,7 +6,7 @@ import { m } from 'foldkit/message'
 import { t, tf, type Language } from '../i18n'
 import type { SpeechOptions } from '../speech'
 import { soundOut, type Listen } from './phonicsAudio'
-import { newRoute, route, vocabulary, vowels, wordFor } from './soundSwapDomain'
+import { newRoute, route, vocabulary, vowels, wheelAt, wheelWords, wordFor } from './soundSwapDomain'
 import { mountReels } from './soundSwapInput'
 
 export const Model = S.Struct({
@@ -99,8 +99,8 @@ export const update = (
         if (won || model.map || !Number.isInteger(slot) || !word.parts[slot]) return idle
         return play({ ...model, revision, selected: word.reels[slot]!.length ? slot : -1 }, slot)
       },
-      SoundSwapSwapped: ({ slot, text }) => slot === model.selected
-        ? move(text, slot, [...model.history.slice(-39), model.current]) : idle,
+      // A drag or step button selects and changes its own lane atomically.
+      SoundSwapSwapped: ({ slot, text }) => move(text, slot, [...model.history.slice(-39), model.current]),
       SoundSwapUndo: () => {
         const last = model.history.at(-1)
         if (!last) return idle
@@ -193,36 +193,45 @@ export const view = (model: Model, language: Language) => {
       : [icon('arrow')]),
   ])
   const cells = h.div([h.Class('swap-reels'), h.Attribute('data-count', String(size))], word.parts.map((part, slot) => {
-    const available = word.reels[slot]!.length > 0
-    const suggested = model.hint && word.reels[slot]!.includes(model.path[0]!)
-    return h.button([
-      ...button, h.Key('slot-' + slot), h.Attribute('data-swap-cell', String(slot)), h.AriaPressed(String(slot === selected)),
-      h.AriaLabel(word.parts.filter(p => p === part).length > 1
-        ? tf('soundSwapListen', language, part) + ' · ' + number.format(slot + 1)
-        : tf('soundSwapListen', language, part)), h.Disabled(won),
-      h.Attribute('aria-description', suggested ? t('soundSwapHint', language) : tf('soundSwapParts', language, number.format(slot + 1))),
+    const hint = model.hint ? model.path[0] : undefined
+    const wheel = wheelWords(word, slot, hint)
+    const available = wheel.length > 1
+    const position = number.format(slot + 1)
+    const step = (offset: number) => {
+      const text = wheelAt(wheel, offset)
+      const piece = wordFor(text).parts[slot]!
+      const suggested = hint === text
+      return h.button([
+        ...button, h.Disabled(won), h.Attribute('data-step', String(offset)),
+        h.AriaLabel(tf('soundSwapSwap', language, piece)),
+        ...(suggested ? [h.Attribute('data-hint', ''), h.Attribute('aria-description', t('soundSwapHint', language))] : []),
+        h.OnClick(Swapped({ revision, slot, text })),
+      ], suggested ? [h.span([h.AriaHidden(true)], ['⭐'])] : [icon('down')])
+    }
+    // Extra faces above and below the seam keep the cylinder continuous when it wraps.
+    const faces = available ? Array.from({ length: wheel.length + 4 }, (_, i) => i - 2) : [0]
+    return h.div([
+      h.Key('slot-' + slot), h.Class('swap-wheel'), h.Role('group'),
+      h.AriaLabel(tf('soundSwapParts', language, position)),
+      h.Attribute('data-swap-cell', String(slot)), h.Attribute('data-wheel', wheel.join(' ')),
       h.Attribute('data-vowel', String(vowels.includes(word.sounds[slot]!))),
-      h.OnClick(Selected({ revision, slot })),
     ], [
-      h.span([h.Key(part), h.Class(slot === model.moved ? 'swap-arrive' : ''), h.Attribute('lang', 'en'), h.Attribute('data-letters', String(part.length))], [part]),
-      suggested ? h.span([h.Class('swap-tip'), h.AriaHidden(true)], ['⭐']) : icon(available ? 'down' : 'lock'),
+      ...(available ? [step(-1)] : []),
+      h.button([
+        ...button, h.Disabled(won), h.Attribute('data-step', '0'),
+        h.AriaLabel(word.parts.filter(p => p === part).length > 1
+          ? tf('soundSwapListen', language, part) + ' · ' + position
+          : tf('soundSwapListen', language, part)),
+        ...(available ? [h.AriaPressed(String(slot === selected)), h.Attribute('aria-keyshortcuts', 'ArrowUp ArrowDown')] : []),
+        h.OnClick(Selected({ revision, slot })),
+      ], available ? [] : [icon('lock')]),
+      ...(available ? [step(1)] : []),
+      h.div([h.Class('swap-drum'), h.AriaHidden(true), h.Attribute('lang', 'en')], faces.map(i => {
+        const piece = wordFor(wheelAt(wheel, i)).parts[slot]!
+        return h.span([h.Style({ '--index': String(i) }), h.Attribute('data-letters', String(piece.length))], [piece])
+      })),
     ])
   }))
-  const tray = selected < 0
-    ? h.div([h.Class('swap-history'), h.AriaHidden(true)], [
-        ...model.history.slice(-2).flatMap(text => [h.span([], [text]), icon('arrow')]),
-        h.b([], [current]), ...(won ? [icon('check')] : [icon('arrow'), h.b([], [target])]),
-      ])
-    : h.div([h.Class('swap-tray'), h.Role('group'), h.AriaLabel(tf('soundSwapParts', language, number.format(selected + 1)))],
-      word.reels[selected]!.map(text => {
-        const piece = wordFor(text).parts[selected]!
-        const suggested = model.hint && text === model.path[0]
-        return h.button([
-          ...button, h.Key(text), h.Attribute('data-choice', text), h.Attribute('data-hint', String(suggested)),
-          h.AriaLabel(tf('soundSwapSwap', language, piece)),
-          ...(suggested ? [h.Attribute('aria-description', t('soundSwapHint', language))] : []), h.OnClick(Swapped({ revision, slot: selected, text })),
-        ], [h.span([h.Attribute('lang', 'en')], [piece]), ...(suggested ? [h.span([h.AriaHidden(true)], ['⭐'])] : [])])
-      }))
   const tools = h.div([h.Class('swap-tools')], [
     action('undo', t('soundSwapUndo', language), Undo({ revision }), !model.history.length || won),
     h.button([...button, h.AriaLabel(tf('soundSwapBlend', language, current)), h.OnClick(ListenTo({ revision, part: 'blend' }))], [
@@ -243,11 +252,10 @@ export const view = (model: Model, language: Language) => {
       top,
       h.div([
         h.Class('swap-machine'), h.Key(map ? 'map' : 'play'), h.Attribute('dir', 'ltr'), h.Attribute('data-swap-revision', String(revision)),
-        h.Attribute('data-selected', String(selected)), h.Attribute('data-phonics-audio', String(model.audio)),
+        h.Attribute('data-current', current), h.Attribute('data-moved', String(model.moved)), h.Attribute('data-phonics-audio', String(model.audio)),
         h.Attribute('aria-busy', String(won)), h.OnMount({ name: 'soundSwapReels', f: mount }),
       ], map ? library() : [
-        h.div([h.Class('swap-panel')], [screen, cells]),
-        h.div([h.Class('swap-panel')], [tools, tray]),
+        screen, cells, tools,
       ]),
       h.div([h.Role('status'), h.Attribute('aria-live', 'polite'), h.Class('swap-status')], [
         won ? tf('soundSwapWon', language, current) : current + ' · ' + tf('soundSwapGoal', language, target),

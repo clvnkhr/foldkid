@@ -112,8 +112,8 @@ describe('styles.css invariants', () => {
     expect(cssRule('.phoneme-page')).toContain('var(--safe-bottom)')
   })
 
-  it('reserves dragging for Sound Swap choices and keeps the picture picker scrollable', () => {
-    expect(cssRule('.swap-tray button')).toContain('touch-action: none')
+  it('reserves dragging for Sound Swap wheels and keeps the picture picker scrollable', () => {
+    expect(cssRule('.swap-wheel button')).toContain('touch-action: none')
     expect(cssRule('.swap-library, .swap-library *')).toContain('touch-action: pan-y')
     expect(cssRule('.swap-game button:focus-visible')).toContain('outline:')
   })

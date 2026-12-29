@@ -49,6 +49,29 @@ const indexWords = () => {
 const words: ReadonlyMap<string, Word> = indexWords()
 export const wordFor = (text: string): Word => words.get(text)!
 
+// Order by the letters on the reel: s precedes sh even though ship sorts before sip.
+export const wheelWords = (word: Word, slot: number, hint?: string): readonly string[] => {
+  const replacements = word.reels[slot]
+  if (!replacements?.length) return [word.text]
+  const sorted = [word.text, ...replacements].sort((a, b) => {
+    const left = wordFor(a).parts[slot]!
+    const right = wordFor(b).parts[slot]!
+    return left < right ? -1 : left > right ? 1 : 0
+  })
+  const current = sorted.indexOf(word.text)
+  const wheel = [...sorted.slice(current), ...sorted.slice(0, current)]
+  if (hint) {
+    const position = wheel.indexOf(hint)
+    if (position > 1 && position < wheel.length - 1) {
+      return [word.text, hint, ...wheel.slice(1, position), ...wheel.slice(position + 1)]
+    }
+  }
+  return wheel
+}
+
+export const wheelAt = (wheel: readonly string[], offset: number): string =>
+  wheel.at(offset % wheel.length)!
+
 // Breadth-first search keeps hints solvable even after the child takes a detour.
 const paths = (from: string, until?: string) => {
   const reached = new Map<string, string[]>([[from, []]])
