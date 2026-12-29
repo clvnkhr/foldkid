@@ -1,6 +1,8 @@
 import { ClickedLandingGame, ClickedRandomGame, LandingGameNameSpoken, LandingRandomChosen, SettingsDragMoved, SettingsDragStarted } from './message'
 import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot } from './message'
 import * as ColorMixing from './games/colorMixing'
+import * as PhonemeGarden from './games/phonemeGarden'
+import * as SoundSwap from './games/soundSwap'
 import * as SequenceWords from './games/sequenceWords'
 import * as Tarot from './games/tarot'
 import { Effect, Fiber, Option, Schema as S, Stream } from 'effect'
@@ -136,7 +138,7 @@ describe('landing catalogue migration', () => {
     { label: 'out-of-range', order: previousOrder.map((index, position) => position === 0 ? LANDING_GAME_COUNT : index) },
     { label: 'negative', order: previousOrder.map((index, position) => position === 0 ? -1 : index) },
     { label: 'fractional', order: previousOrder.map((index, position) => position === 0 ? 0.5 : index) },
-    { label: 'oversized', order: Array.from({ length: LANDING_GAME_COUNT + 1 }, (_, index) => index) },
+    { label: 'oversized', order: Array.from({ length: LANDING_GAME_COUNT + 2 }, (_, index) => index) },
   ]
 
   it('loads a historical reversed order and visibility without changing existing game indices', () => {
@@ -160,7 +162,7 @@ describe('landing catalogue migration', () => {
     expect(commands).toHaveLength(0)
   })
 
-  it.each([17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 33, 34])('appends all missing games to a complete historical catalogue of %s games', count => {
+  it.each([17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 33, 34, 35])('appends all missing games to a complete historical catalogue of %s games', count => {
     const order = Array.from({ length: count }, (_, index) => index).reverse()
     const hidden = Array.from({ length: count }, (_, index) => index === 2)
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: order, landingHiddenGames: hidden }))
@@ -178,7 +180,7 @@ describe('landing catalogue migration', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
 
     const [loaded] = Main.init()
-    expect(loaded.landingOrder).toEqual([32, 27, 12, 28, 29, 30, 31, ...original.slice(0, 27).filter(index => index !== 12), 33, 34])
+    expect(loaded.landingOrder).toEqual([32, 27, 12, 28, 29, 30, 31, ...original.slice(0, 27).filter(index => index !== 12), 33, 34, 35])
     expect(loaded.landingHiddenGames).toEqual(loaded.landingOrder.map((_, index) => index === 2 || index === 27))
 
     localStorage.clear()
@@ -191,7 +193,7 @@ describe('landing catalogue migration', () => {
     const order = Array.from({ length: 37 }, (_, index) => index).reverse()
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: order, landingHiddenGames: order.map(() => false) }))
     const [loaded] = Main.init()
-    expect(loaded.landingOrder).toEqual([30, 29, 28, 27, ...order.slice(10), 31, 32, 33, 34])
+    expect(loaded.landingOrder).toEqual([30, 29, 28, 27, ...order.slice(10), 31, 32, 33, 34, 35])
     expect(loaded.landingHiddenGames.every(hidden => !hidden)).toBe(true)
   })
 
@@ -3375,6 +3377,52 @@ describe('matching game speech context interruption', () => {
   })
 })
 
+
+describe('Phoneme Garden integration', () => {
+  it('preserves the page, forwards mute and rejects old picks when returning to play', () => {
+    const index = LANDING_GAMES.findIndex(game => game.title === 'phonemeGardenTitle')
+    Story.story(Main.update, Story.with({ ...createModel(), muted: true }),
+      Story.message(ClickedLandingGame({ index })),
+      Story.model(model => expect(model.page._tag).toBe('PagePhonemeGarden')),
+      Story.message(PhonemeGarden.Page({ direction: -1, revision: 0 })),
+      Story.message(PhonemeGarden.Picked({ slot: 5, revision: 1 })),
+      Story.Command.expectNone(),
+      Story.message(ClickedLanding()),
+      Story.message(PhonemeGarden.Picked({ slot: 3, revision: 3 })),
+      Story.message(ClickedLandingGame({ index })),
+      Story.message(PhonemeGarden.Picked({ slot: 4, revision: 2 })),
+      Story.model(model => expect(model.phonemeGarden).toMatchObject({ page: 6, slot: 5, revision: 3 })),
+      Story.Command.expectNone(),
+    )
+  })
+})
+
+describe('Sound Swap integration', () => {
+  it('uses the normal landing announcement, resumes the chain and ignores an old goal timer on return', () => {
+    const index = LANDING_GAMES.findIndex(game => game.title === 'soundSwapTitle')
+    const play = { name: 'SoundSwapPlay' }
+    const goal = { name: 'SoundSwapNextGoal' }
+    Story.story(Main.update, Story.with({ ...createModel(), muted: false }),
+      Story.message(ClickedLandingGame({ index })),
+      Story.Command.expectExact(resolveGameName[0]),
+      Story.Command.resolveAll(resolveGameName),
+      Story.model(model => expect(model.page._tag).toBe('PageSoundSwap')),
+      Story.message(SoundSwap.Selected({ slot: 0, revision: 0 })),
+      Story.Command.resolveAll([play, SoundSwap.Heard({ token: 1 })]),
+      Story.message(SoundSwap.Swapped({ slot: 0, revision: 1, text: 'dot' })),
+      Story.Command.expectExact(play, goal),
+      Story.Command.resolveAll([play, SoundSwap.Heard({ token: 2 })]),
+      Story.Command.resolveAll([goal, SoundSwap.Advanced({ revision: 1, sample: .1 })]),
+      Story.message(ClickedLanding()),
+      Story.message(SoundSwap.Selected({ slot: 1, revision: 3 })),
+      Story.message(ClickedLandingGame({ index })),
+      Story.Command.resolveAll(resolveGameName),
+      Story.message(SoundSwap.Advanced({ revision: 2, sample: .1 })),
+      Story.model(model => expect(model.soundSwap).toMatchObject({ current: 'dot', selected: -1, stars: 1, path: ['shot'] })),
+      Story.Command.expectNone(),
+    )
+  })
+})
 
 describe('home screen game announcements', () => {
   it('applies root voice settings to sign language letters and respects mute', async () => {

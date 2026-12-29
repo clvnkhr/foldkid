@@ -1,6 +1,6 @@
 import { ClickedLandingGame, ClickedRandomGame, LandingGameNameSpoken, LandingRandomChosen, ClickedCharacterLab } from './message'
-import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedEarlyLearning, ClickedStorybook, ClickedReadingLessons } from './message'
-import { PageColorMixing, PageSequenceWords, PageTarot, PageCharacterLab, PageEarlyLearning, PageStorybook, PageReadingLessons } from './route'
+import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedEarlyLearning, ClickedStorybook, ClickedReadingLessons, ClickedSoundSwap } from './message'
+import { PageColorMixing, PageSequenceWords, PageTarot, PageCharacterLab, PageEarlyLearning, PageStorybook, PageReadingLessons, PageSoundSwap } from './route'
 import * as ColorMixing from './games/colorMixing'
 import * as SequenceWords from './games/sequenceWords'
 import * as Tarot from './games/tarot'
@@ -22,6 +22,7 @@ import * as EarlyLearning from './games/earlyLearning'
 import { EarlyLearningRoom, earlyLearningRooms } from './games/earlyLearningCatalogue'
 import * as Storybook from './games/storybook'
 import * as ReadingLessons from './games/readingLessons'
+import * as SoundSwap from './games/soundSwap'
 import * as FindIt from './games/findit'
 import * as MusicBox from './games/musicbox'
 import * as Counter from './games/counter'
@@ -288,6 +289,7 @@ export const Model = S.Struct({
   earlyLearning: EarlyLearning.Model,
   storybook: Storybook.Model,
   readingLessons: ReadingLessons.Model,
+  soundSwap: SoundSwap.Model,
   settingsPanelWidth: S.Number,
   isDraggingSettings: S.Boolean,
   settingsDragStartMouseX: S.Number,
@@ -412,6 +414,8 @@ export const Message = S.Union([
   Storybook.Message,
   ClickedReadingLessons,
   ReadingLessons.Message,
+  ClickedSoundSwap,
+  SoundSwap.Message,
   GrowingNumbers.Message,
   ShapeWorkshop.TapPiece,
   ShapeWorkshop.PieceFlightFinished,
@@ -497,9 +501,7 @@ export const Message = S.Union([
   Memory.SetEmojiPackEnabled,
   Memory.BeginClosing,
   Memory.PreviewFinished,
-  PhonemeGarden.ClickedCard,
-  PhonemeGarden.ClickedExample,
-  PhonemeGarden.SoundPlayed,
+  PhonemeGarden.Message,
   SpeakerCalculator.ClickedClear,
   SpeakerCalculator.ClickedClearEntry,
   SpeakerCalculator.ClickedDelete,
@@ -669,6 +671,7 @@ const initialModel = (saved: Partial<PersistedSettings>): readonly [Model, Reado
       earlyLearning: EarlyLearning.init(),
       storybook: Storybook.init,
       readingLessons: ReadingLessons.init,
+      soundSwap: SoundSwap.init,
       settingsPanelWidth: 150,
       isDraggingSettings: false,
       settingsDragStartMouseX: 0,
@@ -785,6 +788,14 @@ const updateStorybook = (model: Model, message: Storybook.Message): readonly [Mo
   return [storybook === model.storybook ? model : { ...model, storybook }, commands]
 }
 
+const updateSoundSwap = (model: Model, message: SoundSwap.Message): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (model.page._tag !== 'PageSoundSwap' || model.showSettings) return [model, []]
+  const [soundSwap, commands] = SoundSwap.update(model.soundSwap, message, model.language, model.muted, {
+    rate: model.speechRate, pitch: model.speechPitch,
+  })
+  return [soundSwap === model.soundSwap ? model : { ...model, soundSwap }, commands]
+}
+
 const updateReadingLessons = (model: Model, message: ReadingLessons.Message): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   if (model.page._tag !== 'PageReadingLessons' || (model.showSettings && message._tag !== 'ReadingLessonsSettled')) return [model, []]
   const [readingLessons, commands] = ReadingLessons.update(model.readingLessons, message)
@@ -854,8 +865,11 @@ const updatePhonemeGarden = (
   model: Model,
   message: PhonemeGarden.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
-  const [next, cmds] = PhonemeGarden.update(model.phonemeGarden, message, model.muted, { rate: model.speechRate, pitch: model.speechPitch })
-  return [{ ...model, phonemeGarden: next }, cmds]
+  if (model.page._tag !== 'PagePhonemeGarden' || model.showSettings) return [model, []]
+  const [next, cmds] = PhonemeGarden.update(model.phonemeGarden, message, model.language, model.muted, {
+    rate: model.speechRate, pitch: model.speechPitch,
+  })
+  return [model.phonemeGarden === next ? model : { ...model, phonemeGarden: next }, cmds]
 }
 
 const updateWhackamole = (
@@ -1321,6 +1335,17 @@ const _update = (
       ReadingLessonsZoomToggled: msg => updateReadingLessons(model, msg),
       ReadingLessonsGuideToggled: msg => updateReadingLessons(model, msg),
       ReadingLessonsSettled: msg => updateReadingLessons(model, msg),
+      ClickedSoundSwap: () => model.page._tag === 'PageSoundSwap' ? [model, []] : [{ ...model, page: PageSoundSwap() }, []],
+      SoundSwapSelected: msg => updateSoundSwap(model, msg),
+      SoundSwapSwapped: msg => updateSoundSwap(model, msg),
+      SoundSwapHint: msg => updateSoundSwap(model, msg),
+      SoundSwapUndo: msg => updateSoundSwap(model, msg),
+      SoundSwapHeard: msg => updateSoundSwap(model, msg),
+      SoundSwapListen: msg => updateSoundSwap(model, msg),
+      SoundSwapAdvanced: msg => updateSoundSwap(model, msg),
+      SoundSwapMap: msg => updateSoundSwap(model, msg),
+      SoundSwapBrowse: msg => updateSoundSwap(model, msg),
+      SoundSwapStarted: msg => updateSoundSwap(model, msg),
       ClickedGrowingNumbers: () => [{ ...model, page: PageGrowingNumbers() }, []],
       ClickedShapeWorkshop: () => [{ ...model, page: PageShapeWorkshop() }, []],
       GrowingNumbersChooseGrowth: (msg) => updateGrowingNumbers(model, msg),
@@ -1457,9 +1482,13 @@ const _update = (
       MemorySetEmojiPackEnabled: (msg) => updateMemory(model, msg),
       MemoryBeginClosing: (msg) => updateMemory(model, msg),
       MemoryPreviewFinished: (msg) => updateMemory(model, msg),
-      PhonemeGardenClickedCard: (msg) => updatePhonemeGarden(model, msg),
-      PhonemeGardenClickedExample: (msg) => updatePhonemeGarden(model, msg),
-      PhonemeGardenSoundPlayed: (msg) => updatePhonemeGarden(model, msg),
+      PhonemeGardenPicked: msg => updatePhonemeGarden(model, msg),
+      PhonemeGardenListen: msg => updatePhonemeGarden(model, msg),
+      PhonemeGardenExample: msg => updatePhonemeGarden(model, msg),
+      PhonemeGardenMode: msg => updatePhonemeGarden(model, msg),
+      PhonemeGardenPage: msg => updatePhonemeGarden(model, msg),
+      PhonemeGardenNext: msg => updatePhonemeGarden(model, msg),
+      PhonemeGardenSoundPlayed: msg => updatePhonemeGarden(model, msg),
       ClickedClear: (msg) => updateSpeakerCalculator(model, msg),
       ClickedClearEntry: (msg) => updateSpeakerCalculator(model, msg),
       ClickedDelete: (msg) => updateSpeakerCalculator(model, msg),
@@ -1627,6 +1656,12 @@ export const update = (
   )
   const activeGamesInterrupted = {
     ...interruptedPicnic,
+    phonemeGarden: model.page._tag === 'PagePhonemeGarden' &&
+      (interruptedPicnic.page._tag !== 'PagePhonemeGarden' || matchingContextChanged || (!model.showSettings && interruptedPicnic.showSettings))
+      ? PhonemeGarden.interrupt(interruptedPicnic.phonemeGarden) : interruptedPicnic.phonemeGarden,
+    soundSwap: model.page._tag === 'PageSoundSwap' &&
+      (interruptedPicnic.page._tag !== 'PageSoundSwap' || matchingContextChanged || (!model.showSettings && interruptedPicnic.showSettings))
+      ? SoundSwap.interrupt(interruptedPicnic.soundSwap) : interruptedPicnic.soundSwap,
     storybook: storybookInterrupted ? {
       ...interruptedPicnic.storybook,
       shelfBook: leftStorybook ? null : interruptedPicnic.storybook.shelfBook,
@@ -1679,6 +1714,7 @@ const pageTitle = (model: Model): string =>
         t(earlyLearningRooms[room].title, model.language), t('appName', model.language)),
       PageStorybook: () => t('pageTitleStorybook', model.language),
       PageReadingLessons: () => t('pageTitleReadingLessons', model.language),
+      PageSoundSwap: () => t('pageTitleSoundSwap', model.language),
       PageCounter: () => t('pageTitleCounter', model.language),
       PageFindIt: () => t('pageTitleFindIt', model.language),
       PageBubbles: () => t('pageTitleBubbles', model.language),
@@ -2330,6 +2366,7 @@ export const view = (model: Model): Document => {
               PageEarlyLearning: ({ room }) => EarlyLearning.view(model.earlyLearning, room, model.language, model.muted, model.showSettings),
               PageStorybook: () => Storybook.view(model.storybook, model.language, model.muted),
               PageReadingLessons: () => ReadingLessons.view(model.readingLessons, model.language),
+              PageSoundSwap: () => SoundSwap.view(model.soundSwap, model.language),
               PageLanding: () => landingView([...model.landingOrder], model.landingHiddenGames, model.language, model.landingDragSource === 'landing' ? model.landingDragIndex : -1),
               PageCounter: () => Counter.view(model.counter, model.language),
               PageFindIt: () => FindIt.view(model.findIt, model.language),

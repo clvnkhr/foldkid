@@ -83,6 +83,56 @@ describe('local speech clips', () => {
     expect((await clips.get('11', 'zh', 1))?.bytes).toEqual((await clips.get('十一', 'zh', 1))!.bytes)
     for (const text of ['01', '-0', '1.0', '1 + 2', '10%']) expect(await clips.get(text, 'en', 1)).toBeUndefined()
   })
+  it('refreshes a retired pack once for concurrent taps and uses the new offsets and speed', async () => {
+    const { fetch } = setup()
+    const current = 'fedcba0987654321.bin'
+    const index = 'clips.json?v=0123456789abcdef'
+    const clips = createVoiceClips('/test/', index)
+    fetch.mockResolvedValueOnce(Response.json(manifest()))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(Response.json({
+        pages: [current], rate: 1,
+        clips: [['en', 'one', 0, 2, 2], ['zh', '一衣医', 0, 4, 2, 'yī']],
+      }))
+      .mockResolvedValueOnce(pack([0, 0, 12, 13, 14, 15]))
+    const [one, yi] = await Promise.all([clips.get('1', 'en', 1), clips.get('一', 'zh', 1)])
+    expect(new Uint8Array(one!.bytes)).toEqual(new Uint8Array([12, 13]))
+    expect(one?.speed).toBe(1)
+    expect(new Uint8Array(yi!.bytes)).toEqual(new Uint8Array([14, 15]))
+    expect(yi?.reading).toBe('yī')
+    expect((await clips.get('医', 'zh', 1))?.bytes).toEqual(yi?.bytes)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([index, filename, 'clips.json?latest', current].map(name => '/test/' + name))
+    expect(fetch).toHaveBeenCalledWith('/test/clips.json?latest', expect.objectContaining({ cache: 'reload' }))
+  })
+  it('limits a missing recording to one index refresh and leaves unrelated HTTP failures alone', async () => {
+    const { fetch, clips } = setup()
+    await clips.prepare()
+    fetch.mockResolvedValueOnce(new Response(null, { status: 503 }))
+    await expect(clips.get('one', 'en', 1)).rejects.toThrow('HTTP 503')
+    expect(fetch).toHaveBeenCalledTimes(2)
+    fetch.mockResolvedValueOnce(new Response(null, { status: 410 }))
+      .mockResolvedValueOnce(Response.json({ ...manifest(), pages: ['abcdef0123456789.bin'] }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    await expect(clips.get('one', 'en', 1)).rejects.toThrow('HTTP 404')
+    expect(fetch).toHaveBeenCalledTimes(5)
+  })
+  it('does not start a new download after release during a missing-pack lookup', async () => {
+    const { fetch, clips } = setup()
+    await clips.prepare()
+    let finish!: (response: Response) => void
+    fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const stale = clips.get('one', 'en', 1)
+    await Promise.resolve()
+    clips.release()
+    await clips.prepare()
+    finish(new Response(null, { status: 404 }))
+    await expect(stale).rejects.toThrow('HTTP 404')
+    expect(fetch).toHaveBeenCalledTimes(3)
+    const another = clips.get('one', 'en', 1)
+    clips.release()
+    await expect(another).resolves.toBeUndefined()
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
   it('can retry a broken index and a truncated pack without reusing failed requests', async () => {
     const { fetch, clips } = setup()
     fetch.mockResolvedValueOnce(Response.json({ ...manifest(), pages: ['../bad.bin'] }))

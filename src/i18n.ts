@@ -13,6 +13,8 @@ import { earlyLearningTranslations } from './i18n/earlyLearning'
 import { earlyLearningWorkshopTranslations } from './i18n/earlyLearningWorkshop'
 import { growingNumbersV2Translations } from './i18n/growingNumbersV2'
 import { readingLessonsTranslations } from './i18n/readingLessons'
+import { gardenTranslations } from './i18n/phonemeGarden'
+import { soundSwapTranslations } from './i18n/soundSwap'
 import { storyBookCrowTranslations } from './i18n/storybookCrow'
 import { storyBookHareTranslations } from './i18n/storybookHare'
 import { storyBookLionTranslations } from './i18n/storybookLion'
@@ -36,6 +38,8 @@ const activityLabels = <L extends Language>(language: L) => ({
   ...storyBookLionTranslations[language],
   ...storyBookTranslations[language],
   ...storybookDictionary(language),
+  ...gardenTranslations[language],
+  ...soundSwapTranslations[language],
 })
 
 const withSongTitles = <const T extends object>(language: Language, labels: T) =>

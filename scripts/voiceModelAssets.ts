@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join } from 'node:path'
@@ -12,6 +13,11 @@ const contentTypes: Record<string, string> = {
 }
 const assetDirectory = 'voice-model/int8-v3/'
 
+// The page can load before its new service worker takes control. Both the page
+// and the offline preload must request the index for this exact set of packs.
+export const voiceIndexUrl = (name: string, revision: string): string =>
+  name === assetDirectory + 'clips.json' ? name + '?v=' + revision.slice(0, 16) : name
+
 /** Serve or emit the voice files only for the preview and Pages builds. */
 export const voiceModelAssets = (): Plugin => {
   let config: ResolvedConfig
@@ -23,6 +29,13 @@ export const voiceModelAssets = (): Plugin => {
 
   return {
     name: 'foldkid-voice-model-assets',
+    async config({ root }, { command }) {
+      if (command !== 'build') return
+      const bytes = await readFile(join(root ?? process.cwd(), '.voice-model-assets', 'prepared', 'clips.json'))
+      const revision = createHash('sha256').update(bytes).digest('hex')
+      const name = voiceIndexUrl(assetDirectory + 'clips.json', revision).slice(assetDirectory.length)
+      return { define: { 'import.meta.env.VOICE_CLIP_INDEX': JSON.stringify(name) } }
+    },
     configResolved(resolved) { config = resolved },
     async buildStart() {
       const index = JSON.parse(await readFile(source('clips.json'), 'utf8')) as { pages: string[] }

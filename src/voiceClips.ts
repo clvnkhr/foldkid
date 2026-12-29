@@ -12,10 +12,14 @@ interface ClipIndex {
   readonly rate: number
 }
 
-export const createVoiceClips = (base: string) => {
+class RetiredPack extends Error {}
+const refreshedIndex = 'clips.json?latest'
+
+export const createVoiceClips = (base: string, indexName = 'clips.json') => {
   const pages = new Map<string, Promise<ArrayBuffer>>()
   const downloads = new Set<AbortController>()
   let index: ReturnType<typeof loadIndex> | undefined
+  let generation = 0
 
   const fetchAsset = async (name: string): Promise<ArrayBuffer> => {
     const controller = new AbortController()
@@ -26,7 +30,12 @@ export const createVoiceClips = (base: string) => {
     }, 8000)
     try {
       traceVoice('clips.fetch', name)
-      const response = await fetch(base + name, { signal: controller.signal })
+      const response = await fetch(base + name, {
+        signal: controller.signal, cache: name === refreshedIndex ? 'reload' : 'default',
+      })
+      if (name.endsWith('.bin') && (response.status === 404 || response.status === 410)) {
+        throw new RetiredPack(`${name} HTTP ${response.status}`)
+      }
       if (!response.ok) throw new Error(`${name} HTTP ${response.status}`)
       return await response.arrayBuffer()
     } finally {
@@ -34,8 +43,8 @@ export const createVoiceClips = (base: string) => {
       downloads.delete(controller)
     }
   }
-  const loadIndex = async () => {
-    const data: ClipIndex = JSON.parse(new TextDecoder().decode(await fetchAsset('clips.json')))
+  const loadIndex = async (name: string) => {
+    const data: ClipIndex = JSON.parse(new TextDecoder().decode(await fetchAsset(name)))
     if (!(Number.isFinite(data.rate) && data.rate > 0)) throw new Error('Invalid voice clip rate')
     const byText = { en: new Map<string, Clip>(), zh: new Map<string, Clip>() }
     for (const clip of data.clips) {
@@ -53,9 +62,8 @@ export const createVoiceClips = (base: string) => {
     traceVoice('clips.ready', `en=${byText.en.size} zh=${byText.zh.size}`)
     return { ...data, byText }
   }
-  const prepare = () => {
-    if (index) return index
-    const loading = loadIndex()
+  const startIndex = (name: string) => {
+    const loading = loadIndex(name)
     index = loading
     void loading.catch(error => {
       if (index !== loading) return
@@ -64,6 +72,7 @@ export const createVoiceClips = (base: string) => {
     })
     return loading
   }
+  const prepare = () => index ?? startIndex(indexName)
 
   const read = async (data: ClipIndex, clip: Clip): Promise<ArrayBuffer> => {
     const [, , page, offset, length] = clip
@@ -90,8 +99,12 @@ export const createVoiceClips = (base: string) => {
       throw error
     }
   }
-  const get = async (text: string, language: ModelSpeechLanguage, rate: number): Promise<VoiceClip | undefined> => {
-    const data = await prepare()
+  const lookupClip = async (
+    loading: ReturnType<typeof loadIndex>, text: string, language: ModelSpeechLanguage, rate: number,
+  ): Promise<VoiceClip | undefined> => {
+    const session = generation
+    const data = await loading
+    if (session !== generation) return
     const speed = rate / data.rate
     const lookup = data.byText[language]
     // Calculator, handwriting and blocks send digits. Share the Counter
@@ -105,7 +118,24 @@ export const createVoiceClips = (base: string) => {
     traceVoice('clip', `${clip[5] ?? language + ' “' + text + '”'} ${bytes.byteLength} B`)
     return { bytes, reading: clip[5], speed }
   }
+  const get = async (text: string, language: ModelSpeechLanguage, rate: number): Promise<VoiceClip | undefined> => {
+    const session = generation
+    const loading = prepare()
+    try {
+      return await lookupClip(loading, text, language, rate)
+    } catch (error) {
+      if (!(error instanceof RetiredPack) || generation !== session || !index) throw error
+      // An open tab may outlive its deployment. Share one refresh across taps
+      // and look the phrase up again, since page numbers and offsets can move.
+      if (index === loading) {
+        traceVoice('clips.refresh', error.message)
+        startIndex(refreshedIndex)
+      }
+      return lookupClip(index, text, language, rate)
+    }
+  }
   const release = (): void => {
+    generation++
     index = undefined
     pages.clear()
     for (const download of downloads) download.abort()

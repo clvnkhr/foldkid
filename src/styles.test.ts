@@ -106,6 +106,18 @@ const cssRule = (selector: string, source = styles): string => {
 }
 
 describe('styles.css invariants', () => {
+  it('keeps the six garden flowers visible and focusable without a scrolling card list', () => {
+    expect(cssRule('.phoneme-bed')).toContain('repeat(2,1fr) / repeat(3,1fr)')
+    expect(cssRule('.phoneme-game button:focus-visible')).toContain('outline:')
+    expect(cssRule('.phoneme-page')).toContain('var(--safe-bottom)')
+  })
+
+  it('reserves dragging for Sound Swap choices and keeps the picture picker scrollable', () => {
+    expect(cssRule('.swap-tray button')).toContain('touch-action: none')
+    expect(cssRule('.swap-library, .swap-library *')).toContain('touch-action: pan-y')
+    expect(cssRule('.swap-game button:focus-visible')).toContain('outline:')
+  })
+
   it('keeps playroom drags inside the stage and feedback clear of touch targets', () => {
     expect(cssRule('.early-learning-stage [data-early-drag]')).toContain('touch-action: none')
     expect(cssRule('.early-learning-stage [data-early-moving]')).toContain('pointer-events: none')

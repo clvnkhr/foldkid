@@ -14,14 +14,18 @@ let offlineCritical;
 let offlinePreload;
 
 const ownedCaches = async () => typeof caches === 'undefined' ? [] : (await caches.keys()).filter(name => name.startsWith(offlinePrefix));
-const cachedIn = async (name, request) => {
-  try { return await (await caches.open(name)).match(request); } catch { return undefined; }
+const cachedIn = async (name, request, options) => {
+  try { return await (await caches.open(name)).match(request, options); } catch { return undefined; }
 };
 const previousResponse = async request => {
   try {
+    // Only the installed index may use an older catalogue, and only after the
+    // network failed. A newer page passing through an old worker needs its own URL.
+    const url = typeof request === 'string' ? request : request.url;
+    const indexFallback = offlineUrls.has(url) && url.startsWith(offlineRoot + 'voice-model/int8-v3/clips.json?v=');
     const names = (await ownedCaches()).filter(name => name !== offlineCache).reverse();
     for (const name of names) {
-      const response = await cachedIn(name, request);
+      const response = await cachedIn(name, request, { ignoreSearch: indexFallback });
       if (response) return response;
     }
   } catch { /* Browser storage can be unavailable even when service workers are supported. */ }
@@ -171,8 +175,11 @@ self.addEventListener('fetch', event => {
     event.respondWith(offlineNavigationResponse(request));
   } else if (offlineUrls.has(url.href)) {
     event.respondWith(offlineAssetResponse(request));
-  } else if (url.pathname.startsWith(`${FOLDKID_OFFLINE.base}assets/`) && /\.(?:css|js)$/.test(url.pathname)) {
-    // A page from the previous build can still request its original hashed lazy chunk.
+  } else if (
+    (url.pathname.startsWith(`${FOLDKID_OFFLINE.base}assets/`) && /\.(?:css|js)$/.test(url.pathname)) ||
+    /^voice-model\/int8-v3\/(?:[a-f0-9]{16}\.bin|clips\.json\?v=[a-f0-9]{16})$/.test(url.href.slice(offlineRoot.length))
+  ) {
+    // An open page can still reference its original lazy chunks and indexed speech packs after clients.claim().
     event.respondWith(previousResponse(request).then(response => response || fetch(request)));
   }
 });

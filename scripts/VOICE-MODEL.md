@@ -18,6 +18,8 @@ If a recording is missing or unusable, the local worker synthesizes the entire E
 
 The service worker preloads speech files in the background on localhost or HTTPS. Wait for the initial preload before going offline. The plain HTTP phone preview over Wi-Fi and the development server require network access to the computer.
 
+Each production build requests `clips.json?v=…` using the hash of its recording list. Open games can keep using the previous release’s cached packs during an update. If a pack returns HTTP 404 or 410, `clips.refresh` in the voice log marks a fresh lookup of the entire phrase in the latest index. Concurrent taps share that refresh. If a device goes offline before the new index arrives, the worker can still serve the previous index and its cached recordings.
+
 Turn on **Settings → Sound → Voice log** to show four recent events. The log starts off. The app remembers the switch across launches, so you can turn it on and reload to trace startup. Tap **Voice log** to see up to 160 timestamped events, newest first. A warning badge marks the most recent failure and the expanded panel keeps it visible even after a successful fallback. Events stay in memory on that device. Switching the log off stops collection and discards its history.
 
 - `warmAudio`, `ctx.state`, `ctx.resuming` and `ctx.resume` track audio activation. A persistent `suspended` or `interrupted` state indicates that the browser has not resumed playback.

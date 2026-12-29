@@ -21,6 +21,24 @@ describe('i18n completeness', () => {
     }
   })
 
+  it('formats garden pages, success and the two th sounds in every language', () => {
+    for (const lang of langKeys) {
+      expect(i18n.tf('gardenPage', lang, '2', '7')).toMatch(/2.+7/)
+      expect(i18n.tf('gardenMatch', lang, 'ship')).toContain('ship')
+      expect(i18n.t('gardenVoiced', lang)).not.toBe(i18n.t('gardenUnvoiced', lang))
+    }
+  })
+
+  it('labels Sound Swap in every locale and preserves English lesson content', () => {
+    for (const lang of langKeys) {
+      expect(i18n.t('pageTitleSoundSwap', lang)).toContain(i18n.t('soundSwapTitle', lang))
+      const n = new Intl.NumberFormat(lang).format(5)
+      expect(i18n.tf('soundSwapCount', lang, n)).toContain(n)
+      expect(i18n.tf('soundSwapSwap', lang, 'sh')).toContain('sh')
+      expect(i18n.tf('soundSwapBlend', lang, 'ship')).toContain('ship')
+    }
+  })
+
   it('every language has exactly the same keys', () => {
     const keysByLang = langKeys.map(lang => ({ lang, keys: new Set(Object.keys(i18n.translations[lang])) }))
     if (keysByLang.length < 2) return

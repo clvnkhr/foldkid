@@ -3,7 +3,7 @@ import { createVoiceClips } from './voiceClips'
 
 type Language = 'en' | 'zh'
 const assetPath = `${import.meta.env.BASE_URL}voice-model/int8-v3/`
-export const voiceClips = /* @__PURE__ */ createVoiceClips(assetPath)
+export const voiceClips = /* @__PURE__ */ createVoiceClips(assetPath, import.meta.env.VOICE_CLIP_INDEX)
 
 type Reply =
   | { readonly type: 'trace'; readonly event: string; readonly detail: string }

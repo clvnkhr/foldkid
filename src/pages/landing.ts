@@ -1,4 +1,4 @@
-import { ClickedEarlyLearning, ClickedStorybook, ClickedReadingLessons, ClickedLandingGame, ClickedRandomGame, ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedCharacterLab } from '../message'
+import { ClickedEarlyLearning, ClickedStorybook, ClickedReadingLessons, ClickedSoundSwap, ClickedLandingGame, ClickedRandomGame, ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedCharacterLab } from '../message'
 import { html } from 'foldkit/html'
 
 import { ClickedAudioTest, ClickedBsl, ClickedBubbles, ClickedBubbles3d, ClickedHandwriting, ClickedChineseHandwriting, ClickedDotShapes, ClickedShapeMatch, ClickedPicnicBasket, ClickedCounter, ClickedDraw, ClickedFindIt, ClickedGrowingNumbers, ClickedMagneticBlocks, ClickedMemory, ClickedMusicBox, ClickedPhonemeGarden, ClickedRps, ClickedShapeWorkshop, ClickedSpeakerCalculator, ClickedTalkingClock, ClickedTalkingKeyboard, ClickedWhackamole, ClickedPattern, LandingDragEnded, LandingDragStarted, LandingDroppedOn } from '../message'
@@ -36,6 +36,7 @@ type NavigationMessage = ReturnType<typeof ClickedCounter>
   | ReturnType<typeof ClickedEarlyLearning>
   | ReturnType<typeof ClickedStorybook>
   | ReturnType<typeof ClickedReadingLessons>
+  | ReturnType<typeof ClickedSoundSwap>
 type Message = ReturnType<typeof ClickedLandingGame>
   | ReturnType<typeof ClickedAudioTest>
   | ReturnType<typeof ClickedRandomGame>
@@ -84,6 +85,7 @@ export const LANDING_GAMES: readonly LandingGame[] = [
   })),
   { msg: ClickedStorybook, title: 'storyBookTitle', emoji: '📚' },
   { msg: ClickedReadingLessons, title: 'readingLessonsTitle', emoji: '📖' },
+  { msg: ClickedSoundSwap, title: 'soundSwapTitle', emoji: '🦜' },
 ]
 
 export const LANDING_GAME_COUNT = LANDING_GAMES.length

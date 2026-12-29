@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm'
 import { build } from 'vite'
 import { describe, expect, it, vi } from 'vitest'
 import { buildOfflineManifest, offlineAssets, offlineWorkerSource, runtimePublicAssets, type OfflineManifest } from '../scripts/offlineAssets'
+import { gardens } from './games/phonemeGardenCatalogue'
 import { TAROT_CARDS } from './games/tarotDomain'
 
 const worker = await readFile(join(process.cwd(), 'scripts/offline-worker.js'), 'utf8')
@@ -25,7 +26,13 @@ const harness = (data = manifest('one'), options: { fetch?: (request: Request | 
     let store = stores.get(name)
     if (!store) { store = new Map(); stores.set(name, store) }
     return {
-      match: async (request: Request | string) => store.get(key(request))?.clone(),
+      match: async (request: Request | string, options?: CacheQueryOptions) => {
+        const url = key(request)
+        const match = options?.ignoreSearch
+          ? [...store.keys()].find(candidate => candidate.split('?')[0] === url.split('?')[0])
+          : url
+        return match ? store.get(match)?.clone() : undefined
+      },
       put: async (request: Request | string, response: Response) => { store.set(key(request), response.clone()) },
     }
   }
@@ -76,6 +83,28 @@ describe('production offline assets build', () => {
     expect(manifest.assets.filter(asset => !asset.critical)).toHaveLength(3)
   })
 
+  it('keeps an old worker from serving a cached clip index to a newer build', async () => {
+    const fileName = 'voice-model/int8-v3/clips.json'
+    const release = (source: string) => buildOfflineManifest('/foldkid/', [
+      { fileName: 'index.html', source: 'game' }, { fileName, source },
+    ], worker)
+    const previous = release('old index')
+    const current = release('current index')
+    const asset = current.assets.find(entry => entry.url.includes(fileName))!
+    expect(asset.url).toBe('/foldkid/' + fileName + '?v=' + asset.revision.slice(0, 16))
+    const request = new Request(origin + asset.url)
+    const oldWorker = harness(previous)
+    await oldWorker.lifecycle('message', { data: { type: 'FOLDKID_PRELOAD' } })
+    oldWorker.fetch.mockClear().mockResolvedValueOnce(new Response('current index'))
+    expect(await (await oldWorker.request(request))?.text()).toBe('current index')
+    expect(oldWorker.fetch).toHaveBeenCalledWith(request)
+    const newWorker = harness(current)
+    await newWorker.lifecycle('message', { data: { type: 'FOLDKID_PRELOAD' } })
+    newWorker.fetch.mockClear().mockRejectedValue(new Error('Offline'))
+    expect(await (await newWorker.request(request))?.text()).toBe('network:' + request.url)
+    expect(newWorker.fetch).not.toHaveBeenCalled()
+  })
+
   it('emits a worker containing all 78 illustrations, the shell, styles and a lazy game chunk', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'foldkid-offline-build-')))
     try {
@@ -102,9 +131,13 @@ describe('production offline assets build', () => {
       const built = output.output.map(file => file.fileName)
       expect(built.some(path => /\.keras$|\.ogg$|\.DS_Store$/.test(path))).toBe(false)
       expect(built).toContain('audio/phonemes/ATTRIBUTION.md')
-      const phonemes = built.filter(path => path.endsWith('.m4a'))
-      expect(phonemes.length).toBeGreaterThan(0)
-      for (const path of phonemes) expect(urls).toContain('/foldkid/' + path)
+      expect(built.some(path => path.startsWith('audio/phonemes/') && path.endsWith('.m4a'))).toBe(false)
+      expect(urls).toContain('/foldkid/phoneme-garden/meadow.svg')
+      const phones = new Set(gardens.flat().map(flower => flower.phone))
+      for (const phone of phones) {
+        const dir = ['aw', 'voiced-th'].includes(phone) ? 'phoneme-garden' : 'sound-swap'
+        expect(urls).toContain(`/foldkid/audio/${dir}/${phone}.mp3`)
+      }
       expect(urls.some(url => /bubbles3dRuntime.*\.js$/.test(url))).toBe(true)
       expect(urls.some(url => url.endsWith('.css'))).toBe(true)
       expect(urls.some(url => /sources\.json|SOURCES\.md|\/src\//.test(url))).toBe(false)
@@ -283,6 +316,64 @@ describe('offline worker caching', () => {
     expect([...app.stores.keys()]).toEqual([`${prefix}two`, 'another-app-cache', 'foldkid-offline:/other/:one', `${prefix}three`])
     expect(await (await app.request(new Request(`${origin}/foldkid/tarot/Fool.webp`)))?.text()).toBe('new art')
     expect(await (await app.request(new Request(`${origin}/foldkid/assets/bubbles3d-old.js`)))?.text()).toBe('old lazy game')
+  })
+
+  it('serves a retired speech pack to a still-open page offline after the new worker takes control', async () => {
+    const dir = '/voice-model/int8-v3/'
+    const retired = '/foldkid' + dir + '5eac57bd4caf9307.bin'
+    const oldIndex = '/foldkid' + dir + 'clips.json?v=0123456789abcdef'
+    const current = dir + '1234567890abcdef.bin'
+    const app = harness(manifest('new', ['/', '/index.html', current]))
+    await app.seed(`${prefix}old`, '/foldkid/', 'previous shell')
+    await app.seed(`${prefix}old`, retired, 'previous recordings')
+    await app.seed(`${prefix}old`, oldIndex, 'previous index')
+    await app.seed(`${prefix}old`, '/foldkid/__offline_manifest__', JSON.stringify([
+      { url: `${origin}/foldkid/`, revision: 'old', critical: true },
+      { url: origin + retired, revision: 'old', critical: false },
+    ]))
+    await app.lifecycle('install')
+    await app.lifecycle('activate')
+    await app.lifecycle('message', { data: { type: 'FOLDKID_PRELOAD' } })
+    app.fetch.mockClear().mockRejectedValue(new Error('Offline'))
+    expect(await (await app.request(new Request(origin + oldIndex)))?.text()).toBe('previous index')
+    expect(await (await app.request(new Request(origin + retired)))?.text()).toBe('previous recordings')
+    expect(await (await app.request(new Request(origin + '/foldkid' + current)))?.text()).toBe('network:' + origin + '/foldkid' + current)
+    expect(app.stores.get(`${prefix}new`)?.has(origin + retired)).toBe(false)
+    expect(app.fetch).not.toHaveBeenCalled()
+  })
+
+  it.each(['', '?v=0123456789abcdef'])('keeps recordings available if the device goes offline during upgrade from clips.json%s', async suffix => {
+    const dir = '/voice-model/int8-v3/'
+    const current = dir + 'clips.json?v=fedcba9876543210'
+    const oldPack = '/foldkid' + dir + '0123456789abcdef.bin'
+    const app = harness(manifest('new', ['/', '/index.html', current]))
+    await app.seed(prefix + 'old', '/foldkid' + dir + 'clips.json' + suffix, 'old index')
+    await app.seed(prefix + 'old', oldPack, 'old recordings')
+    await app.lifecycle('install')
+    await app.lifecycle('activate')
+    app.fetch.mockRejectedValueOnce(new Error('Offline'))
+    const url = origin + '/foldkid' + current
+    expect(await (await app.request(new Request(url)))?.text()).toBe('old index')
+    expect(await (await app.request(new Request(origin + oldPack)))?.text()).toBe('old recordings')
+    expect(app.stores.get(prefix + 'new')?.has(url)).toBe(false)
+    expect(await (await app.request(new Request(url)))?.text()).toBe('network:' + url)
+  })
+
+  it('limits retired speech lookups to exact pack URLs and the app’s own caches', async () => {
+    const app = harness()
+    const dir = '/foldkid/voice-model/int8-v3/'
+    const pack = 'abcdef0123456789.bin'
+    await app.seed('another-app-cache', dir + pack, 'unrelated')
+    const url = origin + dir + pack
+    expect(await (await app.request(new Request(url)))?.text()).toBe('network:' + url)
+    for (const path of [
+      dir + 'en.onnx.br.bin', dir + '1234.bin', dir + 'g' + pack.slice(1), dir + pack + '?other',
+      dir + 'nested/' + pack, dir + 'clips.json?latest', dir + 'clips.json?v=0123',
+      '/foldkid/models/' + pack, '/another/voice-model/int8-v3/' + pack,
+    ]) expect(app.request(new Request(origin + path))).toBeUndefined()
+    expect(app.request(new Request(url, { method: 'POST' }))).toBeUndefined()
+    expect(app.request(new Request('https://other.test' + dir + pack))).toBeUndefined()
+    expect(app.fetch).toHaveBeenCalledOnce()
   })
 
   it('retains the last usable build after an interrupted update creates a newer partial cache', async () => {

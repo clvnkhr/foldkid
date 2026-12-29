@@ -17,7 +17,7 @@ describe('Landing', () => {
   const acknowledgePointerReorder = Scene.Mount.resolve({ name: 'landingGamePointerReorder' }, LandingDragEnded())
   const resolveGameName = [{ name: 'LandingSpeakGameName' }, LandingGameNameSpoken()] as const
 
-  it('appends Stories and Reading Lessons after the six playrooms while retaining existing catalogue indices', () => {
+  it('appends Stories, Reading Lessons and Sound Swap after the six playrooms while retaining existing catalogue indices', () => {
     expect(LANDING_GAMES.map(game => game.title)).toEqual([
       'counterTitle', 'findItTitle', 'bubblesTitle', 'drawTitle', 'musicBoxTitle',
       'memoryCardsTitle', 'phonemeGardenTitle', 'calculatorTitle', 'whackTitle',
@@ -26,7 +26,7 @@ describe('Landing', () => {
       'handwritingTitle', 'dotShapesTitle', 'shapeMatchTitle', 'picnicBasketTitle',
       'colorMixingTitle', 'sequenceWordsTitle', 'tarotTitle', 'chineseHandwritingTitle', 'characterLabTitle',
       'earlyRoomPondTitle', 'earlyRoomWorkshopTitle', 'earlyRoomWoodlandTitle', 'earlyRoomTeddyTitle', 'earlyRoomStudioTitle', 'earlyRoomPairsTitle',
-      'storyBookTitle', 'readingLessonsTitle',
+      'storyBookTitle', 'readingLessonsTitle', 'soundSwapTitle',
     ])
     expect(LANDING_GAMES[19]?.msg()).toEqual({ _tag: 'ClickedDotShapes' })
     expect(LANDING_GAMES[19]?.emoji).toBe('🔺')
@@ -40,6 +40,7 @@ describe('Landing', () => {
     )
     expect(LANDING_GAMES[33]?.msg()).toEqual({ _tag: 'ClickedStorybook' })
     expect(LANDING_GAMES[34]?.msg()).toEqual({ _tag: 'ClickedReadingLessons' })
+    expect(LANDING_GAMES[35]?.msg()).toEqual({ _tag: 'ClickedSoundSwap' })
   })
 
   it('renders title and subtitle', () => {

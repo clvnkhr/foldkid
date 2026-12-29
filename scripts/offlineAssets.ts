@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import type { Plugin, ResolvedConfig } from 'vite'
+import { voiceIndexUrl } from './voiceModelAssets'
 
 export interface OfflineFile { readonly fileName: string; readonly source: string | Uint8Array }
 export interface OfflineManifest {
@@ -15,7 +16,11 @@ const publicAsset = (name: string): boolean =>
 
 export const buildOfflineManifest = (base: string, files: ReadonlyArray<OfflineFile>, worker: string): OfflineManifest => {
   if (!base.startsWith('/') || !base.endsWith('/') || base.includes('..') || base.includes('?') || base.includes('#')) throw new Error('Offline assets need an absolute app base path')
-  const entries = files.map(file => ({ url: `${base}${file.fileName}`, revision: hash(file.source), critical: !file.fileName.startsWith('voice-model/') && /\.(?:html|css|js)$/.test(file.fileName) })).sort((a, b) => a.url.localeCompare(b.url))
+  const entries = files.map(({ fileName, source }) => {
+    const revision = hash(source)
+    const critical = !fileName.startsWith('voice-model/') && /\.(?:html|css|js)$/.test(fileName)
+    return { url: base + voiceIndexUrl(fileName, revision), revision, critical }
+  }).sort((a, b) => a.url.localeCompare(b.url))
   const index = entries.find(entry => entry.url === `${base}index.html`)
   if (!index) throw new Error('Offline assets are missing the built index.html')
   const assets = [{ url: base, revision: index.revision, critical: true }, ...entries]
@@ -26,7 +31,7 @@ export const offlineWorkerSource = (manifest: OfflineManifest, worker: string): 
   `const FOLDKID_OFFLINE = ${JSON.stringify(manifest)};\n${worker}`
 
 // Keep the training model and source recordings available to maintainers.
-// Draw reads the exported weights and Phoneme Garden plays the M4A files.
+// Draw uses the exported weights. Both phonics games now play compact MP3 clips.
 const runtimeFiles = async (root: string, dir = root): Promise<OfflineFile[]> => {
   const entries = await readdir(dir, { withFileTypes: true })
   const nested = await Promise.all(entries.map(async entry => {
@@ -34,7 +39,7 @@ const runtimeFiles = async (root: string, dir = root): Promise<OfflineFile[]> =>
     if (entry.isDirectory()) return runtimeFiles(root, path)
     const fileName = relative(root, path).replaceAll('\\', '/')
     if (!entry.isFile() || entry.name === '.DS_Store' || fileName === 'models/lenet-5-emnist-balanced/model.keras' ||
-      /^audio\/phonemes\/[^/]+\.ogg$/.test(fileName)) return []
+      /^audio\/phonemes\/[^/]+\.(?:ogg|m4a)$/.test(fileName)) return []
     return [{ fileName, source: await readFile(path) }]
   }))
   return nested.flat()

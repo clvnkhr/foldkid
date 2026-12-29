@@ -26,6 +26,8 @@ import * as Main from './main'
 import * as EarlyLearning from './games/earlyLearning'
 import * as Storybook from './games/storybook'
 import * as ReadingLessons from './games/readingLessons'
+import * as PhonemeGarden from './games/phonemeGarden'
+import * as SoundSwap from './games/soundSwap'
 import * as GrowingNumbers from './games/growingNumbers'
 import * as ShapeWorkshop from './games/shapeWorkshop'
 import { translations, t } from './i18n'
@@ -338,6 +340,8 @@ describe('codebase invariants', () => {
       ['Early Learning', EarlyLearning.Model, EarlyLearning.init()],
       ['Storybook', Storybook.Model, Storybook.init],
       ['Reading Lessons', ReadingLessons.Model, ReadingLessons.init],
+      ['Phoneme Garden', PhonemeGarden.Model, PhonemeGarden.init()],
+      ['Sound Swap', SoundSwap.Model, SoundSwap.init],
       ['GrowingNumbers', GrowingNumbers.Model, GrowingNumbers.init],
       ['ShapeWorkshop', ShapeWorkshop.Model, ShapeWorkshop.init],
       ['Main', Main.Model, Main.init()[0]],
@@ -424,6 +428,8 @@ describe('codebase invariants', () => {
       ['Storybook selection', Main.Message, { _tag: 'StorybookOpened', book: 'unknown', revision: 0 }],
       ['Storybook turn', Main.Message, { _tag: 'StorybookTurned', direction: 'next', revision: 0.5 }],
       ['Reading Lesson index', Main.Message, { _tag: 'ReadingLessonsSelected', lesson: '1', revision: 0 }],
+      ['Phoneme Garden flower', Main.Message, { _tag: 'PhonemeGardenPicked', revision: 0, slot: 1.5 }],
+      ['Sound Swap slot', Main.Message, { _tag: 'SoundSwapSwapped', slot: '1', text: 'dot', revision: 0 }],
       ['Reading Lesson collection', Main.Message, { _tag: 'ReadingLessonsCollectionSelected', collection: 'unknown', revision: 0 }],
       ['Reading Lesson pointing target', Main.Message, { _tag: 'ReadingLessonsPointed', row: 0, word: '1', revision: 0 }],
       ['Reading Lesson outcome', Main.Message, { _tag: 'ReadingLessonsSettled', outcome: 'unknown', revision: 0 }],
