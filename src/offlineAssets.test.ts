@@ -318,6 +318,36 @@ describe('offline worker caching', () => {
     expect(await (await app.request(new Request(`${origin}/foldkid/assets/bubbles3d-old.js`)))?.text()).toBe('old lazy game')
   })
 
+  it('serves identical voice assets immediately after an upgrade before preload copies them', async () => {
+    const dir = '/voice-model/int8-v3/'
+    const index = dir + 'clips.json?v=51349c686b7d9e31'
+    const pack = dir + '84805b337cd37fab.bin'
+    const app = harness(manifest('new', ['/', '/index.html', index, pack]))
+    await app.seed(prefix + 'old', '/foldkid' + index, 'matching catalogue')
+    await app.seed(prefix + 'old', '/foldkid' + pack, 'matching recordings')
+    await app.seed(prefix + 'recent', '/foldkid' + dir + 'clips.json?v=0123456789abcdef', 'different catalogue')
+    await app.seed('foldkid-offline:/other/:old', '/foldkid' + pack, 'other scope')
+    await app.lifecycle('install')
+    await app.lifecycle('activate')
+    app.fetch.mockClear()
+    expect(await (await app.request(new Request(origin + '/foldkid' + index)))?.text()).toBe('matching catalogue')
+    expect(await (await app.request(new Request(origin + '/foldkid' + pack)))?.text()).toBe('matching recordings')
+    expect(app.fetch).not.toHaveBeenCalled()
+  })
+
+  it('still requests a changed speech index and unversioned assets before using an older copy', async () => {
+    const dir = '/voice-model/int8-v3/'
+    const paths = [dir + 'clips.json?v=fedcba9876543210', dir + 'en.onnx.br.bin', '/tarot/Fool.webp']
+    const app = harness(manifest('new', paths))
+    await app.seed(prefix + 'old', '/foldkid' + dir + 'clips.json?v=0123456789abcdef', 'stale index')
+    for (const path of paths.slice(1)) await app.seed(prefix + 'old', '/foldkid' + path, 'old asset')
+    for (const path of paths) {
+      const url = origin + '/foldkid' + path
+      expect(await (await app.request(new Request(url)))?.text()).toBe('network:' + url)
+    }
+    expect(app.fetch).toHaveBeenCalledTimes(paths.length)
+  })
+
   it('serves a retired speech pack to a still-open page offline after the new worker takes control', async () => {
     const dir = '/voice-model/int8-v3/'
     const retired = '/foldkid' + dir + '5eac57bd4caf9307.bin'

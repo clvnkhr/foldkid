@@ -10,6 +10,8 @@ const offlineAssets = FOLDKID_OFFLINE.assets
 const offlineUrls = new Set(offlineAssets.map(asset => asset.url));
 const offlineByUrl = new Map(offlineAssets.map(asset => [asset.url, asset]));
 const offlineCacheMode = asset => asset?.critical && /\.(?:js|css)$/.test(asset.url) ? 'force-cache' : 'reload';
+const isVersionedVoice = url =>
+  /^voice-model\/int8-v3\/(?:[a-f0-9]{16}\.bin|clips\.json\?v=[a-f0-9]{16})$/.test(url.slice(offlineRoot.length));
 let offlineCritical;
 let offlinePreload;
 
@@ -17,15 +19,11 @@ const ownedCaches = async () => typeof caches === 'undefined' ? [] : (await cach
 const cachedIn = async (name, request, options) => {
   try { return await (await caches.open(name)).match(request, options); } catch { return undefined; }
 };
-const previousResponse = async request => {
+const previousResponse = async (request, options) => {
   try {
-    // Only the installed index may use an older catalogue, and only after the
-    // network failed. A newer page passing through an old worker needs its own URL.
-    const url = typeof request === 'string' ? request : request.url;
-    const indexFallback = offlineUrls.has(url) && url.startsWith(offlineRoot + 'voice-model/int8-v3/clips.json?v=');
     const names = (await ownedCaches()).filter(name => name !== offlineCache).reverse();
     for (const name of names) {
-      const response = await cachedIn(name, request, { ignoreSearch: indexFallback });
+      const response = await cachedIn(name, request, options);
       if (response) return response;
     }
   } catch { /* Browser storage can be unavailable even when service workers are supported. */ }
@@ -114,16 +112,23 @@ const preloadOffline = () => {
 const offlineAssetResponse = async request => {
   const cached = await cachedIn(offlineCache, request);
   if (cached) return cached;
+  const url = request.url;
+  // A tap can beat the background copy after an update. Only reuse an exact hash here.
+  if (isVersionedVoice(url)) {
+    const previous = await previousResponse(request);
+    if (previous?.ok) return previous;
+  }
+  // Only the installed index may fall back to a different version after a network failure.
+  const fallback = url.startsWith(offlineRoot + 'voice-model/int8-v3/clips.json?v=') ? { ignoreSearch: true } : undefined;
   try {
-    const url = typeof request === 'string' ? request : request.url;
     const response = await fetch(new Request(request, { cache: offlineCacheMode(offlineByUrl.get(url)) }));
     if (response.ok && response.type !== 'opaque') {
       try { await (await caches.open(offlineCache)).put(request, response.clone()); } catch { /* Network response is still usable. */ }
       return response;
     }
-    return await previousResponse(request) || response;
+    return await previousResponse(request, fallback) || response;
   } catch (error) {
-    const previous = await previousResponse(request);
+    const previous = await previousResponse(request, fallback);
     if (previous) return previous;
     throw error;
   }
@@ -177,7 +182,7 @@ self.addEventListener('fetch', event => {
     event.respondWith(offlineAssetResponse(request));
   } else if (
     (url.pathname.startsWith(`${FOLDKID_OFFLINE.base}assets/`) && /\.(?:css|js)$/.test(url.pathname)) ||
-    /^voice-model\/int8-v3\/(?:[a-f0-9]{16}\.bin|clips\.json\?v=[a-f0-9]{16})$/.test(url.href.slice(offlineRoot.length))
+    isVersionedVoice(url.href)
   ) {
     // An open page can still reference its original lazy chunks and indexed speech packs after clients.claim().
     event.respondWith(previousResponse(request).then(response => response || fetch(request)));

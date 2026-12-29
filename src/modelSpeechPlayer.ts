@@ -144,6 +144,7 @@ export const createModelSpeechPlayer = ({ getClip, synthesize, context, onError 
     try { node = ctx.createBufferSource() } catch (error) { fail(request, error); return }
     const rate = playbackRate(request)
     const started = ctx.currentTime
+    const seconds = duration / rate
     let timer: ReturnType<typeof setTimeout> | undefined
     const finish = (reason = 'cancel'): void => {
       if (stopPlayback !== finish) return
@@ -155,21 +156,25 @@ export const createModelSpeechPlayer = ({ getClip, synthesize, context, onError 
       try { node.stop() } catch { /* Already finished. */ }
       try { node.disconnect() } catch { /* Audio may have been closed. */ }
     }
+    const complete = (reason: 'ended' | 'timeout'): void => {
+      if (stopPlayback !== finish) return
+      // An interrupted graph can render just a few milliseconds before it
+      // stalls or reports 'ended'. Never repeat a word that had time to play.
+      const elapsed = ctx.currentTime - started
+      if (elapsed < Math.min(0.03, seconds / 2) && valid(request)) {
+        fail(request, new Error(`Audio clock stalled (${reason}, ${ctx.state}, ${Math.round(elapsed * 1000)} ms)`))
+      } else finish(reason)
+    }
     stopPlayback = finish
     try {
       node.buffer = buffer
       node.playbackRate.value = rate
       node.connect(ctx.destination)
-      node.onended = () => finish('ended')
+      node.onended = () => complete('ended')
       node.start(0, offset, duration)
       const label = reading ?? `${request.language} “${request.text.slice(0, 24)}”`
-      traceVoice('play.start', `${label} ${ctx.state} ${Math.round(duration / rate * 1000)} ms`)
-      timer = setTimeout(() => {
-        // A missing ended event alone does not imply silence. Only retry an
-        // utterance if the audio clock never got moving.
-        if (ctx.currentTime === started && valid(request)) fail(request, new Error('Audio clock stalled'))
-        else finish('timeout')
-      }, duration / rate * 1000 + 500)
+      traceVoice('play.start', `${label} ${ctx.state} ${Math.round(seconds * 1000)} ms`)
+      timer = setTimeout(() => complete('timeout'), seconds * 1000 + 500)
     } catch (error) {
       fail(request, error)
     }

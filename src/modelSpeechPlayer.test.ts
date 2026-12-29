@@ -124,6 +124,53 @@ describe('experimental local speech playback', () => {
     } finally { player.release(); vi.useRealTimers() }
   })
 
+  it.each(['ended', 'timeout'])('uses the fallback once if %s fires before the voice can sound', async reason => {
+    vi.useFakeTimers()
+    const { player, sources, context, request, onError } = fixture(async () => ({ bytes: new ArrayBuffer(32) }))
+    const fallback = vi.fn()
+    try {
+      context.currentTime = 42
+      player.speak({ ...request('one'), fallback })
+      await settle()
+      const ended = sources[0]!.onended!
+      if (reason === 'ended') ended()
+      else {
+        context.currentTime += 0.009
+        context.state = 'interrupted'
+        await vi.advanceTimersByTimeAsync(1000)
+      }
+      expect(fallback).toHaveBeenCalledOnce()
+      expect(sources[0]!.disconnect).toHaveBeenCalledOnce()
+      expect(onError).toHaveBeenCalledOnce()
+      expect(vi.getTimerCount()).toBe(0)
+      ended()
+      expect(fallback).toHaveBeenCalledOnce()
+    } finally { player.release(); vi.useRealTimers() }
+  })
+
+  it('never replays audible, superseded or out-of-scope words after an early end', async () => {
+    vi.useFakeTimers()
+    const { player, sources, context, request } = fixture(async () => ({ bytes: new ArrayBuffer(32) }))
+    const fallback = vi.fn()
+    let current = true
+    try {
+      player.speak({ ...request('one'), fallback })
+      await settle()
+      const oldEnd = sources[0]!.onended!
+      player.speak({ ...request('two'), fallback })
+      await settle()
+      oldEnd()
+      context.currentTime += 0.47
+      sources[1]!.onended!()
+      player.speak({ ...request('three', () => current), fallback })
+      await settle()
+      current = false
+      sources[2]!.onended!()
+      expect(fallback).not.toHaveBeenCalled()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally { player.release(); vi.useRealTimers() }
+  })
+
   it('falls back once when the audio source cannot start, without re-synthesizing the clip', async () => {
     const { player, request, context, synthesize } = fixture(async () => ({ bytes: new ArrayBuffer(32) }))
     const fallback = vi.fn()
