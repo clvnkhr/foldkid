@@ -134,20 +134,23 @@ describe('3D Bubbles creation', () => {
     expect(update(model, { ...Bubbles3d.SelectedShape({ shape: 'sphere' }), shape: 'unknown' } as unknown as Bubbles3d.Message)).toEqual([model, []])
   })
 
-  it('caps creation, then permits a new unique bubble after a pop', () => {
-    const model = populated(Bubbles3d.MAX_BUBBLES)
-    expect(model.bubbles).toHaveLength(Bubbles3d.MAX_BUBBLES)
-    expect(mutedUpdate(model, created(Bubbles3d.MAX_BUBBLES))).toEqual([model, []])
+  it('keeps every bubble past 60 and allows popping, creating and clearing the whole scene', () => {
+    const model = populated(128)
+    expect(model.bubbles.map(bubble => bubble.id)).toEqual(Array.from({ length: 128 }, (_, id) => id))
     Story.story(
       mutedUpdate,
       Story.with(model),
       Story.message(Bubbles3d.ClickedPop({ id: 0, revision: 0 })),
-      Story.message(created(Bubbles3d.MAX_BUBBLES + 1)),
+      Story.message(created(128)),
       Story.model(next => {
-        expect(next.bubbles).toHaveLength(Bubbles3d.MAX_BUBBLES)
-        expect(next.bubbles.at(-1)?.id).toBe(Bubbles3d.MAX_BUBBLES)
-        expect(new Set(next.bubbles.map(bubble => bubble.id)).size).toBe(next.bubbles.length)
+        expect(next.score).toBe(1)
+        expect(next.bubbles.slice(0, -1)).toEqual(model.bubbles.slice(1))
+        expect(next.bubbles.at(-1)?.id).toBe(128)
       }),
+      Story.message(Bubbles3d.ClickedClear()),
+      ...model.bubbles.map(({ id }) => Story.message(Bubbles3d.ClearBubble({ id: id + 1, revision: 0, token: 1 }))),
+      Story.message(Bubbles3d.ClearCompleted({ revision: 0, token: 1 })),
+      Story.model(next => expect(next).toMatchObject({ bubbles: [], clearing: false, revision: 1, nextId: 129 })),
       Story.Command.expectNone(),
     )
   })
@@ -546,16 +549,18 @@ describe('3D Bubbles accessible controls', () => {
     )
   })
 
-  it('disables every color at capacity while keeping existing bubbles and Clear playable', () => {
-    const model = populated(Bubbles3d.MAX_BUBBLES)
+  it('keeps colors, the first and last bubbles, and Clear playable in a crowded scene', () => {
+    const model = populated(128)
+    const last = model.bubbles.at(-1)!
     Scene.scene(
       { update: mutedUpdate, view },
       Scene.with(model),
       Scene.Mount.resolveAll(mountedScene, mountedControls),
-      ...BUBBLE3D_COLORS.map(color => Scene.expect(Scene.role('button', { name: t(color.key, 'en') })).toBeDisabled()),
+      ...BUBBLE3D_COLORS.map(color => Scene.expect(Scene.role('button', { name: t(color.key, 'en') })).toBeEnabled()),
       Scene.expect(Scene.role('button', { name: t('clear', 'en') })).toBeEnabled(),
       Scene.expect(Scene.role('button', { name: shapeLabel(model.bubbles[0]!, 'en', 0) })).toBeEnabled(),
-      Scene.expect(Scene.selector('.bubbles3d-readout')).toHaveText('red cube'),
+      Scene.expect(Scene.role('button', { name: shapeLabel(last, 'en', 127) })).toBeEnabled(),
+      Scene.expect(Scene.selector('.bubbles3d-readout')).toHaveText(Bubbles3d.spokenCreation(last.shape, '#FF4757', 'en')),
       Scene.Command.expectNone(),
     )
   })

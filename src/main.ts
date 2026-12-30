@@ -901,7 +901,8 @@ const updateMagneticBlocks = (
   message: MagneticBlocks.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   if (model.page._tag !== 'PageMagneticBlocks' &&
-    (message._tag === 'MagneticBlocksCenterView' || message._tag === 'MagneticBlocksTappedGroup')) return [model, []]
+    (message._tag === 'MagneticBlocksCenterView' || message._tag === 'MagneticBlocksZoomView' ||
+      message._tag === 'MagneticBlocksTappedGroup')) return [model, []]
   const [next, cmds] = MagneticBlocks.update(model.magneticBlocks, message, model.language, model.muted, {
     rate: model.speechRate, pitch: model.speechPitch, lang: model.language,
   })
@@ -1371,6 +1372,7 @@ const _update = (
       MagneticBlocksSpawn: (msg) => updateMagneticBlocks(model, msg),
       MagneticBlocksRemove: (msg) => updateMagneticBlocks(model, msg),
       MagneticBlocksCenterView: (msg) => updateMagneticBlocks(model, msg),
+      MagneticBlocksZoomView: (msg) => updateMagneticBlocks(model, msg),
       MagneticBlocksTappedGroup: (msg) => updateMagneticBlocks(model, msg),
       MagneticBlocksCountSpoken: (msg) => updateMagneticBlocks(model, msg),
       MagneticBlocksSetBreakSpeed: (msg) => updateMagneticBlocks(model, msg),

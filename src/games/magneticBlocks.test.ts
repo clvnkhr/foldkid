@@ -1,9 +1,11 @@
 import { Effect, Fiber, Stream } from 'effect'
+import { Scene } from 'foldkit/test'
 import { describe, expect, it, vi } from 'vitest'
 
 import { arithmeticExpressionForSpeech } from '../arithmeticSpeech'
-import { blockFillColor, CenterView, componentColor, componentOutlineColor, componentsFor, DEFAULT_BREAK_SPEED, findClosestSnap, findOverlapSnap, init, joinEquation, labelPlacementFor, type Message, mountMagneticBlocks, RemoveBlock, removeBondsFor, SetBreakSpeed, snapTogether, SpawnBlocks, splitComponentAtBestBond, splitEquation, TappedGroup, update } from './magneticBlocks'
+import { blockFillColor, CenterView, componentColor, componentOutlineColor, componentsFor, CountSpoken, DEFAULT_BREAK_SPEED, findClosestSnap, findOverlapSnap, init, joinEquation, labelPlacementFor, type Message, type Model, mountMagneticBlocks, RemoveBlock, removeBondsFor, SetBreakSpeed, snapTogether, SpawnBlocks, splitComponentAtBestBond, splitEquation, TappedGroup, update, view } from './magneticBlocks'
 import { arrangeNextRectangle, centerMagneticView, factorRectangles, rectangleForGroup } from './magneticBlocksRectangles'
+import { zoomAt } from './magneticBlocksGrid'
 
 const pointerContact = (target: EventTarget, type: string, id: number, x: number, y: number, timeStamp: number, pointerType = 'touch', button = 0): void => {
   const event = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType, button, clientX: x, clientY: y })
@@ -418,6 +420,116 @@ describe('Magnetic Blocks', () => {
 
     await Effect.runPromise(Fiber.interrupt(fiber))
     board.remove()
+  })
+
+  it('keeps adding complete batches on a full board without changing old block positions', async () => {
+    const { board, blocks, cleanup } = await mountedBoard()
+    const positions = blocks.map(block => block.style.transform)
+    const world = board.querySelector<HTMLElement>('.magnetic-blocks-world')!
+    try {
+      for (let i = 1; i <= 20; i++) {
+        board.dataset.magneticSpawnId = String(i)
+        await new Promise(resolve => setTimeout(resolve, 0))
+      }
+      // With randomness fixed at .5 each press requests five blocks at the same point.
+      const all = [...board.querySelectorAll<HTMLElement>('.magnetic-block')]
+      expect(all).toHaveLength(108)
+      expect(blocks.map(block => block.style.transform)).toEqual(positions)
+      const [, x, y, scale] = world.style.transform.match(/translate3d\((.*)px, (.*)px, 0\) scale\((.*)\)/)!.map(Number)
+      expect(scale).toBeLessThan(1)
+      const points = all.map(block => {
+        const [, left, top] = block.style.transform.match(/translate3d\((.*)px, (.*)px, 0\)/)!.map(Number)
+        expect(left! * scale! + x!).toBeGreaterThanOrEqual(-.01)
+        expect(top! * scale! + y!).toBeGreaterThanOrEqual(-.01)
+        expect((left! + 75) * scale! + x!).toBeLessThanOrEqual(620.01)
+        expect((top! + 75) * scale! + y!).toBeLessThanOrEqual(420.01)
+        return { x: left!, y: top! }
+      })
+      for (const point of points) expect(points.some(other => other !== point &&
+        Math.abs(point.x - other.x) < 74.99 && Math.abs(point.y - other.y) < 74.99)).toBe(false)
+    } finally { await cleanup() }
+  })
+
+  it('exposes named zoom controls and keeps zoom separate from the center command', () => {
+    const button = (name: string) => Scene.role('button', { name })
+    const board = Scene.selector('.magnetic-blocks-board')
+    Scene.scene({
+      update: (model: Model, message: Message) => update(model, message, 'en', true, {}),
+      view: (model: Model) => view(model, 'en', true, {}),
+    }, Scene.with(init),
+    Scene.Mount.resolve({ name: 'magneticBlocks' }, CountSpoken()),
+    Scene.click(button('Zoom in')),
+    Scene.expect(board).toHaveAttr('data-magnetic-zoom-steps', '1'),
+    Scene.click(button('Zoom out')),
+    Scene.expect(board).toHaveAttr('data-magnetic-zoom-steps', '0'),
+    Scene.click(button('Center')),
+    Scene.expect(board).toHaveAttr('data-magnetic-center-id', '1'),
+    Scene.Command.expectNone())
+  })
+
+  it('keeps the zoom focus anchored, even when starting from a very distant fit', () => {
+    const camera = { x: 150, y: -40, scale: .02 }
+    const focus = { x: 50, y: 200 }
+    expect(zoomAt(camera, .8, focus)).toEqual(camera)
+    expect(zoomAt(camera, 1.25, focus)).toEqual({ x: 175, y: -100, scale: .025 })
+    expect(zoomAt(camera, NaN, focus)).toBe(camera)
+    expect(zoomAt(camera, 200, focus).scale).toBe(3)
+  })
+
+  it('zooms the numbered grid around the board center, then drags and joins at the new scale', async () => {
+    const { board, blocks, cleanup } = await mountedBoard()
+    const world = board.querySelector<HTMLElement>('.magnetic-blocks-world')!
+    const grid = board.querySelector('.magnetic-blocks-grid')!
+    const tick = (name: string, axis: string) => [...grid.querySelectorAll('text')].find(el =>
+      el.getAttribute('text-anchor') === axis && el.textContent === name)!
+    try {
+      expect(grid.getAttribute('aria-hidden')).toBe('true')
+      expect(tick('0', 'end').getAttribute('x')).toBe('302')
+      expect(tick('1', 'middle').getAttribute('x')).toBe('385')
+      expect(tick('1', 'end').getAttribute('y')).toBe('139')
+      expect(tick('-1', 'end').getAttribute('y')).toBe('289')
+      board.dataset.magneticZoomSteps = '1'
+      await vi.waitFor(() => expect(world.style.transform).toBe('translate3d(-77.5px, -52.5px, 0) scale(1.25)'))
+      expect(tick('0', 'end').getAttribute('x')).toBe('302')
+      expect(tick('1', 'middle').getAttribute('x')).toBe('404')
+      pointerContact(blocks[0]!, 'pointerdown', 1, 47.5, 72.5, 100)
+      pointerContact(document, 'pointerup', 1, 141.25, 72.5, 300)
+      expect(blocks[0]!.style.transform).toBe('translate3d(137.5px, 62.5px, 0)')
+      expect(blocks[0]!.querySelector('.magnetic-block-count')?.textContent).toBe('2')
+      board.dataset.magneticCenterId = '1'
+      await vi.waitFor(() => expect(world.style.transform).toContain('scale(1)'))
+      expect(blocks[0]!.style.transform).toBe('translate3d(137.5px, 62.5px, 0)')
+    } finally { await cleanup() }
+    expect(grid.isConnected).toBe(false)
+  })
+
+  it('pinches only on the background, then continues panning with the remaining touch', async () => {
+    const { board, blocks, cleanup } = await mountedBoard()
+    const world = board.querySelector<HTMLElement>('.magnetic-blocks-world')!
+    const left = { id: 11, x: 200, y: 200, target: board }
+    const right = { id: 12, x: 400, y: 200, target: board }
+    const position = blocks[0]!.style.transform
+    try {
+      touchContact(board, 'touchstart', [left, right], 100)
+      touchContact(document, 'touchmove', [{ ...right, x: 500 }], 150)
+      expect(world.style.transform).toBe('translate3d(-100px, -100px, 0) scale(1.5)')
+      touchContact(document, 'touchcancel', [right], 170)
+      touchContact(document, 'touchmove', [{ ...left, x: 220, y: 230 }], 180)
+      expect(world.style.transform).toBe('translate3d(-80px, -70px, 0) scale(1.5)')
+      expect(board.classList.contains('magnetic-blocks-board--panning')).toBe(true)
+      touchContact(document, 'touchend', [{ ...left, x: 220, y: 230 }], 190)
+      expect(board.classList.contains('magnetic-blocks-board--panning')).toBe(false)
+      expect(blocks[0]!.style.transform).toBe(position)
+      // happy-dom's WheelEvent omits the inherited mouse coordinates.
+      const wheel = new WheelEvent('wheel', { deltaY: -120, cancelable: true })
+      Object.defineProperties(wheel, { clientX: { value: 120 }, clientY: { value: 80 } })
+      board.dispatchEvent(wheel)
+      expect(wheel.defaultPrevented).toBe(true)
+      expect(world.style.transform).not.toContain('scale(1.5)')
+    } finally { await cleanup() }
+    const after = new WheelEvent('wheel', { deltaY: 120, cancelable: true })
+    Object.defineProperties(after, { clientX: { value: 120 }, clientY: { value: 80 } })
+    expect(board.dispatchEvent(after)).toBe(true)
   })
 
   it('moves separate shapes with separate fingers and keeps a held shape owned until release', async () => {

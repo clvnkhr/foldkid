@@ -288,9 +288,17 @@ describe('codebase invariants', () => {
   })
 
   it('rejects malformed Magnetic Blocks camera requests and group counts at schema boundaries', () => {
-    const invalid = { ...MagneticBlocks.init, centerId: '0' }
-    expect(Option.isNone(S.decodeUnknownOption(MagneticBlocks.Model)(invalid))).toBe(true)
-    expect(Option.isNone(S.decodeUnknownOption(Main.Model)({ ...Main.init()[0], magneticBlocks: invalid }))).toBe(true)
+    for (const invalid of [
+      { ...MagneticBlocks.init, centerId: '0' },
+      { ...MagneticBlocks.init, zoomSteps: '1' },
+      { ...MagneticBlocks.init, zoomSteps: 1.5 },
+    ]) {
+      expect(Option.isNone(S.decodeUnknownOption(MagneticBlocks.Model)(invalid))).toBe(true)
+      expect(Option.isNone(S.decodeUnknownOption(Main.Model)({ ...Main.init()[0], magneticBlocks: invalid }))).toBe(true)
+    }
+    const decodeMessage = S.decodeUnknownOption(Main.Message)
+    expect(Option.isSome(decodeMessage(MagneticBlocks.ZoomView({ direction: 'in' })))).toBe(true)
+    expect(Option.isNone(decodeMessage({ _tag: 'MagneticBlocksZoomView', direction: 'up' }))).toBe(true)
     for (const invalid of [
       { count: '6', rectangle: null },
       { count: 6, rectangle: { rows: '2', columns: 3 } },

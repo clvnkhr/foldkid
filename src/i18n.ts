@@ -678,6 +678,8 @@ export const translations = {
     magneticBlocksSpawn: 'Spawn blocks',
     magneticBlocksRemove: 'Remove block',
     magneticBlocksCenter: "Center",
+    magneticBlocksZoomIn: 'Zoom in',
+    magneticBlocksZoomOut: 'Zoom out',
     magneticBlocksGroup: (count: string) => `Group with ${count} blocks`,
     magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
       `${count} is a ${rows} by ${columns} ${square ? 'square' : 'rectangle'}`,
@@ -1451,6 +1453,8 @@ export const translations = {
     magneticBlocksSpawn: '生成方块',
     magneticBlocksRemove: '移除方块',
     magneticBlocksCenter: "居中",
+    magneticBlocksZoomIn: '放大',
+    magneticBlocksZoomOut: '缩小',
     magneticBlocksGroup: (count: string) => `这组有 ${count} 块积木`,
     magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
       `${count} 块积木排成 ${rows} 行 ${columns} 列的${square ? '正方形' : '长方形'}`,
@@ -2223,6 +2227,8 @@ export const translations = {
     magneticBlocksSpawn: 'Ajouter des blocs',
     magneticBlocksRemove: 'Retirer un bloc',
     magneticBlocksCenter: "Centrer",
+    magneticBlocksZoomIn: 'Zoom avant',
+    magneticBlocksZoomOut: 'Zoom arrière',
     magneticBlocksGroup: (count: string) => `Groupe de ${count} blocs`,
     magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
       `${count} blocs forment un ${square ? 'carré' : 'rectangle'} de ${rows} par ${columns}`,
@@ -2996,6 +3002,8 @@ export const translations = {
     magneticBlocksSpawn: 'Blöcke erzeugen',
     magneticBlocksRemove: 'Block entfernen',
     magneticBlocksCenter: "Zentrieren",
+    magneticBlocksZoomIn: 'Vergrößern',
+    magneticBlocksZoomOut: 'Verkleinern',
     magneticBlocksGroup: (count: string) => `Gruppe mit ${count} Blöcken`,
     magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
       `${count} Blöcke bilden ein ${square ? 'Quadrat' : 'Rechteck'} mit ${rows} mal ${columns} Blöcken`,
@@ -3768,6 +3776,8 @@ export const translations = {
     magneticBlocksSpawn: 'بلوک بساز',
     magneticBlocksRemove: 'حذف بلوک',
     magneticBlocksCenter: "وسط‌چین",
+    magneticBlocksZoomIn: 'بزرگ‌نمایی',
+    magneticBlocksZoomOut: 'کوچک‌نمایی',
     magneticBlocksGroup: (count: string) => `گروه ${count} بلوکی`,
     magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
       `${count} بلوک یک ${square ? 'مربع' : 'مستطیل'} ${rows} در ${columns} می‌سازند`,
@@ -4540,6 +4550,8 @@ export const translations = {
     magneticBlocksSpawn: 'Tambah blok',
     magneticBlocksRemove: 'Buang blok',
     magneticBlocksCenter: "Tengah",
+    magneticBlocksZoomIn: 'Zum masuk',
+    magneticBlocksZoomOut: 'Zum keluar',
     magneticBlocksGroup: (count: string) => `Kumpulan ${count} blok`,
     magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
       `${count} blok membentuk ${square ? 'segi empat sama' : 'segi empat tepat'} ${rows} kali ${columns}`,
@@ -5313,6 +5325,8 @@ export const translations = {
     magneticBlocksSpawn: '加積木',
     magneticBlocksRemove: '移除積木',
     magneticBlocksCenter: "置中",
+    magneticBlocksZoomIn: '放大',
+    magneticBlocksZoomOut: '縮小',
     magneticBlocksGroup: (count: string) => `呢組有 ${count} 件積木`,
     magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
       `${count} 件積木排成一個 ${rows} 行 ${columns} 列嘅${square ? '正方形' : '長方形'}`,
@@ -6085,6 +6099,8 @@ export const translations = {
     magneticBlocksSpawn: 'ブロックを追加',
     magneticBlocksRemove: 'ブロックを消す',
     magneticBlocksCenter: "中央へ",
+    magneticBlocksZoomIn: '拡大',
+    magneticBlocksZoomOut: '縮小',
     magneticBlocksGroup: (count: string) => `ブロック ${count} 個のグループ`,
     magneticBlocksSpokenRectangle: (count: string, rows: string, columns: string, square: boolean) =>
       `${count} 個で、縦 ${rows}、横 ${columns} の${square ? '正方形' : '長方形'}`,

@@ -101,6 +101,15 @@ describe('i18n completeness', () => {
     }
   })
 
+  it('distinguishes the Magnetic Blocks camera controls in every language', () => {
+    for (const language of langKeys) {
+      const controls = ['magneticBlocksCenter', 'magneticBlocksZoomIn', 'magneticBlocksZoomOut'] as const
+      const labels = controls.map(key => i18n.t(key, language).trim())
+      expect(labels).not.toContain('')
+      expect(new Set(labels).size).toBe(controls.length)
+    }
+  })
+
   it('announces rectangle dimensions in row-column order and distinguishes squares in every language', () => {
     for (const language of langKeys) {
       const { format } = new Intl.NumberFormat(language)

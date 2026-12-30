@@ -873,6 +873,7 @@ describe('settings persistence', () => {
     { label: 'MagneticBlocksSpawn', msg: MagneticBlocks.SpawnBlocks() },
     { label: 'MagneticBlocksRemove', msg: MagneticBlocks.RemoveBlock() },
     { label: 'MagneticBlocksCenterView', msg: MagneticBlocks.CenterView() },
+    { label: 'MagneticBlocksZoomView', msg: MagneticBlocks.ZoomView({ direction: 'in' }) },
     { label: 'TalkingKeyboardAskQuestion', msg: TalkingKeyboard.AskQuestion(), resolves: [[{ name: 'Speak' }, TalkingKeyboard.SoundPlayed()]] },
   ]
 
@@ -2687,6 +2688,21 @@ describe('Main', () => {
     )
   })
 
+  it('zooms only the active Magnetic Blocks view, one step per release', () => {
+    const initial = createModel()
+    const zoomIn = MagneticBlocks.ZoomView({ direction: 'in' })
+    const zoomOut = MagneticBlocks.ZoomView({ direction: 'out' })
+    expect(Main.update(initial, zoomIn)).toEqual([initial, []])
+    Story.story(Main.update, Story.with(initial),
+      Story.message(ClickedMagneticBlocks()),
+      Story.message(zoomIn),
+      Story.model(model => expect(model.magneticBlocks).toEqual({ ...MagneticBlocks.init, zoomSteps: 1 })),
+      Story.message(zoomOut),
+      Story.message(zoomOut),
+      Story.model(model => expect(model.magneticBlocks).toEqual({ ...MagneticBlocks.init, zoomSteps: -1 })),
+      Story.Command.expectNone())
+  })
+
   it('speaks counts and current rectangle dimensions using the root language and voice settings', async () => {
     const initial: Main.Model = { ...createModel(), language: 'fr', muted: false, speechRate: .65, speechPitch: 1.3 }
     const tap = MagneticBlocks.TappedGroup({ count: 18, rectangle: { rows: 3, columns: 6 } })
@@ -2697,6 +2713,8 @@ describe('Main', () => {
         ['en', 18, { rows: 3, columns: 6 }, '18 is a 3 by 6 rectangle'],
         ['en', 18, { rows: 6, columns: 3 }, '18 is a 6 by 3 rectangle'],
         ['en', 25, { rows: 5, columns: 5 }, '25 is a 5 by 5 square'],
+        ['en', 49, null, '49'],
+        ['en', 100, { rows: 10, columns: 10 }, '100 is a 10 by 10 square'],
         ['fr', 18, { rows: 3, columns: 6 }, '18 blocs forment un rectangle de 3 par 6'],
       ] as const) {
         const [, commands] = Main.update({ ...opened, language }, MagneticBlocks.TappedGroup({ count, rectangle }))
@@ -2704,12 +2722,12 @@ describe('Main', () => {
         expect(await Effect.runPromise(commands[0]!.effect)).toEqual(MagneticBlocks.CountSpoken())
         expect(spoken.at(-1)).toEqual({ text, lang: language, rate: .65, pitch: 1.3 })
       }
-      expect(spoken).toHaveLength(5)
+      expect(spoken).toHaveLength(7)
     })
     expect(Main.update(initial, tap)).toEqual([initial, []])
     expect(Main.update(initial, MagneticBlocks.CenterView())).toEqual([initial, []])
     expect(Main.update({ ...opened, muted: true }, tap)[1]).toEqual([])
-    for (const count of [0, 1.5, 49, NaN]) {
+    for (const count of [0, 1.5, Number.MAX_SAFE_INTEGER + 1, NaN]) {
       expect(Main.update(opened, MagneticBlocks.TappedGroup({ count, rectangle: null }))[1]).toEqual([])
     }
     for (const rectangle of [{ rows: 3, columns: 5 }, { rows: 1.5, columns: 12 }, { rows: -3, columns: -6 }]) {

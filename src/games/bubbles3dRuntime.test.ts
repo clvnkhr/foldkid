@@ -263,18 +263,27 @@ describe('3D bubble world', () => {
     } finally { world.dispose() }
   })
 
-  it('handles 60 rapid pops without adding scene objects or allocating disposable effect materials', () => {
+  it('preserves existing meshes past 60 and handles rapid pops without allocating effect materials', () => {
     const onBurst = vi.fn()
     const world = createBubbles3dWorld(onBurst)
     const materialDisposed = vi.fn()
     const geometryDisposed = vi.fn()
-    const bubbles = Array.from({ length: 60 }, (_, id) => ({ ...specs[id % specs.length]!, id, shape: BUBBLE3D_SHAPES[id % BUBBLE3D_SHAPES.length]!.id }))
+    const bubbles = Array.from({ length: 128 }, (_, id) => ({ ...specs[id % specs.length]!, id, shape: BUBBLE3D_SHAPES[id % BUBBLE3D_SHAPES.length]!.id }))
+    const host = stage(bubbles)
     const geometries = new Set<BufferGeometry>()
     try {
       world.resize(400, 400)
-      world.apply({ revision: 0, bubbles }, false)
+      world.apply({ revision: 0, bubbles: bubbles.slice(0, 60) }, false)
+      const first = meshesIn(world.scene)[0]!
+      const snapshot = readBubbles3dSnapshot(host)
+      expect(snapshot?.bubbles).toEqual(bubbles)
+      world.apply(snapshot!, false)
+      world.step(0.04, false)
       const original = [...world.scene.children]
       const meshes = meshesIn(world.scene)
+      expect(meshes).toHaveLength(bubbles.length)
+      expect(meshes[0]).toBe(first)
+      expect(onBurst).not.toHaveBeenCalled()
       for (const mesh of meshes) geometries.add(mesh.geometry)
       for (const mesh of meshes) mesh.material.addEventListener('dispose', materialDisposed)
       for (const geometry of geometries) geometry.addEventListener('dispose', geometryDisposed)
@@ -291,12 +300,12 @@ describe('3D bubble world', () => {
       expect(world.scene.children).toEqual(original)
       expect(world.pick(200, 200, 400, 400)).toBeUndefined()
       world.apply({ revision: 0, bubbles: [] }, false)
-      expect(onBurst).toHaveBeenCalledTimes(60)
-      expect(materialDisposed).toHaveBeenCalledTimes(60)
+      expect(onBurst).toHaveBeenCalledTimes(bubbles.length)
+      expect(materialDisposed).toHaveBeenCalledTimes(bubbles.length)
       expect(geometryDisposed).not.toHaveBeenCalled()
       expect(world.scene.children.every(child => child.type.endsWith('Light'))).toBe(true)
-    } finally { world.dispose() }
-    expect(materialDisposed).toHaveBeenCalledTimes(60)
+    } finally { world.dispose(); host.remove() }
+    expect(materialDisposed).toHaveBeenCalledTimes(bubbles.length)
     expect(geometryDisposed).toHaveBeenCalledTimes(geometries.size)
   })
 

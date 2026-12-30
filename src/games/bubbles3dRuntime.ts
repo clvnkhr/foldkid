@@ -35,7 +35,7 @@ export const readBubbles3dSnapshot = (element: HTMLElement): Snapshot | undefine
   try {
     const value: unknown = JSON.parse(element.getAttribute('data-bubbles3d-state') ?? '')
     if (typeof value !== 'object' || value === null || !('revision' in value) || !('bubbles' in value)) return undefined
-    if (!Number.isInteger(value.revision) || (value.revision as number) < 0 || !Array.isArray(value.bubbles) || value.bubbles.length > 60) return undefined
+    if (!Number.isInteger(value.revision) || (value.revision as number) < 0 || !Array.isArray(value.bubbles)) return undefined
     const ids = new Set<number>()
     for (const bubble of value.bubbles as unknown[]) {
       if (typeof bubble !== 'object' || bubble === null) return undefined
@@ -226,7 +226,6 @@ export const createBubbles3dWorld = (onBurst: (burst: Bubble3dPopBurst) => void 
     if (reducedMotion) return
     const dt = Math.max(0, Math.min(delta, 0.04))
     elapsed += dt
-    moving.length = 0
     for (const body of bodies.values()) if (body.mesh.visible) moving.push(body)
     for (const body of moving) {
       if (body.spec.shape === 'sphere') {
@@ -240,13 +239,15 @@ export const createBubbles3dWorld = (onBurst: (burst: Bubble3dPopBurst) => void 
       body.mesh.quaternion.premultiply(spin).normalize()
     }
     for (let left = 0; left < moving.length; left++) {
+      const a = moving[left]!
+      const radiusA = radius(a)
       for (let right = left + 1; right < moving.length; right++) {
-        const a = moving[left]!
         const b = moving[right]!
         difference.copy(b.mesh.position).sub(a.mesh.position)
-        const distance = difference.length()
-        const gap = radius(a) + radius(b)
-        if (distance >= gap || distance < 0.001) continue
+        const distanceSquared = difference.lengthSq()
+        const gap = radiusA + radius(b)
+        if (distanceSquared >= gap * gap || distanceSquared < 0.000001) continue
+        const distance = Math.sqrt(distanceSquared)
         const normal = difference.divideScalar(distance)
         a.mesh.position.addScaledVector(normal, -(gap - distance) / 2)
         b.mesh.position.addScaledVector(normal, (gap - distance) / 2)
@@ -258,16 +259,18 @@ export const createBubbles3dWorld = (onBurst: (burst: Bubble3dPopBurst) => void 
       }
     }
     for (const body of moving) confine(body)
+    moving.length = 0
   }
   const pick = (x: number, y: number, width: number, height: number): number | undefined => {
     if (width <= 0 || height <= 0 || x < 0 || y < 0 || x > width || y > height) return undefined
     camera.updateMatrixWorld()
     scene.updateMatrixWorld(true)
-    pickMeshes.length = 0
-    pickHits.length = 0
     for (const body of bodies.values()) if (body.mesh.visible) pickMeshes.push(body.mesh)
     raycaster.setFromCamera(pickPoint.set(x / width * 2 - 1, 1 - y / height * 2), camera)
-    return raycaster.intersectObjects(pickMeshes, false, pickHits)[0]?.object.userData.bubbleId as number | undefined
+    const id = raycaster.intersectObjects(pickMeshes, false, pickHits)[0]?.object.userData.bubbleId as number | undefined
+    pickMeshes.length = 0
+    pickHits.length = 0
+    return id
   }
   const pop = (id: number, reducedMotion: boolean): boolean => {
     const body = bodies.get(id)

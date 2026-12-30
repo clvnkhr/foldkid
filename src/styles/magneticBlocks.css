@@ -1,5 +1,6 @@
 .magnetic-blocks-page {
   justify-content: flex-start;
+  min-height: 100dvh;
   padding: calc(4.25rem + var(--safe-top)) .25rem max(.25rem, var(--safe-bottom));
 }
 
@@ -27,47 +28,37 @@
   overflow-wrap: anywhere;
 }
 
-.magnetic-blocks-spawn {
-  font-size: clamp(0.95rem, 3.2vmin, 1.25rem);
-  padding: 0.6em 0.9em;
-}
-
 .magnetic-blocks-actions {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.5rem;
+  gap: 5px;
   max-width: 100%;
 }
 
 .magnetic-blocks-actions > .btn {
-  min-width: 0;
-  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-width: 44px;
+  min-height: 46px;
+  padding: 6px 12px;
+  font-size: 1rem;
   overflow-wrap: anywhere;
 }
-
-.magnetic-blocks-remove,
-.magnetic-blocks-center {
-  font-size: clamp(0.9rem, 3vmin, 1.15rem);
-  padding: 0.6em 0.8em;
-}
-
-.magnetic-blocks-spawn--active {
-  animation: magneticSpawnPress 0.26s ease-out;
-}
-
-@keyframes magneticSpawnPress {
-  0% { transform: scale(1); }
-  45% { transform: scale(0.87) rotate(-2deg); }
-  100% { transform: scale(1); }
-}
+.magnetic-blocks-actions > .btn:focus-visible { outline: 3px solid var(--text-primary); }
+.magnetic-blocks-actions > .btn:disabled { opacity: .45; cursor: default; }
+.magnetic-blocks-actions svg { flex: none; width: 26px; height: 26px; }
+.magnetic-blocks-actions .magnetic-blocks-camera { padding: 6px 10px; }
+.magnetic-blocks-remove { margin-inline-end: 9px; }
 
 .magnetic-blocks-board {
   position: relative;
   flex: 1 1 0;
   width: 100%;
   height: auto;
-  min-height: 280px;
+  min-height: 145px;
   overflow: hidden;
   overscroll-behavior: contain;
   touch-action: none;
@@ -75,28 +66,28 @@
   user-select: none;
   border: 3px solid #526179;
   border-radius: clamp(18px, 4vmin, 30px);
-  background:
-    radial-gradient(circle at 50% 50%, rgba(90, 180, 255, 0.19), transparent 48%),
-    repeating-linear-gradient(0deg, transparent 0 31px, rgba(137, 168, 203, 0.23) 32px),
-    repeating-linear-gradient(90deg, transparent 0 31px, rgba(137, 168, 203, 0.23) 32px),
-    linear-gradient(145deg, #e9f6ff, #c8dcef);
-  box-shadow: inset 0 0 44px rgba(66, 104, 151, 0.2), 0 8px 20px rgba(32, 52, 80, 0.15);
+  background: #eaf5ff;
+  color: #486d93;
+  --grid-line: #cddff1;
 }
 
-.magnetic-blocks-board::before,
-.magnetic-blocks-board::after {
-  content: '';
+.magnetic-blocks-grid {
   position: absolute;
+  inset: 0;
   pointer-events: none;
-  inset: 12%;
-  border: 1px solid rgba(78, 117, 160, 0.17);
-  border-radius: 50%;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+  font: 700 13px/1 system-ui, sans-serif;
 }
-
-.magnetic-blocks-board::after {
-  inset: 28% 8%;
-  border-color: rgba(78, 117, 160, 0.12);
+.magnetic-blocks-grid path { fill: none; stroke: var(--grid-line); }
+.magnetic-blocks-grid path + path {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
+.magnetic-blocks-grid text { paint-order: stroke; stroke: #eaf5ff; stroke-width: 3px; }
 
 .magnetic-blocks-board--panning { cursor: grabbing; }
 .magnetic-blocks-world {
@@ -132,7 +123,6 @@
     inset 0 2px 3px rgba(255, 255, 255, 0.66),
     inset 0 -5px 7px rgba(18, 34, 59, 0.22);
   transition: box-shadow 0.15s, filter 0.15s;
-  will-change: transform;
 }
 
 .magnetic-block:focus-visible { outline: 3px solid var(--text-primary); outline-offset: 3px; z-index: 6; }
@@ -377,29 +367,25 @@
 
 .dark .magnetic-blocks-board {
   border-color: #61728f;
-  background:
-    radial-gradient(circle at 50% 50%, rgba(62, 156, 243, 0.18), transparent 48%),
-    repeating-linear-gradient(0deg, transparent 0 31px, rgba(144, 184, 226, 0.12) 32px),
-    repeating-linear-gradient(90deg, transparent 0 31px, rgba(144, 184, 226, 0.12) 32px),
-    linear-gradient(145deg, #17263c, #0c1728);
+  background: #122137;
+  color: #98badb;
+  --grid-line: #263c56;
+}
+.dark .magnetic-blocks-grid text { stroke: #122137; }
+
+@media (max-width: 850px) {
+  .magnetic-blocks-actions span { display: none; }
 }
 
-@media (max-width: 480px) {
-  .magnetic-blocks-heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .magnetic-blocks-actions {
-    align-self: stretch;
-  }
-
-  .magnetic-blocks-actions > .btn {
-    flex: 1 1 5rem;
-  }
+@media (max-width: 560px) {
+  .magnetic-blocks-heading { justify-content: center; }
+  .magnetic-blocks-heading .title { font-size: 1.2rem; }
+  .magnetic-blocks-actions { width: 100%; }
+  .magnetic-blocks-actions > .btn { flex: 1; padding: 5px; }
+  .magnetic-blocks-actions .magnetic-blocks-spawn { flex: 1.5; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .magnetic-block--snap, .magnetic-blocks-spawn--active { animation: none; }
-  .magnetic-block { transition: none; }
+  .magnetic-block--snap { animation: none; }
+  .magnetic-block, .magnetic-blocks-actions > .btn { transition: none; animation: none; }
 }

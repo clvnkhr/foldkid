@@ -12,7 +12,6 @@ import { BUBBLE3D_COLORS, Bubble3dColor, bubble3dColorKey, bubble3dSizeForDurati
 import { BUBBLES3D_POP_FX_DURATION } from './bubbles3dPopFx'
 import { BUBBLE3D_SHAPES, Bubble3dShape, bubble3dShapeDefinition, isBubble3dShape } from './bubbles3dShapes'
 
-export const MAX_BUBBLES = 60
 export const SHAPES_PER_PAGE = 5
 export const SHAPE_PAGE_COUNT = Math.ceil(BUBBLE3D_SHAPES.length / SHAPES_PER_PAGE)
 export const CLEAR_POP_INTERVAL_MS = 120
@@ -85,7 +84,7 @@ export const update = (model: Model, message: Message, muted: boolean, language:
       },
       Bubbles3dCreatedBubble: msg => {
         if (model.clearing || msg.revision !== model.revision || !Number.isSafeInteger(msg.creationId) || msg.creationId < 0 || msg.creationId <= model.lastCreationId ||
-          !Number.isFinite(msg.duration) || msg.duration < 0 || !isBubble3dShape(msg.shape) || !isBubble3dColor(msg.color) || model.bubbles.length >= MAX_BUBBLES) return [model, []]
+          !Number.isFinite(msg.duration) || msg.duration < 0 || !isBubble3dShape(msg.shape) || !isBubble3dColor(msg.color)) return [model, []]
         return [{
           ...model, bubbles: [...model.bubbles, makeBubble(model.nextId, msg.shape, msg.color, msg.duration)], nextId: model.nextId + 1,
           lastCreationId: msg.creationId, lastCreation: { shape: msg.shape, color: msg.color }, selectedColor: msg.color,
@@ -161,7 +160,6 @@ export const view = (model: Model, language: string) => {
   const h = html<Message>()
   const numbers = new Intl.NumberFormat(normalizeLanguage(language))
   const visibleShapes = BUBBLE3D_SHAPES.slice(model.shapePage * SHAPES_PER_PAGE, (model.shapePage + 1) * SHAPES_PER_PAGE)
-  const atLimit = model.bubbles.length >= MAX_BUBBLES
   return h.div([h.Class('page bubbles3d-page')], [
     h.div([h.Class('bubbles3d-card')], [
       h.div([h.Class('bubbles3d-heading')], [
@@ -185,7 +183,7 @@ export const view = (model: Model, language: string) => {
           h.Class('bubbles3d-color-button'), h.Key(color.value), h.Attribute('type', 'button'),
           h.Style({ '--bubbles3d-color': color.value === 'rainbow' ? 'linear-gradient(135deg, #FF4757, #FFD93D, #2ED573, #1E90FF, #A855F7)' : color.value }),
           h.Attribute('data-color', color.value), h.Attribute('data-shape', model.selectedShape), h.Attribute('data-multitouch-owned', 'true'),
-          h.Attribute('aria-label', t(color.key, language)), h.Attribute('aria-pressed', String(color.value === model.selectedColor)), h.Disabled(atLimit || model.clearing),
+          h.Attribute('aria-label', t(color.key, language)), h.Attribute('aria-pressed', String(color.value === model.selectedColor)), h.Disabled(model.clearing),
         ], color.value === 'rainbow' ? [h.span([h.AriaHidden(true)], ['🌈'])] : []))),
       ]),
       h.p([h.Class('bubbles3d-readout'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite'), h.Attribute('aria-atomic', 'true')], [
