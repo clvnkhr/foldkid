@@ -1653,7 +1653,9 @@ export const update = (
     ? { ...interruptedMatching, picnicBasket: PicnicBasket.interrupt(interruptedMatching.picnicBasket) }
     : interruptedMatching
   const leftStorybook = model.page._tag === 'PageStorybook' && interruptedPicnic.page._tag !== 'PageStorybook'
-  const storybookInterrupted = model.page._tag === 'PageStorybook' && (
+  // The full English editions have different plots and page counts from the short translations.
+  const editionChanged = (model.language === 'en') !== (interruptedPicnic.language === 'en')
+  const storybookInterrupted = (editionChanged && model.storybook.book !== null) || model.page._tag === 'PageStorybook' && (
     leftStorybook || matchingContextChanged || (!model.showSettings && interruptedPicnic.showSettings)
   )
   const activeGamesInterrupted = {
@@ -1666,6 +1668,7 @@ export const update = (
       ? SoundSwap.interrupt(interruptedPicnic.soundSwap) : interruptedPicnic.soundSwap,
     storybook: storybookInterrupted ? {
       ...interruptedPicnic.storybook,
+      page: editionChanged ? 0 : interruptedPicnic.storybook.page,
       shelfBook: leftStorybook ? null : interruptedPicnic.storybook.shelfBook,
       revision: model.storybook.revision + 1,
     } : interruptedPicnic.storybook,

@@ -15,9 +15,6 @@ import { growingNumbersV2Translations } from './i18n/growingNumbersV2'
 import { readingLessonsTranslations } from './i18n/readingLessons'
 import { gardenTranslations } from './i18n/phonemeGarden'
 import { soundSwapTranslations } from './i18n/soundSwap'
-import { storyBookCrowTranslations } from './i18n/storybookCrow'
-import { storyBookHareTranslations } from './i18n/storybookHare'
-import { storyBookLionTranslations } from './i18n/storybookLion'
 import { storyBookTranslations } from './i18n/storybook'
 import { storybookDictionary } from './i18n/storybookCollection'
 
@@ -33,9 +30,6 @@ const activityLabels = <L extends Language>(language: L) => ({
   ...earlyLearningWorkshopTranslations[language],
   ...growingNumbersV2Translations[language],
   ...readingLessonsTranslations[language],
-  ...storyBookCrowTranslations[language],
-  ...storyBookHareTranslations[language],
-  ...storyBookLionTranslations[language],
   ...storyBookTranslations[language],
   ...storybookDictionary(language),
   ...gardenTranslations[language],

@@ -1,17 +1,5 @@
-import type { Language } from '../i18n'
-
-type Story = Record<Language, readonly [title: string, page1: string, page2: string, page3: string, page4: string, page5: string]>
-
 export const storybookCreaturesCopy = {
   foxStork: {
-    en: [
-      'The Fox and the Stork',
-      '“Come for soup!” says Fox. Stork brings a flower for the table.',
-      'Fox laps soup from a flat dish. Stork’s long beak can only catch a drop.',
-      'Stork serves soup in tall jars. Her beak fits, but Fox’s nose gets stuck at the top.',
-      '“This dish fits me,” says Fox. “And this jar fits me!” says Stork.',
-      'Fox fills a dish and a jar. Now both friends can sip their soup.',
-    ],
     zh: [
       '狐狸和鹳',
       '“来喝汤吧！”狐狸说。鹳带来一朵花，放在桌上。',
@@ -70,14 +58,6 @@ export const storybookCreaturesCopy = {
     ],
   },
   dogReflection: {
-    en: [
-      'The Dog and His Reflection',
-      'Puppy carries a biscuit across the little bridge. Clip, clop, clip!',
-      'Puppy looks down. Another puppy has a biscuit, too!',
-      '“Woof!” barks Puppy. Plop! His biscuit falls into the water.',
-      'The water goes still. Puppy tilts his head, and the puppy in the water does, too.',
-      '“That’s me!” Puppy trots home. A new biscuit is waiting in his bowl.',
-    ],
     zh: [
       '小狗和自己的倒影',
       '小狗叼着一块饼干走过小桥。嗒、嗒、嗒！',
@@ -136,14 +116,6 @@ export const storybookCreaturesCopy = {
     ],
   },
   antDove: {
-    en: [
-      'The Ant and the Dove',
-      'Ant slips off a stone. Splash! Dove sees Ant in the stream.',
-      'Dove drops a leaf. Ant climbs aboard. The leaf floats like a little boat!',
-      'The leaf bumps the bank. Ant steps off. “Thank you, Dove!”',
-      'A cat creeps toward Dove. “Look out!” calls Ant. Dove flaps up into a tree.',
-      'Ant climbs up the trunk to sit beside Dove. They helped each other today.',
-    ],
     zh: [
       '蚂蚁和鸽子',
       '蚂蚁从石头上滑了下来。扑通！鸽子看见它掉进了小溪。',
@@ -202,14 +174,6 @@ export const storybookCreaturesCopy = {
     ],
   },
   antGrasshopper: {
-    en: [
-      'The Ant and the Grasshopper',
-      'In summer, Grasshopper plays a tune. Ant carries seeds home.',
-      'The leaves turn gold. Ant stores the last seeds before the cold comes.',
-      'Snow falls. Grasshopper has no seeds. Tap, tap! He knocks on Ant’s door.',
-      'Ant opens the door. “Come in and get warm.” They share a bowl of seeds.',
-      'In spring, they carry seeds home together. Grasshopper hums a little tune.',
-    ],
     zh: [
       '蚂蚁和蚱蜢',
       '夏天，蚱蜢拉着小提琴。蚂蚁把种子搬回家。',
@@ -267,4 +231,4 @@ export const storybookCreaturesCopy = {
       'はるに なると、ふたりで たねを はこびます。きりぎりすは はなうたを うたいました。',
     ],
   },
-} as const satisfies Record<string, Story>
+} as const

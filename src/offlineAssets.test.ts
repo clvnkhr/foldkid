@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -105,7 +105,7 @@ describe('production offline assets build', () => {
     expect(newWorker.fetch).not.toHaveBeenCalled()
   })
 
-  it('emits a worker containing all 78 illustrations, the shell, styles and a lazy game chunk', async () => {
+  it('emits a worker containing tarot and story art, the shell, styles and a lazy game chunk', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'foldkid-offline-build-')))
     try {
       await mkdir(join(root, 'scripts'))
@@ -122,8 +122,11 @@ describe('production offline assets build', () => {
       const source = typeof generated.source === 'string' ? generated.source : new TextDecoder().decode(generated.source)
       const data = JSON.parse(source.split('\n')[0]!.slice('const FOLDKID_OFFLINE = '.length, -1)) as OfflineManifest
       const urls = data.assets.map(asset => asset.url)
-      expect(urls.filter(url => url.endsWith('.webp'))).toHaveLength(78)
+      expect(urls.filter(url => url.startsWith('/foldkid/tarot/') && url.endsWith('.webp'))).toHaveLength(78)
       for (const [id] of TAROT_CARDS) expect(urls).toContain(`/foldkid/tarot/${id}.webp`)
+      const pictures = await readdir('public/stories', { recursive: true })
+      const stories = pictures.filter(file => file.endsWith('.webp')).map(file => '/foldkid/stories/' + file.replaceAll('\\', '/'))
+      expect(urls.filter(url => url.startsWith('/foldkid/stories/')).sort()).toEqual(stories.sort())
       expect(urls).toContain('/foldkid/')
       expect(urls).toContain('/foldkid/index.html')
       expect(urls).toContain('/foldkid/icon-192.png')

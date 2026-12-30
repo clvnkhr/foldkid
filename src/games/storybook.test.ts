@@ -3,12 +3,13 @@ import { Scene, Story } from 'foldkit/test'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { cancelGameSpeech } from '../audio'
-import { t, tf, translations } from '../i18n'
+import { isLanguage, t, tf, translations } from '../i18n'
+import { classics } from '../i18n/storybookCollection'
 import * as Main from '../main'
-import { ClickedLanding, ClickedSettings, ClickedStorybook, ToggleMute } from '../message'
+import { ClickedLanding, ClickedSettings, ClickedStorybook, SetLanguage, SettingsPersisted, ToggleMute } from '../message'
 import { speakNow } from '../speech'
 import * as Storybook from './storybook'
-import { Book, STORIES } from './storybookCatalogue'
+import { Book, pageCount, picture } from './storybookCatalogue'
 
 const update = (model: Storybook.Model, message: Storybook.Message, muted = false) =>
   Storybook.update(model, message, 'en', muted, {})
@@ -31,18 +32,28 @@ afterEach(() => {
 })
 
 describe('Stories', () => {
-  it('has five distinct pictures and complete narration in every language for all 15 stories', () => {
+  it('has a distinct picture and complete narration on every page of all 15 stories in every language', () => {
     expect(Book.literals).toHaveLength(15)
     for (const book of Book.literals) {
-      const story = STORIES[book]
-      expect(story.pages, book).toHaveLength(5)
-      const art = story.pages.map((_, page) => story.art(page))
-      expect(art.every(Boolean), book).toBe(true)
-      expect(new Set(art.map(scene => JSON.stringify(scene))).size, book).toBe(5)
-      for (const language of Object.keys(translations)) {
-        const text = [story.title, ...story.pages].map(key => t(key, language))
-        expect(text.every(value => value?.trim()), `${book} in ${language}`).toBe(true)
-        expect(new Set(text).size, `${book} in ${language}`).toBe(6)
+      const edition = classics[book]
+      for (const language of Object.keys(translations).filter(isLanguage)) {
+        const label = `${book} in ${language}`
+        const length = pageCount(book, language)
+        expect(length, label).toBe(language === 'en' ? edition.pages.length : 5)
+        const art = Array.from({ length }, (_, page) => picture(book, language, page))
+        expect(new Set(art).size, label).toBe(length)
+        for (const path of [picture(book, language), ...art]) {
+          expect(path, label).toMatch(new RegExp(`/stories/${book}/[0-9]+[.]webp$`))
+        }
+        const title = tf('storyBookName', language, book)
+        const pages = Array.from({ length }, (_, page) => tf('storyBookPage', language, book, page))
+        expect([title, ...pages].every(value => value.trim()), label).toBe(true)
+        expect(new Set([title, ...pages]).size, label).toBe(length + 1)
+        expect(tf('storyBookEdition', language, book), label).toBe(language === 'en' ? edition.source : '')
+        if (language === 'en') {
+          expect(title).toBe(edition.title)
+          expect(pages).toEqual(edition.pages)
+        }
       }
     }
     expect(Object.keys(translations).every(language => t('storyBookEnd', language).trim())).toBe(true)
@@ -72,57 +83,67 @@ describe('Stories', () => {
       Story.message(next(5)),
       Story.Command.resolve(narrate, handled),
       Story.message(next(6)),
-      Story.Command.expectNone(),
-      Story.model(model => expect(model.page).toBe(5)),
-      Story.message(Storybook.Turned({ revision: 6, direction: 'previous' })),
       Story.Command.resolve(narrate, handled),
-      Story.model(model => expect(model.page).toBe(4)),
       Story.message(next(7)),
+      Story.Command.expectNone(),
+      Story.model(model => expect(model.page).toBe(6)),
+      Story.message(Storybook.Turned({ revision: 7, direction: 'previous' })),
       Story.Command.resolve(narrate, handled),
-      Story.message(Storybook.Turned({ revision: 8, direction: 'restart' })),
+      Story.model(model => expect(model.page).toBe(5)),
+      Story.message(next(8)),
+      Story.Command.resolve(narrate, handled),
+      Story.message(Storybook.Turned({ revision: 9, direction: 'restart' })),
       Story.Command.resolve(narrate, handled),
       Story.model(model => expect(model.page).toBe(0)),
-      Story.message(Storybook.Closed({ revision: 9 })),
+      Story.message(Storybook.Closed({ revision: 10 })),
       Story.Command.expectExact(stop),
       Story.Command.resolve(stop, handled),
-      Story.model(model => expect(model).toEqual({ ...Storybook.init, shelfBook: 'lionMouse', revision: 10 })),
+      Story.model(model => expect(model).toEqual({ ...Storybook.init, shelfBook: 'lionMouse', revision: 11 })),
       Story.Command.expectNone(),
     )
   })
 
   it('shows every cover and keeps page controls accessible with silent playback', () => {
     const button = (name: string) => Scene.role('button', { name })
+    const crow = classics.crowPitcher
+    const image = Scene.selector('.storybook-spread img')
     Scene.scene({
       update: (model: Storybook.Model, message: Storybook.Message) => update(model, message, true),
       view: model => Storybook.view(model, 'en', true),
     },
       Scene.with(Storybook.init),
       Scene.Mount.resolve({ name: 'storybookFocusShelf' }, handled),
-      ...Book.literals.map(book => Scene.expect(button(t(STORIES[book].title))).toExist()),
-      Scene.click(button(t('storyCrowTitle'))),
+      ...Book.literals.map(book => Scene.expect(button(classics[book].title)).toExist()),
+      Scene.click(button(crow.title)),
       Scene.Mount.expectEnded({ name: 'storybookFocusShelf' }),
       Scene.Mount.resolve({ name: 'storybookFocusTitle' }, handled),
-      Scene.expect(Scene.text(t('storyCrowPage1'))).toExist(),
+      Scene.expect(Scene.text(crow.pages[0]!)).toExist(),
+      Scene.expect(image).toHaveAttr('src', picture('crowPitcher', 'en', 0)),
+      Scene.expect(image).toHaveAttr('aria-hidden', 'true'),
+      Scene.expect(Scene.role('status')).toHaveAttr('aria-live', 'polite'),
       Scene.expect(button(t('storyBookRead'))).toBeDisabled(),
       Scene.expect(button(t('storyBookPrevious'))).toBeDisabled(),
       Scene.click(button(t('storyBookNext'))),
-      Scene.expect(Scene.role('status')).toHaveText('Page 2 of 6'),
-      Scene.expect(Scene.text(t('storyCrowPage2'))).toExist(),
+      Scene.expect(Scene.role('status')).toHaveText('Page 2 of 7'),
+      Scene.expect(Scene.text(crow.pages[1]!)).toExist(),
       Scene.click(button(t('storyBookPrevious'))),
-      Scene.expect(Scene.role('status')).toHaveText('Page 1 of 6'),
-      ...Array.from({ length: 4 }, () => Scene.click(button(t('storyBookNext')))),
-      Scene.expect(Scene.text(t('storyCrowPage5'))).toExist(),
-      Scene.expect(Scene.role('status')).toHaveText('Page 5 of 6'),
+      Scene.expect(Scene.role('status')).toHaveText('Page 1 of 7'),
+      ...Array.from({ length: 5 }, () => Scene.click(button(t('storyBookNext')))),
+      Scene.expect(Scene.text(crow.pages[5]!)).toExist(),
+      Scene.expect(Scene.text(crow.source)).toBeAbsent(),
+      Scene.expect(Scene.role('status')).toHaveText('Page 6 of 7'),
       Scene.click(button(t('storyBookNext'))),
       Scene.expect(Scene.text(t('storyBookEnd'))).toExist(),
-      Scene.expect(Scene.role('status')).toHaveText('Page 6 of 6'),
+      Scene.expect(Scene.text(crow.source)).toExist(),
+      Scene.expect(Scene.role('status')).toHaveText('Page 7 of 7'),
       Scene.expect(button(t('storyBookRestart'))).toExist(),
       Scene.click(button(t('storyBookPrevious'))),
-      Scene.expect(Scene.text(t('storyCrowPage5'))).toExist(),
+      Scene.expect(Scene.text(crow.pages[5]!)).toExist(),
+      Scene.expect(Scene.text(crow.source)).toBeAbsent(),
       Scene.click(button(t('storyBookShelf'))),
       Scene.Mount.expectEnded({ name: 'storybookFocusTitle' }),
       Scene.Mount.resolve({ name: 'storybookRestoreCover' }, handled),
-      Scene.expect(button(t('storyCrowTitle'))).toExist(),
+      Scene.expect(button(crow.title)).toExist(),
       Scene.Command.expectNone(),
     )
   })
@@ -140,6 +161,24 @@ describe('Stories', () => {
       Story.Command.resolve(narrate, handled),
       Story.model(model => expect(model).toEqual({ ...Storybook.init, book: 'enormousTurnip', revision: 4 })),
       Story.Command.expectNone(),
+    )
+  })
+
+  it('uses the translated illustrations and ending without attributing the short version to a classic edition', () => {
+    const book = 'threeLittlePigs'
+    Scene.scene({
+      update: (model: Storybook.Model, message: Storybook.Message) => Storybook.update(model, message, 'fr', true, {}),
+      view: model => Storybook.view(model, 'fr', true),
+    },
+      Scene.with({ ...Storybook.init, book, page: 4 }),
+      Scene.Mount.resolve({ name: 'storybookFocusTitle' }, handled),
+      Scene.expect(Scene.text(tf('storyBookPage', 'fr', book, 4))).toExist(),
+      Scene.expect(Scene.selector('.storybook-spread img')).toHaveAttr('src', picture(book, 'fr', 4)),
+      Scene.click(Scene.role('button', { name: t('storyBookNext', 'fr') })),
+      Scene.expect(Scene.text(t('storyBookEnd', 'fr'))).toExist(),
+      Scene.expect(Scene.role('status')).toHaveText(tf('storyBookProgress', 'fr', '6', '6')),
+      Scene.expect(Scene.selector('.storybook-edition')).toBeAbsent(),
+      Scene.Command.expectNone(),
     )
   })
 
@@ -173,6 +212,53 @@ describe('Stories', () => {
     )
   })
 
+  it.each([true, false])('restarts only when switching editions, including away from the reader (active %s)', active => {
+    const storybook: Storybook.Model = { ...Storybook.init, book: 'threeLittlePigs', page: 11, revision: 12 }
+    const persist = [{ name: 'PersistSettings' }, SettingsPersisted()] as const
+    Story.story(Main.update, Story.with({ ...Main.init()[0], language: 'en', muted: true, storybook }),
+      ...(active ? [Story.message(ClickedStorybook())] : []),
+      Story.message(SetLanguage({ value: 'fr' })),
+      Story.Command.resolveAll(persist),
+      Story.model(model => expect(model.storybook).toEqual({ ...storybook, page: 0, revision: 13 })),
+      ...(!active ? [Story.message(ClickedStorybook())] : []),
+      Story.message(next(12)),
+      Story.model(model => expect(model.storybook.page).toBe(0)),
+      Story.message(next(13)),
+      Story.model(model => expect(model.storybook.page).toBe(1)),
+      Story.message(SetLanguage({ value: 'ja' })),
+      Story.Command.resolveAll(persist),
+      Story.model(model => expect(model.storybook.page).toBe(1)),
+      Story.message(SetLanguage({ value: 'en' })),
+      Story.Command.resolveAll(persist),
+      Story.model(model => expect(model.storybook).toMatchObject({ book: 'threeLittlePigs', page: 0 })),
+      Story.Command.expectNone(),
+    )
+  })
+
+  it('narrates the complete English Three Little Pigs through the final paragraph and The End', async () => {
+    const synth = { speak: vi.fn(), getVoices: () => [], cancel: vi.fn() }
+    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(readonly text: string) {} })
+    vi.stubGlobal('speechSynthesis', synth)
+    const { title, pages } = classics.threeLittlePigs
+    const page = mountedPage(0)
+    let model = Storybook.init
+    const expected = [tf('storyBookOpening', 'en', title, pages[0]), ...pages.slice(1), t('storyBookEnd')]
+    for (const [index, text] of expected.entries()) {
+      const message = index === 0 ? Storybook.Opened({ book: 'threeLittlePigs', revision: 0 }) : next(model.revision)
+      const [opened, commands] = update(model, message)
+      expect(opened.page).toBe(index)
+      expect(commands.map(command => command.name)).toEqual([narrate.name])
+      page.dataset.storybookRevision = String(opened.revision)
+      const result = await Effect.runPromise(commands[0]!.effect)
+      expect(result).toEqual(handled)
+      expect(synth.speak).toHaveBeenNthCalledWith(index + 1, expect.objectContaining({ text, lang: 'en' }))
+      expect(update(opened, result)).toEqual([opened, []])
+      model = opened
+    }
+    expect(synth.speak).toHaveBeenCalledTimes(17)
+    expect(update(model, next(model.revision))).toEqual([model, []])
+  })
+
   it('forwards the app language, voice settings and mute to the shared narrator', async () => {
     class Utterance { constructor(readonly text: string) {} }
     const synth = { speak: vi.fn(), getVoices: () => [], speaking: true, cancel: vi.fn() }
@@ -184,7 +270,7 @@ describe('Stories', () => {
     const page = mountedPage(opened.storybook.revision)
     expect(await Effect.runPromise(read!.effect)).toEqual(handled)
     expect(synth.speak).toHaveBeenCalledWith(expect.objectContaining({
-      text: tf('storyBookOpening', 'zh-HK', t('storyLionTitle', 'zh-HK'), t('storyLionPage1', 'zh-HK')),
+      text: tf('storyBookOpening', 'zh-HK', tf('storyBookName', 'zh-HK', 'lionMouse'), tf('storyBookPage', 'zh-HK', 'lionMouse', 0)),
       lang: 'zh-HK', rate: .72, pitch: 1.23,
     }))
     const onLastStoryPage = { ...opened, storybook: { ...opened.storybook, page: 4 } }

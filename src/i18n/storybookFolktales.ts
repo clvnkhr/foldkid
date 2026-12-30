@@ -1,17 +1,5 @@
-type Locale = 'en' | 'zh' | 'fr' | 'de' | 'fa' | 'ms' | 'zh-HK' | 'ja'
-type Folktale = 'littleRedHen' | 'enormousTurnip' | 'threeLittlePigs' | 'goldilocks'
-type StoryCopy = readonly [title: string, ...pages: [string, string, string, string, string]]
-
 export const storybookFolktalesCopy = {
   littleRedHen: {
-    en: [
-      'The Little Red Hen',
-      'Little Red Hen found some seeds. “Who will help me plant them?”',
-      'Her friends were busy, so Hen planted them. Soon the wheat grew tall.',
-      'Hen made flour from the wheat. Then she mixed and kneaded the dough.',
-      'Out came a golden loaf! “Who will help me set the table?”',
-      '“We will!” said her friends. They brought the plates, and everyone shared the bread.',
-    ],
     zh: [
       '小红母鸡',
       '小红母鸡找到几颗种子。“谁来帮我种呀？”',
@@ -70,14 +58,6 @@ export const storybookFolktalesCopy = {
     ],
   },
   enormousTurnip: {
-    en: [
-      'The Enormous Turnip',
-      'Grandpa planted a tiny seed. “Grow, little turnip, grow!”',
-      'The turnip grew big. It grew so big that Grandpa could not pull it out.',
-      'Grandma held on to Grandpa. They pulled and pulled, but the turnip stayed put.',
-      'Their grandchild and puppy joined in. One, two, three, pull! Pop went the turnip.',
-      'They made a big pot of soup. There was enough for everyone.',
-    ],
     zh: [
       '大萝卜',
       '爷爷种下一粒小小的种子。“长吧，小萝卜，快快长！”',
@@ -136,14 +116,6 @@ export const storybookFolktalesCopy = {
     ],
   },
   threeLittlePigs: {
-    en: [
-      'The Three Little Pigs',
-      'Three little pigs built three houses. One used straw, one used sticks, and one used bricks.',
-      'Wolf huffed and puffed. The straw and sticks blew away, so two pigs ran to the brick house.',
-      'All three pigs stayed together inside. Wolf blew again, but the bricks stayed put.',
-      'Wolf was out of puff. He blew a few leaves down the path and went home.',
-      'In their sturdy house, the pigs warmed up with a pot of soup.',
-    ],
     zh: [
       '三只小猪',
       '三只小猪盖了三座房子。一只用稻草，一只用树枝，一只用砖头。',
@@ -202,14 +174,6 @@ export const storybookFolktalesCopy = {
     ],
   },
   goldilocks: {
-    en: [
-      'Goldilocks and the Three Bears',
-      'Goldilocks walked through the woods. She found a little house with an open door.',
-      'She tried three bowls of porridge. Too hot, too cold, and just right!',
-      'She tried three chairs. The littlest one cracked when she sat down.',
-      'She tried three beds. The little bed felt just right, and she fell asleep.',
-      'The bears came home. Goldilocks woke up and said, “I’m sorry.” Then she waved goodbye.',
-    ],
     zh: [
       '金发姑娘和三只熊',
       '金发姑娘走过树林，发现一座小房子，门开着。',
@@ -267,4 +231,4 @@ export const storybookFolktalesCopy = {
       'くまたちが かえりました。おんなのこは めを さまして「ごめんなさい」といい、てを ふりました。',
     ],
   },
-} as const satisfies Record<Folktale, Record<Locale, StoryCopy>>
+} as const

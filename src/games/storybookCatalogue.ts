@@ -1,64 +1,47 @@
 import { Schema as S } from 'effect'
-import type { Html } from 'foldkit/html'
 
-import type { StringKey } from '../i18n'
-import { storyKeys, type AddedStoryId } from '../i18n/storybookCollection'
-import { creaturesArt } from './storybookCreaturesArt'
-import { crowPitcherArt } from './storybookCrowArt'
-import { folktalesArt } from './storybookFolktalesArt'
-import { hareTortoiseArt } from './storybookHareArt'
-import { lionMouseArt } from './storybookLionArt'
-import { meadowArt } from './storybookMeadowArt'
+import type { Language } from '../i18n'
+import { classics, type StoryId } from '../i18n/storybookCollection'
 
-export interface Story {
-  readonly title: StringKey
-  readonly pages: readonly [StringKey, ...StringKey[]]
-  readonly art: (page: number) => Html
+interface Story {
   readonly spine: string
-  readonly coverPage?: number
+  readonly cover: number
+  readonly translated: readonly [number, number, number, number, number]
 }
 
-const illustrations = { ...folktalesArt, ...meadowArt, ...creaturesArt } satisfies Record<AddedStoryId, Story['art']>
-
-const book = (id: AddedStoryId, spine: string, coverPage = 0): Story => {
-  const [title, ...pages] = storyKeys(id)
-  return { title, pages, art: illustrations[id], spine, coverPage }
-}
-
-// Original retellings of classic fables and folk tales. Sources include The Æsop for Children
-// (1919, Gutenberg #19994), English Fairy Tales (Jacobs, #7439), and Little Red Hen (1918, #18735).
+// Plates 1…n follow the complete English edition, 0 is a dedicated cover.
+// The shorter translations use selected plates plus their own scenes after n.
 export const STORIES = {
-  lionMouse: {
-    title: 'storyLionTitle',
-    pages: ['storyLionPage1', 'storyLionPage2', 'storyLionPage3', 'storyLionPage4', 'storyLionPage5'],
-    art: lionMouseArt,
-    spine: '#ab6b49',
-  },
-  hareTortoise: {
-    title: 'storyHareTitle',
-    pages: ['storyHarePage1', 'storyHarePage2', 'storyHarePage3', 'storyHarePage4', 'storyHarePage5'],
-    art: hareTortoiseArt,
-    spine: '#6d8151',
-  },
-  crowPitcher: {
-    title: 'storyCrowTitle',
-    pages: ['storyCrowPage1', 'storyCrowPage2', 'storyCrowPage3', 'storyCrowPage4', 'storyCrowPage5'],
-    art: crowPitcherArt,
-    spine: '#57798b',
-  },
-  threeLittlePigs: book('threeLittlePigs', '#ab6a72'),
-  goldilocks: book('goldilocks', '#977044'),
-  enormousTurnip: book('enormousTurnip', '#77609b', 2),
-  littleRedHen: book('littleRedHen', '#ad6554'),
-  northWindSun: book('northWindSun', '#688ba0'),
-  townCountryMouse: book('townCountryMouse', '#8472a2'),
-  foxGrapes: book('foxGrapes', '#9a5e7d'),
-  bundleSticks: book('bundleSticks', '#8b7455'),
-  foxStork: book('foxStork', '#ad7357'),
-  dogReflection: book('dogReflection', '#537f8e'),
-  antDove: book('antDove', '#638d70'),
-  antGrasshopper: book('antGrasshopper', '#65814d'),
-} as const satisfies Record<AddedStoryId | 'lionMouse' | 'hareTortoise' | 'crowPitcher', Story>
+  lionMouse:        { spine: '#ab6b49', cover: 1, translated: [1, 3, 4, 5, 6] },
+  hareTortoise:     { spine: '#6d8151', cover: 1, translated: [2, 3, 5, 6, 7] },
+  crowPitcher:      { spine: '#57798b', cover: 4, translated: [1, 2, 4, 5, 6] },
+  threeLittlePigs:  { spine: '#ab6a72', cover: 16, translated: [17, 18, 19, 20, 21] },
+  goldilocks:       { spine: '#977044', cover: 0, translated: [1, 4, 6, 8, 16] },
+  enormousTurnip:   { spine: '#77609b', cover: 0, translated: [1, 2, 3, 11, 12] },
+  littleRedHen:     { spine: '#ad6554', cover: 0, translated: [1, 2, 4, 5, 6] },
+  northWindSun:     { spine: '#688ba0', cover: 1, translated: [1, 4, 5, 6, 7] },
+  townCountryMouse: { spine: '#8472a2', cover: 1, translated: [1, 5, 6, 8, 12] },
+  foxGrapes:        { spine: '#9a5e7d', cover: 1, translated: [1, 2, 4, 5, 6] },
+  bundleSticks:     { spine: '#8b7455', cover: 3, translated: [2, 3, 4, 5, 7] },
+  foxStork:         { spine: '#ad7357', cover: 1, translated: [2, 4, 7, 8, 9] },
+  dogReflection:    { spine: '#537f8e', cover: 2, translated: [7, 8, 9, 10, 11] },
+  antDove:          { spine: '#638d70', cover: 2, translated: [7, 8, 9, 10, 11] },
+  antGrasshopper:   { spine: '#65814d', cover: 1, translated: [7, 8, 9, 10, 11] },
+} as const satisfies Record<StoryId, Story>
 
 export type Book = keyof typeof STORIES
 export const Book = S.Literals(Object.keys(STORIES) as Book[])
+
+const translatedCovers: Partial<Record<Book, number>> = {
+  threeLittlePigs: 22, dogReflection: 8, antDove: 12, antGrasshopper: 12,
+}
+
+export const pageCount = (book: Book, language: Language): number =>
+  language === 'en' ? classics[book].pages.length : STORIES[book].translated.length
+
+export const picture = (book: Book, language: Language, page?: number): string => {
+  const story = STORIES[book]
+  const cover = language === 'en' ? story.cover : translatedCovers[book] ?? story.cover
+  const plate = page === undefined ? cover : language === 'en' ? page + 1 : story.translated[page]
+  return `${import.meta.env.BASE_URL}stories/${book}/${plate}.webp`
+}

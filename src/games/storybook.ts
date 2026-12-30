@@ -6,8 +6,7 @@ import { m } from 'foldkit/message'
 import { cancelGameSpeech } from '../audio'
 import { t, tf, type Language, type StringKey } from '../i18n'
 import { speakNow, type SpeechOptions } from '../speech'
-import { Book, STORIES, type Story } from './storybookCatalogue'
-import { storybookEndingArt } from './storybookEndingArt'
+import { Book, pageCount, picture, STORIES } from './storybookCatalogue'
 
 export const Model = S.Struct({ book: S.NullOr(Book), shelfBook: S.NullOr(Book), page: S.Int, revision: S.Int })
 export type Model = typeof Model.Type
@@ -40,19 +39,19 @@ const narration = (revision: number, action: () => void, name = 'StorybookNarrat
 
 type UpdateResult = readonly [Model, ReadonlyArray<Command.Command<Message>>]
 
-const pageKey = (story: Story, page: number): StringKey | undefined =>
-  page === story.pages.length ? 'storyBookEnd' : story.pages[page]
+const pageText = (book: Book, page: number, language: Language): string =>
+  page === pageCount(book, language) ? t('storyBookEnd', language) : tf('storyBookPage', language, book, page)
 
 export const update = (
   model: Model, message: Message, language: Language, muted: boolean, speech: SpeechOptions,
 ): UpdateResult => {
   if (message._tag === 'StorybookSpeechHandled' || message.revision !== model.revision) return [model, []]
 
-  const read = (next: Model, title?: StringKey): UpdateResult => {
-    const text = next.book && pageKey(STORIES[next.book], next.page)
-    if (muted || !text) return [next, []]
-    const pageText = t(text, language)
-    const words = title ? tf('storyBookOpening', language, t(title, language), pageText) : pageText
+  const read = (next: Model, opening = false): UpdateResult => {
+    if (muted || !next.book) return [next, []]
+    const text = pageText(next.book, next.page, language)
+    if (!text) return [next, []]
+    const words = opening ? tf('storyBookOpening', language, tf('storyBookName', language, next.book), text) : text
     return [next, [narration(next.revision, () => speakNow(words, { ...speech, lang: language }))]]
   }
 
@@ -60,7 +59,7 @@ export const update = (
     M.withReturnType<UpdateResult>(),
     M.tagsExhaustive({
       StorybookOpened: ({ book }) => model.book === null && Book.literals.includes(book)
-        ? read({ ...init, book, revision: model.revision + 1 }, STORIES[book].title)
+        ? read({ ...init, book, revision: model.revision + 1 }, true)
         : [model, []],
       StorybookClosed: () => {
         if (model.book === null) return [model, []]
@@ -69,7 +68,7 @@ export const update = (
       },
       StorybookTurned: ({ direction }) => {
         if (model.book === null) return [model, []]
-        const ending = STORIES[model.book].pages.length
+        const ending = pageCount(model.book, language)
         const page = direction === 'next' ? model.page + 1
           : direction === 'previous' ? model.page - 1
             : direction === 'restart' && model.page === ending ? 0 : model.page
@@ -101,9 +100,10 @@ const focusStory = (block: ScrollLogicalPosition) => (element: Element): Stream.
 
 export const view = (model: Model, language: Language, muted: boolean): Html => {
   const h = html<Message>()
-  const illustration = (art: Html) => h.svg([
-    h.Class('storybook-illustration'), h.ViewBox('0 0 640 400'), h.AriaHidden(true), h.Attribute('focusable', 'false'),
-  ], [art])
+  const illustration = (src: string, cover = false) => h.img([
+    h.Class('storybook-illustration'), h.Src(src), h.Alt(''), h.AriaHidden(true),
+    h.Attribute('draggable', 'false'), h.Attribute('loading', cover ? 'lazy' : 'eager'),
+  ])
   const icon = (name: keyof typeof icons) => h.svg([
     h.ViewBox('0 0 24 24'), h.AriaHidden(true), h.Attribute('focusable', 'false'),
   ], [h.path([
@@ -121,42 +121,43 @@ export const view = (model: Model, language: Language, muted: boolean): Html => 
       ...(model.shelfBook === null ? [h.OnMount({ name: 'storybookFocusShelf', f: focusStory('start') })] : []),
     ], [t('storyBookTitle', language)]),
     h.ul([h.Class('storybook-covers')], Book.literals.map(book => {
-      const story: Story = STORIES[book]
+      const story = STORIES[book]
       return h.li([h.Key(book)], [h.button([
         h.Class('storybook-cover'), h.Attribute('data-book', book), h.Type('button'),
         h.Style({ '--storybook-spine': story.spine }),
         ...(model.shelfBook === book ? [h.OnMount({ name: 'storybookRestoreCover', f: focusStory('nearest') })] : []),
         h.OnClick(Opened({ book, revision: model.revision })),
-      ], [illustration(story.art(story.coverPage ?? 0)), h.span([h.Class('storybook-cover-title')], [t(story.title, language)])])])
+      ], [illustration(picture(book, language), true), h.span([h.Class('storybook-cover-title')], [tf('storyBookName', language, book)])])])
     })),
   ])
-  const reader = (story: Story, page: StringKey) => {
+  const reader = (book: Book) => {
     const payload = { revision: model.revision }
     const number = new Intl.NumberFormat(language)
-    const total = story.pages.length + 1
+    const total = pageCount(book, language) + 1
     const progress = tf('storyBookProgress', language, number.format(model.page + 1), number.format(total))
-    const last = page === 'storyBookEnd'
+    const last = model.page === total - 1
+    const edition = last && tf('storyBookEdition', language, book)
     return h.article([h.Class('storybook-reader'), h.Key('reader')], [
       h.header([h.Class('storybook-heading')], [
         button('shelf', 'storyBookShelf', Closed(payload)),
         h.h1([
           h.Class('storybook-title'), h.Attribute('tabindex', '-1'),
           h.OnMount({ name: 'storybookFocusTitle', f: focusStory('start') }),
-        ], [t(story.title, language)]),
+        ], [tf('storyBookName', language, book)]),
       ]),
       h.div([h.Class('storybook-spread'), h.Key(String(model.revision))], [
-        illustration(last ? storybookEndingArt(story.spine) : story.art(model.page)),
-        h.p([h.Class(last ? 'storybook-text storybook-ending-text' : 'storybook-text')], [t(page, language)]),
+        illustration(last ? `${import.meta.env.BASE_URL}stories/end.webp` : picture(book, language, model.page)),
+        h.div([h.Class('storybook-copy')], [
+          h.p([h.Class(last ? 'storybook-ending-text' : 'storybook-text')], [pageText(book, model.page, language)]),
+          ...(edition ? [h.p([h.Class('storybook-edition')], [edition])] : []),
+        ]),
       ]),
       h.div([h.Class('storybook-navigation')], [
         button('previous', 'storyBookPrevious', Turned({ ...payload, direction: 'previous' }), model.page === 0),
         h.div([h.Class('storybook-listen')], [
           button('read', 'storyBookRead', ReadAgain(payload), muted),
           h.div([h.Class('storybook-progress'), h.Role('status'), h.AriaLive('polite')], [
-            h.span([h.Class('storybook-sr-only')], [progress]),
-            ...Array.from({ length: total }, (_, index) => h.span([
-              h.AriaHidden(true), h.Attribute('data-current', String(index === model.page)),
-            ], [])),
+            progress,
           ]),
         ]),
         last ? button('restart', 'storyBookRestart', Turned({ ...payload, direction: 'restart' }))
@@ -165,11 +166,9 @@ export const view = (model: Model, language: Language, muted: boolean): Html => 
     ])
   }
 
-  const story: Story | null = model.book === null ? null : STORIES[model.book]
-  const page = story && pageKey(story, model.page)
   return h.main([
     h.Class('page storybook-page'), h.Dir(language === 'fa' ? 'rtl' : 'ltr'),
     h.Attribute('data-storybook-revision', String(model.revision)),
     h.Attribute('data-multitouch-scroll', 'true'),
-  ], [story && page ? reader(story, page) : shelf()])
+  ], [model.book ? reader(model.book) : shelf()])
 }

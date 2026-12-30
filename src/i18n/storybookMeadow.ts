@@ -1,13 +1,5 @@
 export const storybookMeadowCopy = {
   northWindSun: {
-    en: [
-      'The North Wind and the Sun',
-      'Wind and Sun watched someone walk down the path in a red coat.',
-      'Whoosh! Wind blew hard. The walker wrapped the coat up tight.',
-      'Sun came out and sent warm light down to the path.',
-      'Soon the walker felt warm and took the red coat off.',
-      'The walker rested under a tree. A little bird came to sit nearby.',
-    ],
     zh: [
       '北风和太阳',
       '北风和太阳看见一个穿红外套的人沿着小路走来。',
@@ -66,14 +58,6 @@ export const storybookMeadowCopy = {
     ],
   },
   townCountryMouse: {
-    en: [
-      'The Town Mouse and the Country Mouse',
-      'Country Mouse shared a bowl of oats with a friend from town.',
-      '“Come see my home,” said Town Mouse. Off they went to town.',
-      'There was cake, cheese, and a shiny red cherry. What a feast!',
-      'Clang went a pot lid! The two mice hid behind a big cup.',
-      'Country Mouse went home for a quiet snack. Crunch, crunch.',
-    ],
     zh: [
       '城里老鼠和乡下老鼠',
       '乡下老鼠请城里来的朋友吃了一碗燕麦。',
@@ -132,14 +116,6 @@ export const storybookMeadowCopy = {
     ],
   },
   foxGrapes: {
-    en: [
-      'The Fox and the Grapes',
-      'Fox saw a bunch of purple grapes hanging from a vine.',
-      'Fox stood up tall and reached. The grapes were still too high.',
-      'Boing! Fox jumped, but the grapes stayed just out of reach.',
-      'Fox landed in the soft grass. “Maybe they’re sour anyway,” said Fox.',
-      'Fox left the grapes on the vine and found a shady place to rest.',
-    ],
     zh: [
       '狐狸和葡萄',
       '狐狸看见一串紫葡萄挂在藤上。',
@@ -198,14 +174,6 @@ export const storybookMeadowCopy = {
     ],
   },
   bundleSticks: {
-    en: [
-      'The Bundle of Sticks',
-      'Two children wanted the same stick. Grandpa brought a bundle of twigs.',
-      'They tried to snap the whole bundle, but the twigs held together.',
-      'Grandpa untied the string. Now all the twigs were loose.',
-      'Snap! A single little twig broke easily.',
-      'Together, the twigs made a sturdy fence. The children built it together, too.',
-    ],
     zh: [
       '一捆树枝',
       '两个孩子都想要同一根树枝。爷爷拿来一捆小树枝。',
