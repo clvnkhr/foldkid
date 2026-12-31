@@ -1,126 +1,68 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Effect } from 'effect'
 import { Scene, Story } from 'foldkit/test'
+import type { Html } from 'foldkit/html'
 
 import * as GrowingNumbers from './growingNumbers'
-import { bedGrid, gardenTotal } from './growingNumbersGarden'
-import { t, tf } from '../i18n'
-import * as Speech from '../speech'
+import { cardBeads, denseLayers } from './growingNumbersCards'
+import { t } from '../i18n'
 
 describe('Growing Numbers', () => {
-  it('opens the free garden and lets a child plant and harvest in any order', () => {
-    const bed = (action: 'PlantBed' | 'HarvestBed', crop: 'growingGardenSunflowers' | 'growingGardenCarrots', count: number) =>
-      Scene.role('button', { name: tf(`growingGarden${action}`, 'en', t(crop), String(count)) })
-
-    Scene.scene({ update: GrowingNumbers.update, view: (model: GrowingNumbers.Model) => GrowingNumbers.view(model, 'en', true) },
-      Scene.with(GrowingNumbers.init),
-      Scene.click(Scene.role('button', { name: t('growingGardenMode') })),
-      Scene.expect(Scene.role('button', { name: t('growingGardenMode') })).toHaveAttr('aria-pressed', 'true'),
-      Scene.expect(Scene.role('button', { name: t('growingGardenClear') })).toBeDisabled(),
-      Scene.expect(Scene.role('button', { name: tf('growingGardenTotal', 'en', '0') })).not.toExist(),
-      Scene.click(Scene.role('button', { name: '+2' })),
-      Scene.click(bed('PlantBed', 'growingGardenSunflowers', 0)),
-      Scene.click(bed('PlantBed', 'growingGardenCarrots', 0)),
-      Scene.expectAll(Scene.all.selector('.growing-numbers-bed .growing-numbers-plant')).toHaveCount(4),
-      Scene.expect(Scene.role('status')).toContainText('2 + 2 = 4'),
-      Scene.click(Scene.role('button', { name: t('growingGardenHarvest') })),
-      Scene.click(bed('HarvestBed', 'growingGardenSunflowers', 2)),
-      Scene.expect(bed('HarvestBed', 'growingGardenSunflowers', 0)).toBeDisabled(),
-      Scene.expect(Scene.role('status')).toContainText('4 − 2 = 2'),
-      Scene.click(Scene.role('button', { name: t('growingNumbersExplore') })),
-      Scene.click(Scene.role('button', { name: t('growingGardenMode') })),
-      Scene.expect(bed('HarvestBed', 'growingGardenCarrots', 2)).toBeEnabled(),
-      Scene.click(Scene.role('button', { name: t('growingGardenClear') })),
-      Scene.expect(Scene.role('button', { name: t('growingGardenPlant') })).toHaveAttr('aria-pressed', 'true'),
-      Scene.expect(Scene.role('button', { name: t('growingGardenClear') })).toBeDisabled(),
-      Scene.Command.expectNone(),
-    )
-  })
-
-  it('lays plants out in wide beds and clamps oversized harvests', () => {
-    for (const count of [10, 237, 999]) {
-      const { columns, rows, tail } = bedGrid(count)
-      expect(columns).toBeGreaterThan(rows)
-      expect(columns * (rows - Number(tail > 0)) + tail).toBe(count)
-    }
-    const seeded = { ...GrowingNumbers.init, mode: 'garden' as const, garden: {
-      ...GrowingNumbers.init.garden, beds: { ...GrowingNumbers.init.garden.beds, strawberry: 2 },
-    } }
-    Story.story(GrowingNumbers.update, Story.with(seeded),
-      Story.message(GrowingNumbers.SetGardenAmount({ amount: 10 })),
-      Story.message(GrowingNumbers.SetGardenTool({ tool: 'harvest' })),
-      Story.message(GrowingNumbers.TendCrop({ crop: 'strawberry' })),
-      Story.model(model => {
-        expect(gardenTotal(model.garden)).toBe(0)
-        expect(model.garden.latest).toEqual({ crop: 'strawberry', before: 2, delta: -2 })
-      }),
-      Story.message(GrowingNumbers.TendCrop({ crop: 'strawberry' })),
-      Story.model(model => expect(gardenTotal(model.garden)).toBe(0)),
-      Story.Command.expectNone(),
-    )
-  })
-
-  it('renders ten individual plants and clears them from the header restart button', () => {
-    const bed = Scene.role('button', { name: tf('growingGardenPlantBed', 'en', t('growingGardenSunflowers'), '0') })
-    Scene.scene({ update: GrowingNumbers.update, view: (model: GrowingNumbers.Model) => GrowingNumbers.view(model, 'en', true) },
-      Scene.with(GrowingNumbers.init),
-      Scene.click(Scene.role('button', { name: t('growingGardenMode') })),
-      Scene.click(Scene.role('button', { name: '+10' })),
-      Scene.click(bed),
-      Scene.expectAll(Scene.all.selector('.growing-numbers-plant')).toHaveCount(10),
-      Scene.click(Scene.role('button', { name: t('growingGardenClear') })),
-      Scene.expectAll(Scene.all.selector('.growing-numbers-plant')).toHaveCount(0),
-      Scene.Command.expectNone(),
-    )
+  it('aligns a long history on re-entry and rotation without interrupting browsing at a fixed width', () => {
+    const host = document.createElement('div')
+    const list = document.createElement('ol')
+    host.append(list)
+    list.className = 'growing-numbers-sequence--explore'
+    let width = 720
+    Object.defineProperties(list, {
+      clientWidth: { get: () => width }, scrollWidth: { value: 1440 },
+    })
+    const scrollTo = vi.fn()
+    list.scrollTo = scrollTo
+    const disconnect = vi.fn()
+    let resize: () => void = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resize = callback }
+      observe = (node: Element) => expect(node).toBe(host)
+      disconnect = disconnect
+    })
+    try {
+      const stop = GrowingNumbers.followHistory(host)
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ left: 720, behavior: 'instant' })
+      resize()
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      width = 300
+      resize()
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 1140, behavior: 'instant' })
+      stop()
+      expect(disconnect).toHaveBeenCalledOnce()
+    } finally { vi.unstubAllGlobals() }
   })
 
   it('restarts just the current series in Explore and ignores a cancelled Quiz flight', () => {
     const initial = { ...GrowingNumbers.init, mode: 'explore' as const, puzzleIndex: 1, revealedTermCounts: [4, 5, 3, 2] }
-    Scene.scene({ update: GrowingNumbers.update, view: (model: GrowingNumbers.Model) => GrowingNumbers.view(model, 'en', true) },
+    Scene.scene({ update: GrowingNumbers.update, view: (model: GrowingNumbers.Model) => GrowingNumbers.view(model, 'en') },
       Scene.with(initial),
+      Scene.Mount.resolve({ name: 'growingHistory' }, GrowingNumbers.SoundPlayed()),
       Scene.click(Scene.role('button', { name: t('growingNumbersRestart') })),
       Scene.expectAll(Scene.all.selector('.growing-numbers-term')).toHaveCount(1),
       Scene.Command.expectNone(),
     )
     const [restarted] = GrowingNumbers.update(initial, GrowingNumbers.Restart())
-    expect(restarted.revealedTermCounts).toEqual([4, 1, 3, 2])
+    expect(restarted.revealedTermCounts.slice(0, 4)).toEqual([4, 1, 3, 2])
     const quiz = { ...initial, mode: 'quiz' as const, status: 'correct' as const, animationPending: true, animationToken: 4 }
     const [reset] = GrowingNumbers.update(quiz, GrowingNumbers.Restart())
     expect(reset).toMatchObject({ animationPending: false, animationToken: 5, status: 'choosing' })
     expect(GrowingNumbers.update(reset, GrowingNumbers.FinishGrowth({ puzzleIndex: 1, token: 4 }))).toEqual([reset, []])
   })
 
-  it('speaks the live garden total with the selected language and voice settings', async () => {
-    const speech = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})
-    const garden = document.createElement('div')
-    garden.dataset.gardenFeedback = '1'
-    document.body.append(garden)
-    try {
-      const [model, commands] = GrowingNumbers.update({ ...GrowingNumbers.init, mode: 'garden' }, GrowingNumbers.TendCrop({ crop: 'carrot' }),
-        'fr', false, { rate: .75, pitch: 1.2 })
-      expect(gardenTotal(model.garden)).toBe(1)
-      expect(commands.map(command => command.name)).toEqual(['GrowingNumbersSpeakGardenTotal'])
-      expect(await Effect.runPromise(commands[0]!.effect)).toEqual(GrowingNumbers.SoundPlayed())
-      expect(speech).toHaveBeenCalledExactlyOnceWith('1', { lang: 'fr', rate: .75, pitch: 1.2 })
-      garden.dataset.gardenFeedback = '2'
-      await Effect.runPromise(commands[0]!.effect)
-      garden.remove()
-      await Effect.runPromise(commands[0]!.effect)
-      expect(speech).toHaveBeenCalledTimes(1)
-      const quiz: GrowingNumbers.Model = { ...model, mode: 'quiz' }
-      expect(GrowingNumbers.update(quiz, GrowingNumbers.TendCrop({ crop: 'carrot' }), 'fr', false)).toEqual([quiz, []])
-    } finally {
-      garden.remove()
-      speech.mockRestore()
-    }
-  })
-
   it('defines one deterministic lesson per age-appropriate sequence', () => {
-    expect(GrowingNumbers.PUZZLES).toHaveLength(4)
-    expect(GrowingNumbers.PUZZLES.map(puzzle => puzzle.kind)).toEqual(['counting', 'evens', 'odds', 'squares'])
-    expect(GrowingNumbers.PUZZLES.map(puzzle => puzzle.terms)).toEqual([
-      [1, 2, 3], [2, 4, 6], [1, 3, 5], [1, 4, 9],
-    ])
+    expect(GrowingNumbers.PUZZLES).toHaveLength(18)
+    for (const [index, puzzle] of GrowingNumbers.PUZZLES.slice(0, 10).entries()) {
+      const step = index + 1
+      expect(puzzle.terms).toEqual([step, 2 * step, 3 * step])
+    }
+    expect([0, 1, 2, 3, 4, 5].map(n => GrowingNumbers.sequenceTermAt('fibonacci', n))).toEqual([1, 1, 2, 3, 5, 8])
     expect(new Set(GrowingNumbers.PUZZLES.map(puzzle => puzzle.kind)).size).toBe(GrowingNumbers.PUZZLES.length)
     for (const puzzle of GrowingNumbers.PUZZLES) {
       expect(puzzle.terms).toEqual(puzzle.terms.map((_, index) => GrowingNumbers.sequenceTermAt(puzzle.kind, index)))
@@ -234,7 +176,7 @@ describe('Growing Numbers', () => {
     expect(GrowingNumbers.normalizedPuzzleIndex(Number.NaN)).toBe(0)
     expect(GrowingNumbers.figureViewBox(GrowingNumbers.squareCells(4))).toBe('0 0 80 80')
     expect(GrowingNumbers.figureViewBox(GrowingNumbers.oddCells(7))).toBe('-60 0 140 20')
-    expect(GrowingNumbers.equationFor(GrowingNumbers.PUZZLES[2]!)).toBe('3 + 2 = 5')
+    expect(GrowingNumbers.equationFor(GrowingNumbers.PUZZLES.find(puzzle => puzzle.kind === 'odds')!)).toBe('3 + 2 = 5')
   })
 
   it('maps source units to exact target centres with deterministic staggering', () => {
@@ -301,6 +243,7 @@ describe('Growing Numbers', () => {
     const sequence = document.createElement('ol')
     sequence.className = 'growing-numbers-sequence--explore'
     sequence.dataset.puzzleIndex = '2'
+    sequence.dataset.animationToken = '4'
     sequence.dataset.revealedTermCount = '5'
     Object.defineProperty(sequence, 'scrollWidth', { configurable: true, value: 900 })
     Object.defineProperty(sequence, 'clientWidth', { configurable: true, value: 400 })
@@ -309,15 +252,26 @@ describe('Growing Numbers', () => {
     document.body.append(sequence)
 
     try {
-      const resultPromise = Effect.runPromise(GrowingNumbers.ScrollToNewest({ puzzleIndex: 2, revealedTermCount: 5 }).effect)
+      const resultPromise = Effect.runPromise(GrowingNumbers.ScrollToNewest({ puzzleIndex: 2, revealedTermCount: 5, token: 4 }).effect)
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-      await expect(resultPromise).resolves.toStrictEqual(GrowingNumbers.SequenceScrolled({ puzzleIndex: 2, revealedTermCount: 5 }))
+      await expect(resultPromise).resolves.toStrictEqual(GrowingNumbers.SequenceScrolled({ puzzleIndex: 2, revealedTermCount: 5, token: 4 }))
       expect(scrollTo).toHaveBeenCalledWith({ left: 500, behavior: 'smooth' })
 
-      const stalePromise = Effect.runPromise(GrowingNumbers.ScrollToNewest({ puzzleIndex: 2, revealedTermCount: 6 }).effect)
+      const stalePromise = Effect.runPromise(GrowingNumbers.ScrollToNewest({ puzzleIndex: 2, revealedTermCount: 6, token: 4 }).effect)
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-      await expect(stalePromise).resolves.toStrictEqual(GrowingNumbers.SequenceScrolled({ puzzleIndex: 2, revealedTermCount: 6 }))
+      await expect(stalePromise).resolves.toStrictEqual(GrowingNumbers.SequenceScrolled({ puzzleIndex: 2, revealedTermCount: 6, token: 4 }))
       expect(scrollTo).toHaveBeenCalledTimes(1)
+
+      const card = document.createElement('li')
+      Object.defineProperty(card, 'clientWidth', { value: 130 })
+      sequence.append(card)
+      const reveal = () => Effect.runPromise(GrowingNumbers.ScrollToNewest({ puzzleIndex: 2, revealedTermCount: 5, token: 4 }).effect)
+      sequence.scrollLeft = 200
+      await reveal()
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 500, behavior: 'instant' })
+      sequence.scrollLeft = 360
+      await reveal()
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 500, behavior: 'smooth' })
     } finally {
       sequence.remove()
     }
@@ -379,10 +333,11 @@ describe('Growing Numbers', () => {
     }
   })
 
-  it('keeps four-card slideshow history while revealing beyond the initial viewport', () => {
+  it('keeps the history of past cards while revealing beyond the initial viewport', () => {
     Scene.scene(
       { update: GrowingNumbers.update, view: GrowingNumbers.view },
       Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, mode: 'explore' }),
+      Scene.Mount.resolve({ name: 'growingHistory' }, GrowingNumbers.SoundPlayed()),
       Scene.expect(Scene.text(t('growingNumbersTitle'))).toExist(),
       Scene.expect(Scene.selector('.growing-numbers-sequence')).toHaveAttr('aria-label', t('growingNumbersExplorePrompt')),
       Scene.expect(Scene.role('button', { name: t('growingNumbersExplore') })).toHaveAttr('aria-pressed', 'true'),
@@ -395,21 +350,21 @@ describe('Growing Numbers', () => {
       Scene.expect(Scene.role('button', { name: t('growingNumbersRevealNext') })).toBeEnabled(),
       Scene.click(Scene.role('button', { name: t('growingNumbersRevealNext') })),
       Scene.expectAll(Scene.all.selector('.growing-numbers-term')).toHaveCount(2),
-      Scene.expect(Scene.selector('.growing-numbers-term--revealed .growing-numbers-total')).toHaveText('2'),
-      Scene.Command.resolve(GrowingNumbers.ScrollToNewest({ puzzleIndex: 0, revealedTermCount: 2 }), GrowingNumbers.SequenceScrolled({ puzzleIndex: 0, revealedTermCount: 2 })),
+      Scene.expect(Scene.selector('.growing-numbers-term--revealed')).toHaveAttr('data-total', '2'),
+      Scene.Command.resolve(GrowingNumbers.ScrollToNewest({ puzzleIndex: 0, revealedTermCount: 2, token: 1 }), GrowingNumbers.SequenceScrolled({ puzzleIndex: 0, revealedTermCount: 2, token: 1 })),
       Scene.click(Scene.role('button', { name: t('growingNumbersRevealNext') })),
       Scene.expectAll(Scene.all.selector('.growing-numbers-term')).toHaveCount(3),
-      Scene.expect(Scene.selector('.growing-numbers-term--revealed .growing-numbers-total')).toHaveText('3'),
-      Scene.Command.resolve(GrowingNumbers.ScrollToNewest({ puzzleIndex: 0, revealedTermCount: 3 }), GrowingNumbers.SequenceScrolled({ puzzleIndex: 0, revealedTermCount: 3 })),
+      Scene.expect(Scene.selector('.growing-numbers-term--revealed')).toHaveAttr('data-total', '3'),
+      Scene.Command.resolve(GrowingNumbers.ScrollToNewest({ puzzleIndex: 0, revealedTermCount: 3, token: 2 }), GrowingNumbers.SequenceScrolled({ puzzleIndex: 0, revealedTermCount: 3, token: 2 })),
       Scene.click(Scene.role('button', { name: t('growingNumbersRevealNext') })),
-      Scene.Command.resolve(GrowingNumbers.ScrollToNewest({ puzzleIndex: 0, revealedTermCount: 4 }), GrowingNumbers.SequenceScrolled({ puzzleIndex: 0, revealedTermCount: 4 })),
+      Scene.Command.resolve(GrowingNumbers.ScrollToNewest({ puzzleIndex: 0, revealedTermCount: 4, token: 3 }), GrowingNumbers.SequenceScrolled({ puzzleIndex: 0, revealedTermCount: 4, token: 3 })),
       Scene.click(Scene.role('button', { name: t('growingNumbersRevealNext') })),
       Scene.expectAll(Scene.all.selector('.growing-numbers-term')).toHaveCount(5),
       Scene.expect(Scene.selector('.growing-numbers-sequence')).toHaveAttr('data-revealed-term-count', '5'),
       Scene.expect(Scene.selector('.growing-numbers-term[data-term-index="0"][data-total="1"]')).toExist(),
       Scene.expect(Scene.selector('.growing-numbers-term[data-term-index="4"][data-total="5"]')).toExist(),
       Scene.expect(Scene.role('button', { name: t('growingNumbersRevealNext') })).toBeEnabled(),
-      Scene.Command.resolve(GrowingNumbers.ScrollToNewest({ puzzleIndex: 0, revealedTermCount: 5 }), GrowingNumbers.SequenceScrolled({ puzzleIndex: 0, revealedTermCount: 5 })),
+      Scene.Command.resolve(GrowingNumbers.ScrollToNewest({ puzzleIndex: 0, revealedTermCount: 5, token: 4 }), GrowingNumbers.SequenceScrolled({ puzzleIndex: 0, revealedTermCount: 5, token: 4 })),
       Scene.expect(Scene.role('button', { name: t('growingNumbersNext') })).toBeEnabled(),
       Scene.expect(Scene.role('button', { name: t('growingNumbersPrevious') })).toBeEnabled(),
       Scene.click(Scene.role('button', { name: t('growingNumbersQuiz') })),
@@ -420,9 +375,43 @@ describe('Growing Numbers', () => {
       Scene.click(Scene.role('button', { name: t('growingNumbersExplore') })),
       Scene.expectAll(Scene.all.selector('.growing-numbers-term')).toHaveCount(5),
       Scene.expect(Scene.selector('.growing-numbers-term[data-term-index="0"]')).toExist(),
-      Scene.Command.resolve(GrowingNumbers.ScrollToNewest({ puzzleIndex: 0, revealedTermCount: 5 }), GrowingNumbers.SequenceScrolled({ puzzleIndex: 0, revealedTermCount: 5 })),
+      Scene.Command.resolve(GrowingNumbers.ScrollToNewest({ puzzleIndex: 0, revealedTermCount: 5, token: 6 }), GrowingNumbers.SequenceScrolled({ puzzleIndex: 0, revealedTermCount: 5, token: 6 })),
       Scene.Command.expectNone(),
     )
+  })
+
+  it('retains every bead and its colour while projecting the next shape', () => {
+    for (const { kind } of GrowingNumbers.PUZZLES) {
+      let previous: number[] = []
+      for (let step = 0; step < 14 && GrowingNumbers.sequenceTermAt(kind, step) <= 120; step++) {
+        const dots = cardBeads(kind, step)
+        expect(dots.length, kind).toBe(GrowingNumbers.sequenceTermAt(kind, step))
+        expect(new Set(dots.map(dot => [dot.x, dot.y].join(','))).size, kind).toBe(dots.length)
+        expect(dots.map(dot => dot.batch), kind).toEqual([...previous, ...Array<number>(dots.length - previous.length).fill(step)])
+        previous = dots.map(dot => dot.batch)
+      }
+    }
+  })
+
+  it('clones the preceding card, then retires only the latest valid overlay', () => {
+    const first = GrowingNumbers.update(GrowingNumbers.init, GrowingNumbers.SelectedSequence({ index: 2 }))[0]
+    expect(GrowingNumbers.update(first, GrowingNumbers.SelectedSequence({ index: -1 }))).toEqual([first, []])
+    const moving = GrowingNumbers.update(first, GrowingNumbers.RevealNext())[0]
+    const last = '.growing-numbers-term[data-growing]'
+    Scene.scene({ update: GrowingNumbers.update, view: GrowingNumbers.view }, Scene.with(moving),
+      Scene.Mount.resolve({ name: 'growingHistory' }, GrowingNumbers.SoundPlayed()),
+      Scene.expectAll(Scene.all.selector(last + ' .growing-numbers-copy[aria-hidden="true"] circle')).toHaveCount(3),
+      Scene.expectAll(Scene.all.selector(last + ' [data-inherited]')).toHaveCount(3),
+      Scene.expectAll(Scene.all.selector(last + ' [data-addition]')).toHaveCount(3),
+      Scene.Command.expectNone())
+    const newest = GrowingNumbers.update(moving, GrowingNumbers.RevealNext())[0]
+    const finish = GrowingNumbers.SequenceScrolled({ puzzleIndex: 2, token: moving.animationToken, revealedTermCount: 2 })
+    expect(GrowingNumbers.update(newest, finish)).toEqual([newest, []])
+    const reset = GrowingNumbers.update(newest, GrowingNumbers.Restart())[0]
+    expect(GrowingNumbers.update(reset, finish)).toEqual([reset, []])
+    const done = GrowingNumbers.update(moving, finish)[0]
+    expect(done.animationPending).toBe(false)
+    expect(GrowingNumbers.normalizedRevealedTermCount(done)).toBe(2)
   })
 
   it('continues every unique lesson without a final term', () => {
@@ -433,7 +422,7 @@ describe('Growing Numbers', () => {
         const [next, commands] = GrowingNumbers.update(model, GrowingNumbers.RevealNext())
         expect(GrowingNumbers.normalizedRevealedTermCount(next)).toBe(expected)
         expect(commands.map(command => command.name)).toEqual(['GrowingNumbersScrollToNewest'])
-        expect(GrowingNumbers.sequenceTermAt(puzzle.kind, expected - 1)).toBeGreaterThan(GrowingNumbers.sequenceTermAt(puzzle.kind, expected - 2))
+        expect(GrowingNumbers.sequenceTermAt(puzzle.kind, expected - 1)).toBeGreaterThanOrEqual(GrowingNumbers.sequenceTermAt(puzzle.kind, expected - 2))
         model = next
       }
     }
@@ -454,24 +443,87 @@ describe('Growing Numbers', () => {
     expect(quizCommands).toEqual([])
   })
 
+  it('reuses settled cards on a burst of taps and retires animation copies', () => {
+    const child = (node: Html, name: string): Html => node?.children?.find(
+      (item): item is NonNullable<Html> => typeof item !== 'string' && Boolean(item.data?.class?.[name]),
+    ) ?? null
+    const firstCards = new Set<Html>()
+    Scene.scene({
+      update: GrowingNumbers.update,
+      view: model => {
+        const page = GrowingNumbers.view(model)
+        const card = child(page, 'growing-numbers-card')
+        firstCards.add(child(child(card, 'growing-numbers-sequence'), 'growing-numbers-term'))
+        return page
+      },
+    }, Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, revealedTermCounts: [20] }),
+    Scene.Mount.resolve({ name: 'growingHistory' }, GrowingNumbers.SoundPlayed()),
+    ...Array.from({ length: 5 }, (_, i) => {
+      const data = { puzzleIndex: 0, revealedTermCount: i + 21, token: i + 1 }
+      return [
+        Scene.click(Scene.role('button', { name: t('growingNumbersRevealNext') })),
+        Scene.expectAll(Scene.all.selector('.growing-numbers-copy')).toHaveCount(1),
+        Scene.Command.resolve(GrowingNumbers.ScrollToNewest(data), GrowingNumbers.SequenceScrolled(data)),
+        Scene.expectAll(Scene.all.selector('.growing-numbers-copy')).toHaveCount(0),
+      ]
+    }).flat(),
+    Scene.expectAll(Scene.all.selector('.growing-numbers-term')).toHaveCount(25),
+    Scene.Command.expectNone())
+    expect(firstCards.has(null)).toBe(false)
+    expect(firstCards.size).toBe(1)
+  })
+
   it('keeps large square-number history lightweight and inspectable', () => {
     Scene.scene(
       { update: GrowingNumbers.update, view: GrowingNumbers.view },
-      Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, mode: 'explore', puzzleIndex: 3, revealedTermCounts: [1, 1, 1, 100] }),
+      Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, mode: 'explore', puzzleIndex: GrowingNumbers.PUZZLES.length - 1,
+        revealedTermCounts: GrowingNumbers.PUZZLES.map(p => p.kind === 'squares' ? 100 : 1) }),
+      Scene.Mount.resolve({ name: 'growingHistory' }, GrowingNumbers.SoundPlayed()),
       Scene.expectAll(Scene.all.selector('.growing-numbers-term')).toHaveCount(100),
-      Scene.expectAll(Scene.all.selector('.growing-numbers-term .growing-numbers-dot')).toHaveCount(100),
+      Scene.expectAll(Scene.all.selector('.growing-numbers-term .growing-numbers-figure')).toHaveCount(100),
       Scene.expect(Scene.selector('.growing-numbers-term[data-term-index="99"][data-total="10000"]')).toExist(),
       Scene.expect(Scene.role('button', { name: t('growingNumbersRevealNext') })).toBeEnabled(),
       Scene.Command.expectNone(),
     )
   })
 
+  it('keeps the exact colour of every batch on larger tiled figures', () => {
+    for (const { kind } of GrowingNumbers.PUZZLES) {
+      let step = 0
+      while (GrowingNumbers.sequenceTermAt(kind, step) < 130) step++
+      const { columns, rows, stagger, offset, regions } = denseLayers(kind, step)
+      const counts = regions.map(() => 0)
+      // Count the centres inside each nested polygon independently of SVG.
+      for (let row = 0; row < rows; row++) {
+        const y = row + .5
+        const halfStep = stagger && (row % 2 === 1) !== offset
+        for (let x = halfStep ? 0 : .5; x <= columns; x++) {
+          let occupied = false
+          for (const [i, points] of regions.entries()) {
+            let inside = false
+            for (const [j, [px, py]] of points.entries()) {
+              const [qx, qy] = points[(j + 1) % points.length]!
+              if ((py > y) !== (qy > y) && x < px + (qx - px) * (y - py) / (qy - py)) inside = !inside
+            }
+            if (occupied && !inside) throw Error(kind + ' lost an inherited bead')
+            if (!occupied && inside) counts[i] = counts[i]! + 1
+            occupied = inside
+          }
+        }
+      }
+      expect(counts, kind).toEqual(regions.map((_, i) => GrowingNumbers.sequenceTermAt(kind, i) -
+        (i > 0 ? GrowingNumbers.sequenceTermAt(kind, i - 1) : 0)))
+    }
+    expect(denseLayers('counting', 121).regions.at(-1)).toContainEqual([2,11])
+  })
+
   it('wraps long counting rows and paints exactly the partial last row', () => {
-    const last = '.growing-numbers-term[data-total="49"]'
+    const last = '.growing-numbers-term[data-total="122"]'
     Scene.scene({ update: GrowingNumbers.update, view: GrowingNumbers.view },
-      Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, mode: 'explore', revealedTermCounts: [49, 1, 1, 1] }),
-      Scene.expect(Scene.selector(`${last} svg`)).toHaveAttr('viewBox', '0 0 200 100'),
-      Scene.expect(Scene.selector(`${last} rect[y="80"]`)).toHaveAttr('width', '180'),
+      Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, mode: 'explore', revealedTermCounts: [122] }),
+      Scene.Mount.resolve({ name: 'growingHistory' }, GrowingNumbers.SoundPlayed()),
+      Scene.expect(Scene.selector(`${last} svg`)).toHaveAttr('viewBox', '0 0 240 220'),
+      Scene.expect(Scene.selector(last + ' path[data-addition]')).toHaveAttr('fill-rule', 'evenodd'),
       Scene.Command.expectNone(),
     )
   })
@@ -481,6 +533,7 @@ describe('Growing Numbers', () => {
     Scene.scene(
       { update: GrowingNumbers.update, view: GrowingNumbers.view },
       Scene.with(quizInit),
+      Scene.Mount.resolve({ name: 'growingHistory' }, GrowingNumbers.SoundPlayed()),
       Scene.expect(Scene.role('button', { name: '+ 1' })).toExist(),
       Scene.expect(Scene.role('button', { name: '+ 2' })).toExist(),
       Scene.expect(Scene.role('button', { name: '+ 3' })).toExist(),
@@ -518,6 +571,7 @@ describe('Growing Numbers', () => {
     Scene.scene(
       { update: GrowingNumbers.update, view: GrowingNumbers.view },
       Scene.with<GrowingNumbers.Model>({ ...GrowingNumbers.init, puzzleIndex: squareIndex, mode: 'quiz' }),
+      Scene.Mount.resolve({ name: 'growingHistory' }, GrowingNumbers.SoundPlayed()),
       Scene.expect(Scene.text(t('sequenceSquares'))).toExist(),
       Scene.expectAll(Scene.all.selector('.growing-numbers-term')).toHaveCount(3),
       Scene.expectAll(Scene.all.selector('.growing-numbers-target .growing-numbers-dot--old')).toHaveCount(4),

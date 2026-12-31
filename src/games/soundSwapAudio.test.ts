@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as audio from '../audio'
+import * as voiceSamples from '../voiceSamples'
 import { speakNow } from '../speech'
 import { soundOut, stopPhonicsAudio } from './phonicsAudio'
 import { wordFor } from './soundSwapDomain'
@@ -210,5 +211,77 @@ describe('Sound Swap playback', () => {
     expect(sources).toHaveLength(0)
     expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text }))
     expect(lit()).toEqual([])
+  })
+})
+
+describe('Sound Snacks picture names', () => {
+  it('places an English recording directly after its sounds on one clock with no second voice', async () => {
+    const word = { text: 'plane', sounds: ['ai', 'n'], recording: 'sound-snacks/plane' }
+    const reserve = vi.spyOn(audio, 'beginGameSound')
+    const done = soundOut(root, 1, word, 'blend', false, {})
+    await tick(1)
+    expect(fetchClip.mock.calls.map(([url]) => url)).toContain(import.meta.env.BASE_URL + 'audio/sound-snacks/plane.mp3')
+    expect(reserve).toHaveBeenCalledExactlyOnceWith(expect.closeTo(.79))
+    expect(sources.map(s => s.buffer)).toMatchObject([{ file: 'ai.mp3' }, { file: 'n.mp3' }, { file: 'plane.mp3' }])
+    expect(sources[2]!.start).toHaveBeenCalledWith(expect.closeTo(4.67))
+    expect(lit()).toEqual(['0'])
+    await tick(335)
+    expect(lit()).toEqual(['1'])
+    await tick(340)
+    expect(lit()).toEqual(['0', '1', '2'])
+    await tick(160)
+    await done
+    expect(speak).not.toHaveBeenCalled()
+    expect(lit()).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('echoes just the matched picture word, with no repeated phoneme or TTS', async () => {
+    const done = soundOut(root, 1, { text: 'moon', sounds: ['m'], recording: 'sound-snacks/moon' }, 'word', false, {})
+    await tick(150)
+    await done
+    expect(sources.map(s => s.buffer)).toMatchObject([{ file: 'moon.mp3' }])
+    expect(sources[0]!.start).toHaveBeenCalledWith(4)
+    expect(speak).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('applies rate and pitch separately and cuts off the whole queued blend on shuffle', async () => {
+    const stretch = vi.spyOn(voiceSamples, 'stretchVoice').mockImplementation((_, clip) => clip)
+    const done = soundOut(root, 1, { text: 'car', sounds: ['ar'], recording: 'sound-snacks/car' }, 'blend', false, options)
+    await tick(20)
+    expect(stretch).toHaveBeenCalledExactlyOnceWith(audio.getContext(), expect.objectContaining({ file: 'car.mp3' }), expect.closeTo(1.1 / 1.3))
+    expect(sources[1]!.playbackRate.value).toBeCloseTo(1.3 / 1.1)
+    root.dataset.phonicsAudio = '2'
+    await tick(1)
+    await done
+    for (const source of sources) {
+      expect(source.stop).toHaveBeenCalledOnce()
+      expect(source.disconnect).toHaveBeenCalledOnce()
+    }
+    expect(lit()).toEqual([])
+    expect(speak).not.toHaveBeenCalled()
+  })
+
+  it('still reads the picture if just the isolated phoneme is missing', async () => {
+    fetchClip.mockRejectedValueOnce(new Error('missing nasal'))
+    const done = soundOut(root, 1, { text: 'ring', sounds: ['ng'], recording: 'sound-snacks/ring' }, 'blend', false, {})
+    await tick(650)
+    await done
+    expect(sources.map(s => s.buffer)).toMatchObject([{ file: 'ring.mp3' }])
+    expect(speak).not.toHaveBeenCalled()
+  })
+
+  it('uses shared English speech once if only the picture recording is unavailable', async () => {
+    const decode = TestContext.prototype.decodeAudioData
+    vi.spyOn(TestContext.prototype, 'decodeAudioData').mockImplementation(async function (this: TestContext, data) {
+      if (new TextDecoder().decode(data) === 'mug.mp3') throw new Error('bad word recording')
+      return decode.call(this, data)
+    })
+    const done = soundOut(root, 1, { text: 'mug', sounds: ['m'], recording: 'sound-snacks/mug' }, 'blend', false, options)
+    await tick(1200)
+    await done
+    expect(sources.map(s => s.buffer)).toMatchObject([{ file: 'm.mp3' }])
+    expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ...options, lang: 'en-US', text: 'mug' }))
   })
 })

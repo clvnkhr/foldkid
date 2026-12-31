@@ -3,6 +3,8 @@ import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot } from './messag
 import * as ColorMixing from './games/colorMixing'
 import * as PhonemeGarden from './games/phonemeGarden'
 import * as SoundSwap from './games/soundSwap'
+import * as NumberBus from './games/numberBus'
+import * as SoundSnacks from './games/soundSnacks'
 import * as SequenceWords from './games/sequenceWords'
 import * as Tarot from './games/tarot'
 import { Effect, Fiber, Option, Schema as S, Stream } from 'effect'
@@ -162,13 +164,14 @@ describe('landing catalogue migration', () => {
     expect(commands).toHaveLength(0)
   })
 
-  it.each([17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 33, 34, 35])('appends all missing games to a complete historical catalogue of %s games', count => {
+  it.each([17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 33, 34, 35, 36, 38])('appends all missing games to a complete historical catalogue of %s games', count => {
     const order = Array.from({ length: count }, (_, index) => index).reverse()
     const hidden = Array.from({ length: count }, (_, index) => index === 2)
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: order, landingHiddenGames: hidden }))
     const [loaded] = Main.init()
-    expect(loaded.landingOrder).toEqual([...order, ...Array.from({ length: LANDING_GAME_COUNT - count }, (_, index) => count + index)])
-    expect(loaded.landingHiddenGames).toEqual([...hidden, ...Array.from({ length: LANDING_GAME_COUNT - count }, () => false)])
+    const kept = order.filter(index => index !== 28).map(index => index > 28 ? index - 1 : index)
+    expect(loaded.landingOrder).toEqual([...kept, ...LANDING_GAMES.map((_, i) => i).slice(kept.length)])
+    expect(loaded.landingHiddenGames).toEqual(LANDING_GAMES.map((_, i) => i === 2))
   })
 
   it('folds the old activity cards into room cards at their first position and keeps shared visibility', () => {
@@ -180,7 +183,7 @@ describe('landing catalogue migration', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
 
     const [loaded] = Main.init()
-    expect(loaded.landingOrder).toEqual([32, 27, 12, 28, 29, 30, 31, ...original.slice(0, 27).filter(index => index !== 12), 33, 34, 35])
+    expect(loaded.landingOrder).toEqual([31, 27, 12, 28, 29, 30, ...original.slice(0, 27).filter(index => index !== 12), 32, 33, 34, 35, 36])
     expect(loaded.landingHiddenGames).toEqual(loaded.landingOrder.map((_, index) => index === 2 || index === 27))
 
     localStorage.clear()
@@ -193,7 +196,7 @@ describe('landing catalogue migration', () => {
     const order = Array.from({ length: 37 }, (_, index) => index).reverse()
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: order, landingHiddenGames: order.map(() => false) }))
     const [loaded] = Main.init()
-    expect(loaded.landingOrder).toEqual([30, 29, 28, 27, ...order.slice(10), 31, 32, 33, 34, 35])
+    expect(loaded.landingOrder).toEqual([29, 28, 27, ...order.slice(10), 30, 31, 32, 33, 34, 35, 36])
     expect(loaded.landingHiddenGames.every(hidden => !hidden)).toBe(true)
   })
 
@@ -240,10 +243,45 @@ describe('landing catalogue migration', () => {
     expect(loaded.landingOrder).toEqual(Array.from({ length: LANDING_GAME_COUNT }, (_, index) => index))
   })
 
+  it.each([36, 38])('removes only the retired room from the %i-card layout and preserves hidden games', length => {
+    const reverse = Array.from({ length }, (_, i) => length - 1 - i)
+    const hidden = Array.from({ length }, (_, i) => [28, 29, 33, 35].includes(i))
+    const order = [...Array.from({ length: length - 1 }, (_, i) => length - 2 - i), ...migratedOrder.filter(i => i >= length - 1).sort((a,b) => a-b)]
+    const flags = LANDING_GAMES.map((_, i) => [28, 32, 34].includes(i))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: reverse, landingHiddenGames: hidden }))
+    const [loaded] = Main.init()
+    expect(loaded.landingOrder).toEqual(order)
+    expect(loaded.landingHiddenGames).toEqual(flags)
+    const [saved] = Main.update(loaded, ExportSettings())
+    expect(JSON.parse(saved.exportData).settings.landingCatalogue).toEqual(LANDING_GAMES.map(g => g.title))
+    const [restored] = Main.update(createModel(), ImportedSettings({ data: saved.exportData }))
+    expect(restored.landingOrder).toEqual(order)
+    expect(restored.landingHiddenGames).toEqual(flags)
+  })
+
+  it('resolves a tagged permutation by name and rejects ambiguous settings atomically', () => {
+    const keys = LANDING_GAMES.map(g => g.title).reverse()
+    const initial = createModel()
+    const request = (landingCatalogue: string[]) => Main.update(initial, ImportedSettings({ data: JSON.stringify({
+      version: 1, settings: { language: 'de', landingCatalogue, landingOrder: keys.map((_,i) => i),
+        landingHiddenGames: keys.map((_,i) => i === 1) },
+    }) }))
+    const [reordered] = request(keys)
+    expect(reordered.landingOrder).toEqual(keys.map((_,i) => keys.length - 1 - i))
+    expect(reordered.landingHiddenGames.at(-2)).toBe(true)
+    for (const bad of [[keys[1]!, ...keys.slice(1)], ['unknown', ...keys.slice(1)], keys.slice(1)]) {
+      const [model, commands] = request(bad)
+      expect(model.language).toBe(initial.language)
+      expect(model.landingOrder).toEqual(initial.landingOrder)
+      expect(commands).toEqual([])
+    }
+  })
+
   it('keeps a current complete permutation and visibility unchanged', () => {
     const order = [...migratedOrder].reverse()
-    const hidden = migratedHidden.map((_, index) => index === previousCount)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingOrder: order, landingHiddenGames: hidden }))
+    const hidden = migratedHidden.map((_, index) => index === previousCount || index === 31)
+    const landingCatalogue = LANDING_GAMES.map(game => game.title)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingCatalogue, landingOrder: order, landingHiddenGames: hidden }))
     const [loaded] = Main.init()
     expect(loaded.landingOrder).toEqual(order)
     expect(loaded.landingHiddenGames).toEqual(hidden)
@@ -265,7 +303,7 @@ describe('landing catalogue migration', () => {
   })
 
   it('restores visibility defaults if a saved catalogue hides every current game', () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingHiddenGames: migratedOrder.map(() => true) }))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ landingCatalogue: LANDING_GAMES.map(game => game.title), landingHiddenGames: migratedOrder.map(() => true) }))
     const [loaded] = Main.init()
     expect(loaded.landingHiddenGames).toEqual(LANDING_GAMES.map(() => false))
     expect(loaded.landingHiddenGames.some(hidden => !hidden)).toBe(true)
@@ -836,7 +874,9 @@ describe('settings persistence', () => {
     { label: 'HandwritingSoundPlayed', msg: Handwriting.SoundPlayed() },
     { label: 'ClickedMemory', msg: ClickedMemory() },
     { label: 'ClickedGrowingNumbers', msg: ClickedGrowingNumbers() },
-    { label: 'ClickedShapeWorkshop', msg: ClickedShapeWorkshop() },
+    { label: 'ClickedShapeWorkshop', msg: ClickedShapeWorkshop(), resolves: [
+      [{ name: 'ShapeWorkshopShuffleDeck' }, ShapeWorkshop.Shuffled({ revision: 1, seed: 93 })],
+    ] },
     {
       label: 'GrowingNumbersChooseGrowth',
       msg: GrowingNumbers.ChooseGrowth({ amount: 1 }),
@@ -844,19 +884,10 @@ describe('settings persistence', () => {
     {
       label: 'GrowingNumbersRevealNext',
       msg: GrowingNumbers.RevealNext(),
-      resolves: [
-        [{ name: 'GrowingNumbersScrollToNewest' }, GrowingNumbers.SequenceScrolled({ puzzleIndex: 0, revealedTermCount: 2 })],
-        [{ name: 'Speak' }, GrowingNumbers.SoundPlayed()],
-      ],
     },
     {
       label: 'ShapeWorkshopTapPiece',
       msg: ShapeWorkshop.TapPiece({ index: 0 }),
-      resolves: [
-        [{ name: 'ShapeWorkshopFlyPiece' }, ShapeWorkshop.PieceFlightFinished({ index: 0, token: 1 })],
-        [{ name: 'PlayPop' }, ShapeWorkshop.SoundPlayed()],
-        [{ name: 'Speak' }, ShapeWorkshop.SoundPlayed()],
-      ],
     },
     { label: 'CounterPointerDown', msg: Counter.PointerDown({ timeStamp: 0, button: 'inc' }) },
     { label: 'CounterPressCancelled', msg: Counter.PressCancelled({ pointerId: 1 }) },
@@ -1468,6 +1499,21 @@ describe('Main', () => {
     expect(rejected.shapeMatch).toEqual(current.shapeMatch)
     expect(rejected.language).toBe(current.language)
     expect(commands).toEqual([])
+  })
+
+  it('routes the star canvas and interrupts a trace when settings cover it', () => {
+    const [opened] = Main.update({ ...createModel(), muted: true }, ClickedDotShapes())
+    const [sky] = Main.update(opened, DotShapes.SetStars({ enabled: true }))
+    const [drawing] = Main.update(sky, DotShapes.ContactStarted({ id: 42, x: 501, y: 156, dotId: 0, revision: sky.dotShapes.revision }))
+    expect(drawing.dotShapes.traces).toHaveLength(1)
+    const [paused] = Main.update(drawing, ClickedSettings())
+    expect(paused.dotShapes.traces).toEqual([])
+    const [back] = Main.update(paused, ClickedSettings())
+    const [late] = Main.update(back, DotShapes.ContactEnded({ id: 42, x: 501, y: 156, moved: false, revision: sky.dotShapes.revision }))
+    expect(late.dotShapes.lit).toBe(0)
+    const [next] = Main.update(late, DotShapes.ChangedPicture({ step: 1 }))
+    expect(next.dotShapes.picture).toBe(1)
+    expect(Main.update(next, DotShapes.HeardPicture({ revision: next.dotShapes.revision }))[1]).toEqual([])
   })
 
   it('opens Dot Shapes with a localized page title and keeps its drawing transient', () => {
@@ -2466,6 +2512,9 @@ describe('Main', () => {
       Story.message(Counter.PointerDown({ pointerId: 7, timeStamp: 100, button: 'inc' })),
       Story.message(Counter.PointerDown({ pointerId: 8, timeStamp: 200, button: 'dec' })),
       Story.message(message),
+      ...(message._tag === 'ClickedShapeWorkshop' ? [
+        Story.Command.resolve(ShapeWorkshop.ShuffleDeck({ revision: 1 }), ShapeWorkshop.Shuffled({ revision: 1, seed: 91 })),
+      ] : []),
       Story.model(model => {
         expect(model.page._tag).toBe(page)
         expect(model.counter).toEqual({ ...base.counter, count: 42, fontSize: 8, displayMode: 'word', tiltGravity: true })
@@ -2590,31 +2639,47 @@ describe('Main', () => {
     expect(shapeWorkshop.page._tag).toBe('PageShapeWorkshop')
   })
 
-  it('routes garden actions independently of guided Growing Numbers play', () => {
-    Story.story(Main.update, Story.with({ ...createModel(), muted: true }),
-      Story.message(ClickedGrowingNumbers()),
-      Story.message(GrowingNumbers.SetMode({ mode: 'garden' })),
-      Story.message(GrowingNumbers.SetGardenAmount({ amount: 5 })),
-      Story.message(GrowingNumbers.TendCrop({ crop: 'sunflower' })),
-      Story.message(GrowingNumbers.SetMode({ mode: 'explore' })),
-      Story.message(GrowingNumbers.TendCrop({ crop: 'strawberry' })),
-      Story.message(GrowingNumbers.SetMode({ mode: 'garden' })),
-      Story.model(model => expect(model.growingNumbers.garden.beds).toEqual({
-        sunflower: 5, strawberry: 0, carrot: 0, mushroom: 0,
-      })),
-      Story.message(ClickedLanding()),
-      Story.message(ClickedCounter()),
-      Story.message(GrowingNumbers.ClearGarden()),
-      Story.model(model => expect(model.growingNumbers.garden.beds.sunflower).toBe(5)),
-      Story.Command.expectNone(),
-    )
+  it('routes pattern selection and invalidates a copied card on exit', () => {
+    const [playing] = Main.update({ ...createModel(), muted: true }, ClickedGrowingNumbers())
+    const [selected] = Main.update(playing, GrowingNumbers.SelectedSequence({ index: 3 }))
+    expect(selected.growingNumbers.puzzleIndex).toBe(3)
+    const [next, commands] = Main.update(selected, GrowingNumbers.RevealNext())
+    expect(next.growingNumbers.animationPending).toBe(true)
+    expect(commands.map(c => c.name)).toEqual(['GrowingNumbersScrollToNewest'])
+    const [home] = Main.update(next, ClickedLanding())
+    expect(home.growingNumbers.animationPending).toBe(false)
+    const finish = GrowingNumbers.SequenceScrolled({ puzzleIndex: 3, revealedTermCount: 2, token: next.growingNumbers.animationToken })
+    expect(Main.update(home, finish)[0].growingNumbers).toEqual(home.growingNumbers)
+    expect(Main.update(home, GrowingNumbers.RevealNext())[1]).toEqual([])
+  })
+
+  it('keeps a shuffled workshop when coming back and rejects interrupted draws and drops', () => {
+    const [first] = Main.update({ ...createModel(), muted: true }, ClickedShapeWorkshop())
+    const result = ShapeWorkshop.Shuffled({ seed: 27, revision: first.shapeWorkshop.revision })
+    const [left] = Main.update(first, ClickedLanding())
+    expect(Main.update(left, result)[0]).toStrictEqual(left)
+    const [second] = Main.update(left, ClickedShapeWorkshop())
+    expect(Main.update(second, result)[0].shapeWorkshop).toEqual(second.shapeWorkshop)
+    const [ready] = Main.update(second, ShapeWorkshop.Shuffled({ seed: 384, revision: second.shapeWorkshop.revision }))
+    const [flying] = Main.update(ready, ShapeWorkshop.TapPiece({ index: 0 }))
+    const [home] = Main.update(flying, ClickedLanding())
+    const [back, commands] = Main.update(home, ClickedShapeWorkshop())
+    expect(commands).toHaveLength(0)
+    expect(ShapeWorkshop.currentPuzzle(back.shapeWorkshop)).toEqual(ShapeWorkshop.currentPuzzle(ready.shapeWorkshop))
+    expect(back.shapeWorkshop.placedPieceIds).toEqual([0])
+    const late = ShapeWorkshop.DroppedPiece({ index: 1, revision: ready.shapeWorkshop.revision })
+    expect(Main.update(back, late)[0].shapeWorkshop).toEqual(back.shapeWorkshop)
+    const [dropped] = Main.update(back, ShapeWorkshop.DroppedPiece({ index: 1, revision: back.shapeWorkshop.revision }))
+    expect(dropped.shapeWorkshop.placedPieceIds).toEqual([0, 1])
   })
 
   it('delegates both visual geometry game messages', () => {
-    const base = createModel()
+    const [base] = Main.update(createModel(), ClickedGrowingNumbers())
     const [growingNumbers] = Main.update({ ...base, growingNumbers: { ...base.growingNumbers, mode: 'quiz' } }, GrowingNumbers.ChooseGrowth({ amount: 1 }))
-    const [shapeWorkshopFlying] = Main.update(createModel(), ShapeWorkshop.TapPiece({ index: 0 }))
-    const [shapeWorkshop] = Main.update(shapeWorkshopFlying, ShapeWorkshop.PieceFlightFinished({ index: 0, token: 1 }))
+    const [opening] = Main.update(createModel(), ClickedShapeWorkshop())
+    const [playing] = Main.update(opening, ShapeWorkshop.Shuffled({ seed: 12, revision: opening.shapeWorkshop.revision }))
+    const [shapeWorkshopFlying] = Main.update(playing, ShapeWorkshop.TapPiece({ index: 0 }))
+    const [shapeWorkshop] = Main.update(shapeWorkshopFlying, ShapeWorkshop.PieceFlightFinished({ index: 0, token: shapeWorkshopFlying.shapeWorkshop.animationToken }))
 
     expect(growingNumbers.growingNumbers.status).toBe('correct')
     expect(shapeWorkshop.shapeWorkshop.placedPieceIds).toEqual([0])
@@ -3437,6 +3502,63 @@ describe('Sound Swap integration', () => {
       Story.Command.resolveAll(resolveGameName),
       Story.message(SoundSwap.Advanced({ revision: 2, sample: .1 })),
       Story.model(model => expect(model.soundSwap).toMatchObject({ current: 'dot', selected: -1, stars: 1, path: ['shot'] })),
+      Story.Command.expectNone(),
+    )
+  })
+})
+
+describe('Number Bus and Sound Snacks integration', () => {
+  it('follows normal navigation and preserves partial rounds without applying offscreen actions', () => {
+    const ride = ClickedLandingGame({ index: 35 })
+    const feed = ClickedLandingGame({ index: 36 })
+    const rabbit = NumberBus.Moved({ revision: 0, group: 0, from: -1, deck: 0, dragged: true })
+    const milk = SoundSnacks.Fed({ revision: 0, snack: 0, puppet: 1, tongue: false })
+    Story.story(Main.update, Story.with({ ...createModel(), muted: false }),
+      Story.message(ride),
+      Story.Command.expectExact(resolveGameName[0]),
+      Story.Command.resolveAll(resolveGameName),
+      Story.model(model => expect(model.page._tag).toBe('PageNumberBus')),
+      Story.message(milk),
+      Story.message(rabbit),
+      Story.Command.expectExact({ name: 'NumberBusPresent' }),
+      Story.Command.resolveAll([{ name: 'NumberBusPresent' }, NumberBus.Presented({ revision: 1 })]),
+      Story.message(ClickedLanding()),
+      Story.message(feed),
+      Story.Command.resolveAll(resolveGameName),
+      Story.model(model => expect(model.page._tag).toBe('PageSoundSnacks')),
+      Story.message(NumberBus.Reset({ revision: 2 })),
+      Story.message(milk),
+      Story.Command.expectExact({ name: 'SoundSnacksEcho' }),
+      Story.Command.resolveAll([{ name: 'SoundSnacksEcho' }, SoundSnacks.Heard({ token: 1 })]),
+      Story.Command.resolveAll([{ name: 'SoundSnacksPair' }, SoundSnacks.Heard({ token: 2 })]),
+      Story.message(ClickedSettings()),
+      Story.message(SoundSnacks.Shuffle({ revision: 2 })),
+      Story.message(ClickedSettings()),
+      Story.message(ClickedLanding()),
+      Story.message(ride),
+      Story.Command.resolveAll(resolveGameName),
+      Story.model(model => {
+        expect(model.soundSnacks.eaten).toEqual([0])
+        expect(model.numberBus.stop.decks).toEqual([[0]])
+      }),
+      Story.Command.expectNone(),
+    )
+  })
+
+  it('respects the root mute switch and invalidates a pending departure when leaving', () => {
+    Story.story(Main.update, Story.with({ ...createModel(), muted: true }),
+      Story.message(ClickedLandingGame({ index: 35 })),
+      Story.message(NumberBus.Moved({ revision: 0, group: 2, from: -1, deck: 0, dragged: true })),
+      Story.Command.expectExact({ name: 'NumberBusNextStop' }),
+      Story.Command.resolveAll([{ name: 'NumberBusNextStop' }, NumberBus.Arrived({ revision: 0, sample: .9 })]),
+      Story.message(ClickedLanding()),
+      Story.message(ClickedLandingGame({ index: 35 })),
+      Story.message(NumberBus.Arrived({ revision: 1, sample: .9 })),
+      Story.model(model => expect(model.numberBus).toMatchObject({ leaving: false, trip: 1, revision: 2 })),
+      Story.message(ClickedLanding()),
+      Story.message(ClickedLandingGame({ index: 36 })),
+      Story.message(SoundSnacks.Picked({ revision: 0, index: 0, puppet: true })),
+      Story.model(model => expect(model.soundSnacks.choice).toEqual({ index: 0, puppet: true })),
       Story.Command.expectNone(),
     )
   })

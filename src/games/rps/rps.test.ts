@@ -18,6 +18,26 @@ const resolveBoing = [{ name: 'PlayBoing' }, SoundPlayed()] as const
 const resolveClick = [{ name: 'PlayClick' }, SoundPlayed()] as const
 
 describe('RPS', () => {
+  it('names each glove, announces both moves and clears the score without changing the opponent', () => {
+    Scene.scene({ update: (model: Model, msg: Message) => update(model, msg, true), view },
+      Scene.with(init),
+      Scene.expect(Scene.role('button', { name: 'Reset scores' })).toBeDisabled(),
+      Scene.expect(Scene.role('button', { name: 'Rock' })).toHaveAttr('aria-pressed', 'false'),
+      Scene.expect(Scene.role('button', { name: 'Paper' })).toBeEnabled(),
+      Scene.click(Scene.role('button', { name: 'Scissors' })),
+      Scene.expect(Scene.role('button', { name: 'Scissors' })).toHaveAttr('aria-pressed', 'true'),
+      Scene.expect(Scene.role('status')).toContainText('Scissors'),
+      Scene.expect(Scene.role('status')).toContainText('Paper'),
+      Scene.expect(Scene.role('status')).toContainText('You Win!'),
+      Scene.expect(Scene.selector('.rps-crown')).toExist(),
+      Scene.click(Scene.role('button', { name: 'Reset scores' })),
+      Scene.expect(Scene.selector('.rps-crown')).not.toExist(),
+      Scene.Command.expectNone())
+    const [reset] = update({ ...init, wins: 1, gigaChad: true }, StartGame())
+    expect(reset).toEqual({ ...init, gigaChad: true })
+    expect(update(init, { _tag: 'RpsPicked', choice: 'bad' as 'rock' })).toEqual([init, []])
+  })
+
   it('init state', () => {
     expect(init).toStrictEqual({
       playerChoice: null,

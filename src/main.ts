@@ -1,6 +1,6 @@
 import { ClickedLandingGame, ClickedRandomGame, LandingGameNameSpoken, LandingRandomChosen, ClickedCharacterLab } from './message'
-import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedEarlyLearning, ClickedStorybook, ClickedReadingLessons, ClickedSoundSwap } from './message'
-import { PageColorMixing, PageSequenceWords, PageTarot, PageCharacterLab, PageEarlyLearning, PageStorybook, PageReadingLessons, PageSoundSwap } from './route'
+import { ClickedSoundSnacks, ClickedNumberBus, ClickedColorMixing, ClickedSequenceWords, ClickedTarot, ClickedEarlyLearning, ClickedStorybook, ClickedReadingLessons, ClickedSoundSwap } from './message'
+import { PageSoundSnacks, PageNumberBus, PageColorMixing, PageSequenceWords, PageTarot, PageCharacterLab, PageEarlyLearning, PageStorybook, PageReadingLessons, PageSoundSwap } from './route'
 import * as ColorMixing from './games/colorMixing'
 import * as SequenceWords from './games/sequenceWords'
 import * as Tarot from './games/tarot'
@@ -23,6 +23,9 @@ import { EarlyLearningRoom, earlyLearningRooms } from './games/earlyLearningCata
 import * as Storybook from './games/storybook'
 import * as ReadingLessons from './games/readingLessons'
 import * as SoundSwap from './games/soundSwap'
+import * as SoundSnacks from './games/soundSnacks'
+import * as NumberBus from './games/numberBus'
+import { toyIcon } from './games/toyStage'
 import * as FindIt from './games/findit'
 import * as MusicBox from './games/musicbox'
 import * as Counter from './games/counter'
@@ -42,7 +45,7 @@ import * as TalkingClock from './games/talkingClock'
 import * as GrowingNumbers from './games/growingNumbers'
 import * as ShapeWorkshop from './games/shapeWorkshop'
 import { LANDING_GAME_COUNT, LANDING_GAMES, view as landingView } from './pages/landing'
-import { isLegacyActivityCatalogue, mergeActivityOrder, mergeActivityVisibility } from './pages/landingEarlyLearningMigration'
+import { legacyLandingMap, mergeActivityOrder, mergeActivityVisibility } from './pages/landingEarlyLearningMigration'
 import * as AudioTest from './pages/audiotest'
 import { Language, normalizeLanguage, t, tf } from './i18n'
 import { DEFAULT_SPEECH_PITCH, DEFAULT_SPEECH_RATE, speak } from './speech'
@@ -63,6 +66,7 @@ const ICON_VOICE_MODE = '🔊'
 const STORAGE_KEY = 'foldkid-settings'
 const SETTINGS_VERSION = 1
 const DEFAULT_LANDING_ORDER = Array.from({ length: LANDING_GAME_COUNT }, (_, i) => i)
+const LANDING_IDS = LANDING_GAMES.map(game => game.title as string)
 const DEFAULT_LANDING_HIDDEN_GAMES = LANDING_GAMES.map(() => false)
 
 const DarkModeValues = ['auto', 'light', 'dark'] as const
@@ -104,6 +108,7 @@ const PersistedSettingsSchema = S.Struct({
   musicBoxDrumVolume: S.optionalKey(S.Number),
   musicBoxAccompanimentStyle: S.optionalKey(S.Union([S.Literal('off'), S.Literal('chords'), S.Literal('arpeggio')])),
   musicBoxAccompanimentVolume: S.optionalKey(S.Number),
+  landingCatalogue: S.optionalKey(S.Array(S.String)),
   landingOrder: S.optionalKey(S.Array(S.Number)),
   landingHiddenGames: S.optionalKey(S.Array(S.Boolean)),
 })
@@ -138,21 +143,28 @@ const sanitizeDarkMode = (value: string | undefined, fallback: DarkMode): DarkMo
 const sameStringArray = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((value, index) => value === b[index])
 
-const isLandingOrder = (value: readonly number[] | undefined): value is number[] =>
-  Array.isArray(value) &&
-  value.length > 0 && (value.length <= LANDING_GAME_COUNT || isLegacyActivityCatalogue(value.length)) &&
+const validCatalogue = (ids: readonly string[]): boolean =>
+  ids.length > 0 && new Set(ids).size === ids.length && ids.every(id => LANDING_IDS.includes(id))
+
+const isLandingOrder = (value: readonly number[] | undefined, ids?: readonly string[]): value is number[] =>
+  Array.isArray(value) && value.length > 0 &&
+  (ids ? validCatalogue(ids) && value.length === ids.length : value.length <= 38 || value.length === 47) &&
   new Set(value).size === value.length &&
   value.every(index => Number.isInteger(index) && index >= 0 && index < value.length)
 
-const normalizeLandingOrder = (order: readonly number[]): readonly number[] => {
-  const merged = mergeActivityOrder(order)
+const landingMap = (length: number, ids?: readonly string[]) =>
+  ids ? ids.map(id => LANDING_IDS.indexOf(id)) : legacyLandingMap(length)
+
+const normalizeLandingOrder = (order: readonly number[], ids?: readonly string[]): readonly number[] => {
+  const merged = mergeActivityOrder(order, landingMap(order.length, ids))
   const included = new Set(merged)
   return [...merged, ...DEFAULT_LANDING_ORDER.filter(index => !included.has(index))]
 }
 
-const normalizeLandingHiddenGames = (value: readonly boolean[] | undefined): boolean[] => {
-  if (!Array.isArray(value)) return [...DEFAULT_LANDING_HIDDEN_GAMES]
-  const hidden = DEFAULT_LANDING_HIDDEN_GAMES.map((defaultHidden, index) => mergeActivityVisibility(value, index) ?? defaultHidden)
+const normalizeLandingHiddenGames = (value: readonly boolean[] | undefined, ids?: readonly string[]): boolean[] => {
+  if (!Array.isArray(value) || (ids && !validCatalogue(ids))) return [...DEFAULT_LANDING_HIDDEN_GAMES]
+  const map = landingMap(value.length, ids)
+  const hidden = DEFAULT_LANDING_ORDER.map(index => mergeActivityVisibility(value, map, index))
   return hidden.every(Boolean) ? [...DEFAULT_LANDING_HIDDEN_GAMES] : hidden
 }
 
@@ -220,6 +232,7 @@ const buildSettingsData = (model: Model): PersistedSettings => ({
   musicBoxDrumVolume: model.musicBox.drumVolume,
   musicBoxAccompanimentStyle: model.musicBox.accompanimentStyle,
   musicBoxAccompanimentVolume: model.musicBox.accompanimentVolume,
+  landingCatalogue: LANDING_IDS,
   landingOrder: model.landingOrder,
   landingHiddenGames: model.landingHiddenGames,
 })
@@ -290,6 +303,8 @@ export const Model = S.Struct({
   storybook: Storybook.Model,
   readingLessons: ReadingLessons.Model,
   soundSwap: SoundSwap.Model,
+  soundSnacks: SoundSnacks.Model,
+  numberBus: NumberBus.Model,
   settingsPanelWidth: S.Number,
   isDraggingSettings: S.Boolean,
   settingsDragStartMouseX: S.Number,
@@ -370,6 +385,9 @@ export const Message = S.Union([
   DotShapes.ContactEnded,
   DotShapes.ContactCancelled,
   DotShapes.KeyboardPressed,
+  DotShapes.SetStars,
+  DotShapes.ChangedPicture,
+  DotShapes.HeardPicture,
   DotShapes.Undo,
   DotShapes.Clear,
   DotShapes.SoundPlayed,
@@ -416,7 +434,14 @@ export const Message = S.Union([
   ReadingLessons.Message,
   ClickedSoundSwap,
   SoundSwap.Message,
+  ClickedSoundSnacks,
+  SoundSnacks.Message,
+  ClickedNumberBus,
+  NumberBus.Message,
   GrowingNumbers.Message,
+  ShapeWorkshop.Shuffle,
+  ShapeWorkshop.Shuffled,
+  ShapeWorkshop.DroppedPiece,
   ShapeWorkshop.TapPiece,
   ShapeWorkshop.PieceFlightFinished,
   ShapeWorkshop.NextPuzzle,
@@ -672,6 +697,8 @@ const initialModel = (saved: Partial<PersistedSettings>): readonly [Model, Reado
       storybook: Storybook.init,
       readingLessons: ReadingLessons.init,
       soundSwap: SoundSwap.init,
+      soundSnacks: SoundSnacks.init,
+      numberBus: NumberBus.init,
       settingsPanelWidth: 150,
       isDraggingSettings: false,
       settingsDragStartMouseX: 0,
@@ -680,10 +707,10 @@ const initialModel = (saved: Partial<PersistedSettings>): readonly [Model, Reado
       exportData: '',
       settingsOverlay: '',
       landingRandomToken: 0,
-      landingOrder: isLandingOrder(saved.landingOrder)
-        ? normalizeLandingOrder(saved.landingOrder)
+      landingOrder: isLandingOrder(saved.landingOrder, saved.landingCatalogue)
+        ? normalizeLandingOrder(saved.landingOrder, saved.landingCatalogue)
         : [...DEFAULT_LANDING_ORDER],
-      landingHiddenGames: normalizeLandingHiddenGames(saved.landingHiddenGames),
+      landingHiddenGames: normalizeLandingHiddenGames(saved.landingHiddenGames, saved.landingCatalogue),
       landingDragIndex: -1,
       landingDragSource: null,
     },
@@ -796,6 +823,22 @@ const updateSoundSwap = (model: Model, message: SoundSwap.Message): readonly [Mo
   return [soundSwap === model.soundSwap ? model : { ...model, soundSwap }, commands]
 }
 
+const updateNumberBus = (model: Model, message: NumberBus.Message): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (model.page._tag !== 'PageNumberBus' || model.showSettings) return [model, []]
+  const [numberBus, commands] = NumberBus.update(model.numberBus, message, model.language, model.muted, {
+    rate: model.speechRate, pitch: model.speechPitch,
+  })
+  return [numberBus === model.numberBus ? model : { ...model, numberBus }, commands]
+}
+
+const updateSoundSnacks = (model: Model, message: SoundSnacks.Message): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (model.page._tag !== 'PageSoundSnacks' || model.showSettings) return [model, []]
+  const [soundSnacks, commands] = SoundSnacks.update(model.soundSnacks, message, model.language, model.muted, {
+    rate: model.speechRate, pitch: model.speechPitch,
+  })
+  return [soundSnacks === model.soundSnacks ? model : { ...model, soundSnacks }, commands]
+}
+
 const updateReadingLessons = (model: Model, message: ReadingLessons.Message): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
   if (model.page._tag !== 'PageReadingLessons' || (model.showSettings && message._tag !== 'ReadingLessonsSettled')) return [model, []]
   const [readingLessons, commands] = ReadingLessons.update(model.readingLessons, message)
@@ -830,7 +873,7 @@ const updateDotShapes = (
   model: Model,
   message: DotShapes.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
-  if (model.page._tag !== 'PageDotShapes') return [model, []]
+  if (model.page._tag !== 'PageDotShapes' || model.showSettings) return [model, []]
   const [next, commands] = DotShapes.update(model.dotShapes, message, model.language, model.muted, {
     rate: model.speechRate, pitch: model.speechPitch, lang: model.language,
   })
@@ -929,7 +972,7 @@ const updateGrowingNumbers = (
   model: Model,
   message: GrowingNumbers.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
-  if (model.growingNumbers.mode === 'garden' && (model.page._tag !== 'PageGrowingNumbers' || model.showSettings)) return [model, []]
+  if (model.page._tag !== 'PageGrowingNumbers' || model.showSettings) return [model, []]
   const [next, cmds] = GrowingNumbers.update(model.growingNumbers, message, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch })
   return [{ ...model, growingNumbers: next }, cmds]
 }
@@ -938,6 +981,7 @@ const updateShapeWorkshop = (
   model: Model,
   message: ShapeWorkshop.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (model.page._tag !== 'PageShapeWorkshop' || model.showSettings) return [model, []]
   const [next, cmds] = ShapeWorkshop.update(model.shapeWorkshop, message, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch })
   return [{ ...model, shapeWorkshop: next }, cmds]
 }
@@ -1041,10 +1085,10 @@ const applyImportData = (model: Model, s: PersistedSettings): Model => {
       accompanimentVolume: normalizeAccompanimentVolume(s.musicBoxAccompanimentVolume, model.musicBox.accompanimentVolume),
       dragIndex: -1,
     },
-    landingOrder: isLandingOrder(s.landingOrder)
-      ? normalizeLandingOrder(s.landingOrder)
+    landingOrder: isLandingOrder(s.landingOrder, s.landingCatalogue)
+      ? normalizeLandingOrder(s.landingOrder, s.landingCatalogue)
       : model.landingOrder,
-    landingHiddenGames: normalizeLandingHiddenGames(s.landingHiddenGames ?? model.landingHiddenGames),
+    landingHiddenGames: s.landingHiddenGames ? normalizeLandingHiddenGames(s.landingHiddenGames, s.landingCatalogue) : model.landingHiddenGames,
     landingDragIndex: -1,
     landingDragSource: null,
     showResetConfirm: false,
@@ -1069,7 +1113,9 @@ const parseImportData = (data: string): ParseImportResult => {
     const decoded = decodeSettingsExport(parsed)
     if (Option.isSome(decoded)) {
       const settings = decoded.value.settings
-      if (settings.landingOrder !== undefined && !isLandingOrder(settings.landingOrder)) return { _tag: 'Invalid' }
+      if (settings.landingCatalogue && (!validCatalogue(settings.landingCatalogue) ||
+        (settings.landingHiddenGames && settings.landingHiddenGames.length !== settings.landingCatalogue.length))) return { _tag: 'Invalid' }
+      if (settings.landingOrder !== undefined && !isLandingOrder(settings.landingOrder, settings.landingCatalogue)) return { _tag: 'Invalid' }
       return { _tag: 'Success', value: settings }
     }
     return { _tag: 'Invalid' }
@@ -1239,6 +1285,9 @@ const _update = (
       DotShapesContactEnded: (msg) => updateDotShapes(model, msg),
       DotShapesContactCancelled: (msg) => updateDotShapes(model, msg),
       DotShapesKeyboardPressed: (msg) => updateDotShapes(model, msg),
+      DotShapesSetStars: msg => updateDotShapes(model, msg),
+      DotShapesChangedPicture: msg => updateDotShapes(model, msg),
+      DotShapesHeardPicture: msg => updateDotShapes(model, msg),
       DotShapesUndo: (msg) => updateDotShapes(model, msg),
       DotShapesClear: (msg) => updateDotShapes(model, msg),
       DotShapesSoundPlayed: (msg) => updateDotShapes(model, msg),
@@ -1347,22 +1396,40 @@ const _update = (
       SoundSwapMap: msg => updateSoundSwap(model, msg),
       SoundSwapBrowse: msg => updateSoundSwap(model, msg),
       SoundSwapStarted: msg => updateSoundSwap(model, msg),
+      ClickedSoundSnacks: () => model.page._tag === 'PageSoundSnacks' ? [model, []] : [{ ...model, page: PageSoundSnacks() }, []],
+      SoundSnacksPicked: msg => updateSoundSnacks(model, msg),
+      SoundSnacksFed: msg => updateSoundSnacks(model, msg),
+      SoundSnacksChanged: msg => updateSoundSnacks(model, msg),
+      SoundSnacksListen: msg => updateSoundSnacks(model, msg),
+      SoundSnacksShuffle: msg => updateSoundSnacks(model, msg),
+      SoundSnacksServed: msg => updateSoundSnacks(model, msg),
+      SoundSnacksHeard: msg => updateSoundSnacks(model, msg),
+      ClickedNumberBus: () => model.page._tag === 'PageNumberBus' ? [model, []] : [{ ...model, page: PageNumberBus() }, []],
+      NumberBusMoved: msg => updateNumberBus(model, msg),
+      NumberBusChosen: msg => updateNumberBus(model, msg),
+      NumberBusHint: msg => updateNumberBus(model, msg),
+      NumberBusReset: msg => updateNumberBus(model, msg),
+      NumberBusCounted: msg => updateNumberBus(model, msg),
+      NumberBusArrived: msg => updateNumberBus(model, msg),
+      NumberBusPresented: msg => updateNumberBus(model, msg),
       ClickedGrowingNumbers: () => [{ ...model, page: PageGrowingNumbers() }, []],
-      ClickedShapeWorkshop: () => [{ ...model, page: PageShapeWorkshop() }, []],
+      ClickedShapeWorkshop: () => {
+        const playing = { ...model, page: PageShapeWorkshop() }
+        return model.shapeWorkshop.seed ? [playing, []] : updateShapeWorkshop(playing, ShapeWorkshop.Shuffle())
+      },
       GrowingNumbersChooseGrowth: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersFinishGrowth: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersNextPuzzle: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersPreviousPuzzle: (msg) => updateGrowingNumbers(model, msg),
+      GrowingNumbersSelectedSequence: msg => updateGrowingNumbers(model, msg),
       GrowingNumbersSetMode: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersRestart: msg => updateGrowingNumbers(model, msg),
       GrowingNumbersRevealNext: (msg) => updateGrowingNumbers(model, msg),
       GrowingNumbersSequenceScrolled: (msg) => updateGrowingNumbers(model, msg),
-      GrowingNumbersSetGardenAmount: msg => updateGrowingNumbers(model, msg),
-      GrowingNumbersSetGardenTool: msg => updateGrowingNumbers(model, msg),
-      GrowingNumbersTendCrop: msg => updateGrowingNumbers(model, msg),
-      GrowingNumbersClearGarden: msg => updateGrowingNumbers(model, msg),
-      GrowingNumbersHearGardenTotal: msg => updateGrowingNumbers(model, msg),
       GrowingNumbersSoundPlayed: (msg) => updateGrowingNumbers(model, msg),
+      ShapeWorkshopShuffle: msg => updateShapeWorkshop(model, msg),
+      ShapeWorkshopShuffled: msg => updateShapeWorkshop(model, msg),
+      ShapeWorkshopDroppedPiece: msg => updateShapeWorkshop(model, msg),
       ShapeWorkshopTapPiece: (msg) => updateShapeWorkshop(model, msg),
       ShapeWorkshopPieceFlightFinished: (msg) => updateShapeWorkshop(model, msg),
       ShapeWorkshopNextPuzzle: (msg) => updateShapeWorkshop(model, msg),
@@ -1641,7 +1708,8 @@ export const update = (
   const interruptedChineseWriting = model.page._tag === 'PageChineseHandwriting' && interruptedWriting.page._tag !== 'PageChineseHandwriting'
     ? { ...interruptedWriting, chineseHandwriting: ChineseHandwriting.interrupt(interruptedWriting.chineseHandwriting) }
     : interruptedWriting
-  const interruptedDots = model.page._tag === 'PageDotShapes' && interruptedChineseWriting.page._tag !== 'PageDotShapes'
+  const interruptedDots = model.page._tag === 'PageDotShapes' && (interruptedChineseWriting.page._tag !== 'PageDotShapes' ||
+    !model.showSettings && interruptedChineseWriting.showSettings)
     ? { ...interruptedChineseWriting, dotShapes: DotShapes.interrupt(interruptedChineseWriting.dotShapes) }
     : interruptedChineseWriting
   const matchingContextChanged = model.muted !== interruptedDots.muted || model.language !== interruptedDots.language ||
@@ -1666,6 +1734,18 @@ export const update = (
     soundSwap: model.page._tag === 'PageSoundSwap' &&
       (interruptedPicnic.page._tag !== 'PageSoundSwap' || matchingContextChanged || (!model.showSettings && interruptedPicnic.showSettings))
       ? SoundSwap.interrupt(interruptedPicnic.soundSwap) : interruptedPicnic.soundSwap,
+    shapeWorkshop: model.page._tag === 'PageShapeWorkshop' &&
+      (interruptedPicnic.page._tag !== 'PageShapeWorkshop' || matchingContextChanged || (!model.showSettings && interruptedPicnic.showSettings))
+      ? ShapeWorkshop.interrupt(interruptedPicnic.shapeWorkshop) : interruptedPicnic.shapeWorkshop,
+    growingNumbers: model.page._tag === 'PageGrowingNumbers' &&
+      (interruptedPicnic.page._tag !== 'PageGrowingNumbers' || matchingContextChanged || (!model.showSettings && interruptedPicnic.showSettings))
+      ? GrowingNumbers.interrupt(interruptedPicnic.growingNumbers) : interruptedPicnic.growingNumbers,
+    soundSnacks: model.page._tag === 'PageSoundSnacks' &&
+      (interruptedPicnic.page._tag !== 'PageSoundSnacks' || matchingContextChanged || (!model.showSettings && interruptedPicnic.showSettings))
+      ? SoundSnacks.interrupt(interruptedPicnic.soundSnacks) : interruptedPicnic.soundSnacks,
+    numberBus: model.page._tag === 'PageNumberBus' &&
+      (interruptedPicnic.page._tag !== 'PageNumberBus' || matchingContextChanged || (!model.showSettings && interruptedPicnic.showSettings))
+      ? NumberBus.interrupt(interruptedPicnic.numberBus) : interruptedPicnic.numberBus,
     storybook: storybookInterrupted ? {
       ...interruptedPicnic.storybook,
       page: editionChanged ? 0 : interruptedPicnic.storybook.page,
@@ -1720,6 +1800,8 @@ const pageTitle = (model: Model): string =>
       PageStorybook: () => t('pageTitleStorybook', model.language),
       PageReadingLessons: () => t('pageTitleReadingLessons', model.language),
       PageSoundSwap: () => t('pageTitleSoundSwap', model.language),
+      PageSoundSnacks: () => t('pageTitleSoundSnacks', model.language),
+      PageNumberBus: () => t('pageTitleNumberBus', model.language),
       PageCounter: () => t('pageTitleCounter', model.language),
       PageFindIt: () => t('pageTitleFindIt', model.language),
       PageBubbles: () => t('pageTitleBubbles', model.language),
@@ -1786,6 +1868,7 @@ export const view = (model: Model): Document => {
   const visibleSongCount = model.page._tag === 'PageMusicBox'
     ? model.musicBox.songOrder.filter(i => !model.musicBox.hiddenSongs[i]).length : 0
   const isLanding = model.page._tag === 'PageLanding'
+  const playIcons = model.page._tag === 'PageNumberBus' || model.page._tag === 'PageSoundSnacks'
   const isDark = model.darkMode === 'dark' || (model.darkMode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   const darkLabel = model.darkMode === 'auto' ? '🌗' : model.darkMode === 'light' ? '☀️' : '🌙'
 
@@ -1802,19 +1885,19 @@ export const view = (model: Model): Document => {
           !isLanding
             ? h.div(
               [h.Class('nav-bar' + (model.page._tag === 'PageStorybook' ? ' storybook-nav'
-                : model.page._tag === 'PageReadingLessons' ? ' reading-lessons-nav' : ''))],
+                : model.page._tag === 'PageReadingLessons' ? ' reading-lessons-nav' : playIcons ? ' toy-nav' : ''))],
               [
                 h.button(
-                  [h.OnClick(ClickedLanding()), h.Class('back-btn')],
-                  [t('backToGames', model.language)],
+                  [h.OnClick(ClickedLanding()), h.Class('back-btn'), ...(playIcons ? [h.AriaLabel(t('backToGames', model.language))] : [])],
+                  [playIcons ? toyIcon(h, 'home') : t('backToGames', model.language)],
                 ),
                 h.div([h.Class('nav-right')], [
                   h.button(
-                    [h.OnClick(ClickedSettings()), h.Class('back-btn')],
+                    [h.OnClick(ClickedSettings()), h.Class('back-btn'), ...(playIcons ? [h.AriaLabel(t('settings', model.language))] : [])],
                     ['⚙'],
                   ),
                   h.button(
-                    [h.OnClick(ClickedDarkMode()), h.Class('back-btn')],
+                    [h.OnClick(ClickedDarkMode()), h.Class('back-btn'), ...(playIcons ? [h.AriaLabel(t('display', model.language))] : [])],
                     [darkLabel],
                   ),
                 ]),
@@ -2372,6 +2455,8 @@ export const view = (model: Model): Document => {
               PageStorybook: () => Storybook.view(model.storybook, model.language, model.muted),
               PageReadingLessons: () => ReadingLessons.view(model.readingLessons, model.language),
               PageSoundSwap: () => SoundSwap.view(model.soundSwap, model.language),
+              PageSoundSnacks: () => SoundSnacks.view(model.soundSnacks, model.language, model.muted),
+              PageNumberBus: () => NumberBus.view(model.numberBus, model.language),
               PageLanding: () => landingView([...model.landingOrder], model.landingHiddenGames, model.language, model.landingDragSource === 'landing' ? model.landingDragIndex : -1),
               PageCounter: () => Counter.view(model.counter, model.language),
               PageFindIt: () => FindIt.view(model.findIt, model.language),
@@ -2380,7 +2465,7 @@ export const view = (model: Model): Document => {
               PageHandwriting: () => Handwriting.view(model.handwriting, model.language),
               PageChineseHandwriting: () => ChineseHandwriting.view(model.chineseHandwriting, model.language, model.muted),
               PageCharacterLab: () => CharacterLab.view(model.characterLab, model.language, model.muted),
-              PageDotShapes: () => DotShapes.view(model.dotShapes, model.language),
+              PageDotShapes: () => DotShapes.view(model.dotShapes, model.language, model.muted),
               PageShapeMatch: () => ShapeMatch.view(model.shapeMatch, model.language),
               PagePicnicBasket: () => PicnicBasket.view(model.picnicBasket, model.language),
               PageColorMixing: () => ColorMixing.view(model.colorMixing, model.language),
@@ -2399,7 +2484,7 @@ export const view = (model: Model): Document => {
       PageMagneticBlocks: () => MagneticBlocks.view(model.magneticBlocks, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch, lang: model.language }),
       PageTalkingKeyboard: () => TalkingKeyboard.view(model.talkingKeyboard, model.language),
       PageTalkingClock: () => TalkingClock.view(model.talkingClock),
-      PageGrowingNumbers: () => GrowingNumbers.view(model.growingNumbers, model.language, model.muted),
+      PageGrowingNumbers: () => GrowingNumbers.view(model.growingNumbers, model.language),
       PageShapeWorkshop: () => ShapeWorkshop.view(model.shapeWorkshop, model.language),
     }),
           ),

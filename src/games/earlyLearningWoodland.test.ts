@@ -18,7 +18,7 @@ const setup = (game: EarlyLearningGame) => {
       const payload = { room, round: current.round } as const
       return woodlandStage({
         ...current, trial, won: trial.achieved?.(current.history) ?? current.step === trial.answer.length,
-        failed: trial.failed?.(current.history) ?? false, language: 'en', muted: true,
+        language: 'en', muted: true,
         label: picture => picture.label ? t(picture.label) : String(picture.symbol),
         pick: choice => Learning.Picked({ ...payload, step: current.step, choice }), ready: Learning.Ready(payload),
       })
@@ -51,27 +51,24 @@ describe('Woodland Hideout', () => {
     )
   })
 
-  it('runs out of carrots on two empty hiding spots and retries the same puzzle', () => {
+  it('lets a child find Bunny after every empty spot without a lives meter', () => {
     const { initial, scene } = setup('whereBunny')
     const round = initial[room].round
     const trial = Learning.trialFor('whereBunny', 0)
     const [first, second] = trial.choices.filter(({ id }) => !trial.answer.includes(id)).map(({ picture }) =>
       Scene.role('button', { name: t(picture.label!) }))
-    const retry = Scene.role('button', { name: t('earlyLearningRetry') })
+    const last = Scene.role('button', { name: t(trial.choices.find(c => c.id === trial.answer[0])!.picture.label!) })
     Scene.scene({ ...scene, view: model => Learning.view(model, room, 'en', true) },
       Scene.with(initial),
       Scene.Mount.resolve({ name: 'earlyLearningDrag' }, Learning.SoundPlayed()),
       Scene.Mount.resolve({ name: 'earlyLearningHidePreview' }, Learning.Ready({ room, round })),
       Scene.Mount.expectEnded({ name: 'earlyLearningHidePreview' }),
       Scene.click(first!), Scene.expect(first!).toBeDisabled(),
-      Scene.expect(Scene.selector('.woodland-chances[aria-valuenow="1"]')).toExist(),
       Scene.click(second!), Scene.expect(second!).toBeDisabled(),
-      Scene.expect(Scene.selector('.woodland-chances[aria-valuenow="0"]')).toExist(),
-      Scene.click(retry), Scene.expect(retry).not.toExist(),
-      Scene.expect(Scene.selector('.early-learning-stage[data-early-round="0"][data-early-playing="false"]')).toExist(),
-      Scene.expect(Scene.selector('.woodland-chances[aria-valuenow="2"]')).toExist(),
-      Scene.Mount.resolve({ name: 'earlyLearningHidePreview' }, Learning.Ready({ room, round: round + 1 })),
-      Scene.Mount.expectEnded({ name: 'earlyLearningHidePreview' }),
+      Scene.expect(Scene.role('meter')).not.toExist(),
+      Scene.expect(Scene.selector('.early-learning-stage[data-early-playing="true"]')).toExist(),
+      Scene.click(last),
+      Scene.expect(Scene.role('button', { name: t('patternPlayAgain') })).toExist(),
       Scene.Command.expectNone(),
     )
   })

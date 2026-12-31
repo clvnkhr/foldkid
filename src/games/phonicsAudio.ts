@@ -1,9 +1,12 @@
 import { beginGameSound, cancelGameSpeech, captureAudioFeedbackValidity, getContext } from '../audio'
-import { speakNow, type SpeechOptions } from '../speech'
+import { DEFAULT_SPEECH_PITCH, DEFAULT_SPEECH_RATE, speakNow, type SpeechOptions } from '../speech'
+import { stretchVoice } from '../voiceSamples'
 
 interface Pronunciation {
   readonly text: string
   readonly sounds: readonly string[]
+  /** Optional whole-word clip under audio/, without the .mp3 extension. */
+  readonly recording?: string
 }
 
 export type Listen = 'word' | 'blend' | number
@@ -18,14 +21,16 @@ export const stopPhonicsAudio = (root: Element) => {
   sessions.delete(root)
 }
 
-const decode = async (phone: string, context: AudioContext, signal: AbortSignal) => {
-  const cached = clips.get(phone)
+const phoneme = (phone: string) =>
+  (phone === 'aw' || phone === 'voiced-th' ? 'phoneme-garden/' : 'sound-swap/') + phone
+
+const decode = async (path: string, context: AudioContext, signal: AbortSignal) => {
+  const cached = clips.get(path)
   if (cached) return cached
-  const directory = phone === 'aw' || phone === 'voiced-th' ? 'phoneme-garden' : 'sound-swap'
-  const response = await fetch(`${import.meta.env.BASE_URL}audio/${directory}/${phone}.mp3`, { signal })
+  const response = await fetch(`${import.meta.env.BASE_URL}audio/${path}.mp3`, { signal })
   if (!response.ok) throw new Error('Missing sound')
   const buffer = await context.decodeAudioData(await response.arrayBuffer())
-  if (!signal.aborted) clips.set(phone, buffer)
+  if (!signal.aborted) clips.set(path, buffer)
   return buffer
 }
 
@@ -42,6 +47,11 @@ export const soundOut = async (
   sessions.set(root, controller)
   const { signal } = controller
   const valid = () => !signal.aborted && mounted() && (muted || current())
+  // Changing trays or modes can invalidate a queued recording without
+  // starting another sound. Cancel the scheduled word in that case too.
+  const observer = word.recording && typeof MutationObserver !== 'undefined'
+    ? new MutationObserver(() => { if (!mounted()) controller.abort() }) : undefined
+  observer?.observe(root, { attributes: true, attributeFilter: ['data-phonics-audio'] })
   const timers = new Set<ReturnType<typeof setTimeout>>()
   const later = (ms: number, f: () => void) => {
     const timer = setTimeout(() => { timers.delete(timer); f() }, ms)
@@ -56,17 +66,29 @@ export const soundOut = async (
   }
   try {
     if (!muted) cancelGameSpeech()
-    if (listen === 'word') { say(); return }
-    const indices = typeof listen === 'number' ? [listen] : word.sounds.map((_, i) => i)
+    if (listen === 'word' && !word.recording) { say(); return }
+    const indices = typeof listen === 'number' ? [listen] : listen === 'word' ? [] : word.sounds.map((_, i) => i)
     const context = muted ? undefined : getContext()
     let buffers: AudioBuffer[] | undefined
+    let recording: AudioBuffer | undefined
+    const pitch = (speech.pitch ?? DEFAULT_SPEECH_PITCH) / DEFAULT_SPEECH_PITCH
+    const speed = (speech.rate ?? DEFAULT_SPEECH_RATE) / DEFAULT_SPEECH_RATE
     if (context) {
       const load = new AbortController()
       const stop = () => load.abort()
       signal.addEventListener('abort', stop, { once: true })
       try {
-        buffers = await Promise.race([
-          Promise.all(indices.map(i => decode(word.sounds[i]!, context, load.signal))),
+        const phones = Promise.all(indices.map(i => decode(phoneme(word.sounds[i]!), context, load.signal)))
+        // Fail independently. A missing word should still play its phonemes,
+        // and a missing phoneme should still leave a clear picture name.
+        const whole = typeof listen !== 'number' && word.recording
+          ? decode(word.recording, context, load.signal).then(clip => stretchVoice(context, clip, speed / pitch))
+          : undefined
+        await Promise.race([
+          Promise.all([
+            phones.then(value => { if (!load.signal.aborted) buffers = value }, () => {}),
+            whole?.then(value => { if (!load.signal.aborted) recording = value }, () => {}),
+          ]),
           new Promise<undefined>(resolve => {
             load.signal.addEventListener('abort', () => resolve(undefined), { once: true })
             later(1800, stop)
@@ -76,7 +98,7 @@ export const soundOut = async (
       finally { signal.removeEventListener('abort', stop); stop() }
     }
     if (!valid()) return
-    const rate = Math.max(.8, Math.min(1.2, (speech.rate ?? .85) / .85))
+    const rate = Math.max(.8, Math.min(1.2, speed))
     const offsets: number[] = []
     let length = 0
     for (let i = 0; i < indices.length; i++) {
@@ -84,13 +106,15 @@ export const soundOut = async (
       length += (Math.max(.26, buffers?.[i]?.duration ?? .34) + .075) / rate
     }
 
+    let spoken = false
     await new Promise<void>(resolve => {
       let sound: ReturnType<typeof beginGameSound>
       const sources: AudioBufferSourceNode[] = []
       const finish = () => { sound?.finish(); resolve() }
       signal.addEventListener('abort', finish, { once: true })
       try {
-        if (buffers) sound = beginGameSound(length)
+        const duration = length + (recording ? recording.duration / pitch : 0)
+        if (buffers || recording) sound = beginGameSound(duration)
         const delay = sound ? Math.max(0, sound.at - sound.context.currentTime) : 0
         sound?.onCleanup(() => {
           for (const source of sources) {
@@ -99,22 +123,30 @@ export const soundOut = async (
           }
           resolve()
         })
-        for (const [n, index] of indices.entries()) {
-          const offset = offsets[n]!
-          later((delay + offset) * 1000, () => { if (valid()) highlight(index) })
-          if (!sound || !buffers) continue
+        const play = (clip: AudioBuffer, offset: number, playbackRate: number) => {
+          if (!sound) return
           const source = sound.context.createBufferSource()
           sources.push(source)
-          source.buffer = buffers[n]!
-          source.playbackRate.value = rate
+          source.buffer = clip
+          source.playbackRate.value = playbackRate
           source.connect(sound.context.destination)
           source.start(sound.at + offset)
         }
-        later((delay + length) * 1000, finish)
+        for (const [n, index] of indices.entries()) {
+          const offset = offsets[n]!
+          later((delay + offset) * 1000, () => { if (valid()) highlight(index) })
+          if (buffers) play(buffers[n]!, offset, rate)
+        }
+        if (sound && recording) {
+          play(recording, length, pitch)
+          spoken = true
+          later((delay + length) * 1000, () => { if (valid()) highlight(-1) })
+        }
+        later((delay + (spoken ? duration : length)) * 1000, finish)
       } catch { finish() }
     })
-    if (!valid()) return
-    if (listen === 'blend') {
+    if (!valid() || spoken) return
+    if (listen === 'blend' || listen === 'word') {
       highlight(-1)
       say()
       await new Promise<void>(resolve => {
@@ -123,6 +155,7 @@ export const soundOut = async (
       })
     } else if (!buffers && !muted) say()
   } finally {
+    observer?.disconnect()
     for (const timer of timers) clearTimeout(timer)
     if (sessions.get(root) === controller) {
       highlight(-2)

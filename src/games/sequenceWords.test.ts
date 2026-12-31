@@ -5,7 +5,7 @@ import * as Audio from '../audio'
 import { t } from '../i18n'
 import * as Speech from '../speech'
 import * as Game from './sequenceWords'
-import { generateBoard, GROUP_SIZES, GROUPS, wordsFor } from './sequenceWordsDomain'
+import { generateBoard, GROUP_SIZES, GROUPS, spokenWordsFor, wordsFor } from './sequenceWordsDomain'
 
 const update = (model: Game.Model, message: Game.Message) => Game.update(model, message, 'en', true, {})
 const ready = (): Game.Model => ({ ...Game.init(), status: 'matching' })
@@ -56,6 +56,13 @@ describe('Sequence Words randomized worksheets', () => {
       expect(new Set(words).size).toBe(words.length)
       expect(words.every(word => word.length > 0)).toBe(true)
     }
+  })
+
+  it('keeps notation on the board and uses spoken syllables for solfège', () => {
+    expect(wordsFor('solfege', 'en')).toEqual(['do', 're', 'mi', 'fa', 'sol', 'la', 'ti'])
+    expect(spokenWordsFor('solfege', 'en')).toEqual(['doh', 'ray', 'me', 'fa', 'sole', 'la', 'tea'])
+    expect(spokenWordsFor('solfege', 'zh')).toEqual(['哆', '来', '咪', '发', '嗦', '拉', '踢'])
+    expect(spokenWordsFor('solfege', 'fr')).toEqual(wordsFor('solfege', 'fr'))
   })
 
   it('uses explicit Monday-first and January-first relationships, including Gregorian Persian months', () => {
@@ -176,6 +183,51 @@ describe('Sequence Words effects and accessible worksheet', () => {
     expect(Game.update(initial, pick(initial, 'word', 0), 'fr', true, {})[1]).toEqual([])
     speech.mockClear(); card.dataset.sequenceToken = '999'
     await Effect.runPromise(commands[0]!.effect); expect(speech).not.toHaveBeenCalled()
+  })
+
+  it('speaks the number and word together for a line, either tap order and the last match', async () => {
+    const speech = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})
+    const card = document.createElement('div')
+    card.className = 'sequence-words-card'
+    document.body.append(card)
+    const initial = ready()
+    for (const side of ['word', 'number', 'line'] as const) {
+      const start = side === 'line' ? initial : evolve(initial, pick(initial, side, 0))
+      const action = side === 'line' ? connect(start, 0) : pick(start, side === 'word' ? 'number' : 'word', 0)
+      const [next, commands] = Game.update(start, action, 'en', false, { rate: .9 })
+      card.dataset.sequenceToken = String(next.token)
+      await Effect.runPromise(commands[0]!.effect)
+      expect(speech).toHaveBeenCalledExactlyOnceWith('1 — and — first', { lang: 'en', rate: .9 })
+      speech.mockClear()
+    }
+    vi.useFakeTimers()
+    const [won, commands] = Game.update({ ...initial, matched: [0] }, connect(initial, 1), 'en', false, {})
+    card.dataset.sequenceToken = String(won.token)
+    const pending = Effect.runPromise(commands[0]!.effect)
+    await vi.advanceTimersByTimeAsync(2800)
+    expect(await pending).toEqual(Game.Advance({ token: won.token }))
+    const [fresh, followup] = Game.update(won, Game.Advance({ token: won.token }), 'en', false, {})
+    expect(fresh.status).toBe('matching')
+    expect(followup).toEqual([])
+    expect(speech).toHaveBeenCalledExactlyOnceWith('2 — and — second', { lang: 'en' })
+  })
+
+  it.each([
+    ['weekdays', 'en', '1 — and — Monday'], ['months', 'en', '1 — and — January'],
+    ['ordinals', 'zh', '1 — 和 — 第一'], ['months', 'fr', '1 — et — janvier'],
+    ['rainbow', 'de', '1 — und — Rot'], ['solfege', 'en', '1 — and — doh'],
+    ['solfege', 'zh', '1 — 和 — 哆'],
+  ] as const)('keeps two pauses inside one utterance for %s in %s', async (group, language, expected) => {
+    const speech = vi.spyOn(Speech, 'speakNow').mockImplementation(() => {})
+    const card = document.createElement('div')
+    card.className = 'sequence-words-card'
+    document.body.append(card)
+    const model = { ...ready(), group }
+    const [next, commands] = Game.update(model, connect(model, 0), language, false, { pitch: 1.1 })
+    card.dataset.sequenceToken = String(next.token)
+    expect(commands.map(c => c.name)).toEqual(['SequenceWordsAnnounce'])
+    await Effect.runPromise(commands[0]!.effect)
+    expect(speech).toHaveBeenCalledExactlyOnceWith(expected, { lang: language, pitch: 1.1 })
   })
 
   it('finishes success under missing DOM and mute, without needing an animation event', async () => {

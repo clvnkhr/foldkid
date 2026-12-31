@@ -1,19 +1,15 @@
 import type { LearningChoice, LearningTrial } from './earlyLearningTypes'
 
-export const missLimit = 2
 const missKey = (choice: string): string => `miss:${choice}`
 export const missedGuess = (history: readonly string[], choice: string): boolean => history.includes(missKey(choice))
-export const missesLeft = (history: readonly string[]): number =>
-  Math.max(0, missLimit - history.filter(entry => entry.startsWith('miss:')).length)
 
-export const limitedGuesses = (answer: readonly string[]): Required<Pick<LearningTrial, 'freePlay' | 'achieved' | 'failed'>> => {
+export const guessTargets = (answer: readonly string[]): Required<Pick<LearningTrial, 'freePlay' | 'achieved'>> => {
   const achieved = (history: readonly string[]) => answer.every(choice => history.includes(choice))
-  const failed = (history: readonly string[]) => !achieved(history) && missesLeft(history) === 0
   return {
-    achieved, failed,
+    achieved,
     freePlay: (history, choice) => {
       const guess = answer.includes(choice) ? choice : missKey(choice)
-      return achieved(history) || failed(history) || history.includes(guess) ? history : [...history, guess]
+      return achieved(history) || history.includes(guess) ? history : [...history, guess]
     },
   }
 }
@@ -33,12 +29,12 @@ export const matchChoices = (pieces: readonly LearningChoice[], slots: readonly 
   ...slots.map(({ id, picture }) => ({ id: placeMatch(id), picture })),
 ]
 
-export const limitedMatches = (answer: readonly string[]): ReturnType<typeof limitedGuesses> => {
-  const game = limitedGuesses(answer)
+export const pairTargets = (answer: readonly string[]): ReturnType<typeof guessTargets> => {
+  const game = guessTargets(answer)
   return {
     ...game,
     freePlay: (history, choice) => {
-      if (game.achieved(history) || game.failed(history)) return history
+      if (game.achieved(history)) return history
       const currentPiece = selectedMatch(history)
       const currentSlot = selectedSlot(history)
       const matches = answer.filter(entry => history.includes(entry))

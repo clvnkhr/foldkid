@@ -1,5 +1,5 @@
 import { Schema as S } from 'effect'
-import { normalizeLanguage, t, type StringKey } from '../i18n'
+import { normalizeLanguage, t, tf, type StringKey } from '../i18n'
 
 export const Group = S.Literals(['ordinals', 'weekdays', 'months', 'seasons', 'rainbow', 'solfege'])
 export type Group = typeof Group.Type
@@ -32,6 +32,11 @@ export const wordsFor = (group: Group, language: string): readonly string[] => {
   }
   const formatter = new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC', calendar: 'gregory' })
   return Array.from({ length: 12 }, (_, index) => formatter.format(new Date(Date.UTC(2024, index, 1))))
+}
+
+export const spokenWordsFor = (group: Group, language: string): readonly string[] => {
+  const words = wordsFor(group, language)
+  return group === 'solfege' ? words.map((word, i) => tf('sequenceWordsSolfegeSpeech', language, word, i)) : words
 }
 
 export interface Board { readonly numbers: readonly number[]; readonly words: readonly number[]; readonly seed: number }

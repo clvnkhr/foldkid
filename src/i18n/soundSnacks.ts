@@ -1,0 +1,38 @@
+const dictionary = (
+  soundSnacksTitle: string, pageTitleSoundSnacks: string,
+  snacksFirst: string, snacksLast: string, snacksRhyme: string, snacksListen: string, snacksShuffle: string,
+  snacksTray: string, snacksDone: string, puppet: string, snack: string, matched: string, miss: string,
+) => ({
+  soundSnacksTitle, pageTitleSoundSnacks, snacksFirst, snacksLast, snacksRhyme,
+  snacksListen, snacksShuffle, snacksTray, snacksDone,
+  snacksPuppet: (word: string) => puppet.replace('{w}', word),
+  snacksPiece: (word: string) => snack.replace('{w}', word),
+  snacksPair: (a: string, b: string, ok: boolean) => (ok ? matched : miss).replace('{a}', a).replace('{b}', b),
+})
+
+export const soundSnacksTranslations = {
+  en: dictionary('Sound Snacks', 'Sound Snacks – FoldKid',
+    'First sound', 'Last sound', 'Rhymes', 'Listen without letters', 'New sounds',
+    'Word snacks', 'Everyone is full!', 'Feed the {w} puppet', 'Snack: {w}', '{a} and {b} match!', '{a} and {b} sound different'),
+  zh: dictionary('声音点心', '声音点心 – 折纸娃',
+    '开头的音', '结尾的音', '押韵', '只听声音', '换一组声音',
+    '单词点心', '大家都吃饱啦！', '喂给说{w}的布偶', '{w}点心', '{a}和{b}配对成功！', '{a}和{b}的声音不同'),
+  'zh-HK': dictionary('聲音小食', '聲音小食 – 摺紙細路',
+    '開頭嘅音', '結尾嘅音', '押韻', '淨係聽聲音', '換一組聲音',
+    '單字小食', '大家都食飽喇！', '餵畀講{w}嘅公仔', '{w}小食', '{a}同{b}配對成功！', '{a}同{b}嘅聲音唔同'),
+  fr: dictionary('Le goûter des sons', 'Le goûter des sons – PliEnfant',
+    'Premier son', 'Dernier son', 'Rimes', 'Écouter sans les lettres', 'Nouveaux sons',
+    'Mots à croquer', 'Tout le monde est rassasié !', 'Nourrir la marionnette {w}', 'Goûter : {w}', '{a} et {b} vont ensemble !', 'Les sons de {a} et {b} sont différents'),
+  de: dictionary('Laut-Häppchen', 'Laut-Häppchen – FaltKind',
+    'Anlaut', 'Endlaut', 'Reime', 'Ohne Buchstaben hören', 'Neue Laute',
+    'Wörter zum Knabbern', 'Alle sind satt!', 'Die Puppe {w} füttern', 'Häppchen: {w}', '{a} und {b} passen zusammen!', '{a} und {b} klingen verschieden'),
+  fa: dictionary('خوراکی‌های آوایی', 'خوراکی‌های آوایی – بچهاوری',
+    'صدای اول', 'صدای آخر', 'قافیه‌ها', 'شنیدن بدون حروف', 'صداهای جدید',
+    'خوراکی‌های واژه‌ای', 'همه سیر شدند!', 'غذا دادن به عروسک {w}', 'خوراکی {w}', '{a} و {b} با هم جورند!', 'صدای {a} و {b} فرق دارد'),
+  ms: dictionary('Kudapan Bunyi', 'Kudapan Bunyi – LipatBudak',
+    'Bunyi awal', 'Bunyi akhir', 'Rima', 'Dengar tanpa huruf', 'Bunyi baharu',
+    'Kudapan perkataan', 'Semua dah kenyang!', 'Suapkan boneka {w}', 'Kudapan: {w}', '{a} dan {b} sepadan!', 'Bunyi {a} dan {b} berbeza'),
+  ja: dictionary('おとのおやつ', 'おとのおやつ – 折り紙っ子',
+    'はじめの音', 'おわりの音', '韻をふむ言葉', '文字を隠して聞く', 'ほかの音',
+    'ことばのおやつ', 'みんなおなかいっぱい！', '{w}のお人形に食べさせる', 'おやつは{w}', '{a}と{b}はぴったり！', '{a}と{b}は音がちがうよ'),
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { discoveryTrials, scanSighting } from './earlyLearningDiscovery'
-import { missesLeft, placeMatch, selectMatch } from './earlyLearningGuessing'
+import { placeMatch, selectMatch } from './earlyLearningGuessing'
 import { earlyLearningDiscoveryTranslations } from '../i18n/earlyLearningDiscovery'
 
 describe('early discovery games', () => {
@@ -66,19 +66,20 @@ describe('early discovery games', () => {
     expect(locations.size).toBe(5)
   })
 
-  it('scans without a penalty, preserves the journal on a miss and locks the round at the limit', () => {
+  it('preserves the journal and lets a child find the target even after both distractors', () => {
     const trial = shadowSafari(0, 0)
     const distractors = trial.choices.filter(({ id }) => !id.startsWith('scan:') && !trial.answer.includes(id))
     const record = trial.freePlay!
     const scan = record([], scanSighting(distractors[0]!.id))
-    expect(missesLeft(scan)).toBe(2)
+    expect(scan).toEqual([scanSighting(distractors[0]!.id)])
     const firstMiss = record(scan, distractors[0]!.id)
-    expect(missesLeft(firstMiss)).toBe(1)
+    expect(firstMiss).toContain('miss:' + distractors[0]!.id)
     expect(record(firstMiss, distractors[0]!.id)).toBe(firstMiss)
     const secondScan = record(firstMiss, distractors[1]!.id)
-    const failed = record(secondScan, distractors[1]!.id)
-    expect(trial.failed?.(failed)).toBe(true)
-    expect(trial.achieved?.(failed)).toBe(false)
+    const misses = record(secondScan, distractors[1]!.id)
+    expect(trial.achieved?.(misses)).toBe(false)
+    const target = trial.answer[0]!
+    expect(trial.achieved?.(record(record(misses, scanSighting(target)), target))).toBe(true)
   })
 
   it('pairs each animal with a clear habitat and accepts either end of the route first', () => {

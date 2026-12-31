@@ -3,9 +3,9 @@ import { Command, Render } from 'foldkit'
 import { html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 import { chime } from '../audio'
-import { normalizeLanguage, t } from '../i18n'
+import { normalizeLanguage, t, tf } from '../i18n'
 import { speakNow, type SpeechOptions, withSpeechIntroduction } from '../speech'
-import { BASIS_KEYS, generateBoard, Group, GROUP_ICONS, GROUP_KEYS, GROUPS, INITIAL_SEED, wordsFor } from './sequenceWordsDomain'
+import { BASIS_KEYS, generateBoard, Group, GROUP_ICONS, GROUP_KEYS, GROUPS, INITIAL_SEED, spokenWordsFor, wordsFor } from './sequenceWordsDomain'
 import { mountSequenceLines } from './sequenceWordsRuntime'
 
 export const ChoiceCount = S.Literals([2, 3, 5])
@@ -57,7 +57,7 @@ const connect = (model: Model, number: number, word: number, language: string, m
   const matched = [...model.matched, number]
   const next: Model = { ...model, matched, selected: null, wrong: false, token: model.token + 1, score: model.score + 1,
     status: matched.length === model.numbers.length ? 'success' : 'matching' }
-  const text = `${new Intl.NumberFormat(normalizeLanguage(language)).format(number + 1)}. ${wordsFor(model.group, language)[word] ?? ''}`
+  const text = tf('sequenceWordsPair', language, new Intl.NumberFormat(normalizeLanguage(language)).format(number + 1), spokenWordsFor(model.group, language)[word]!)
   if (next.status !== 'success') return [next, announce(next, language, muted, speech, text)]
   const done = Advance({ token: next.token })
   return [next, [{ name: 'SequenceWordsCelebrate', effect: Effect.gen(function* () {
@@ -66,7 +66,8 @@ const connect = (model: Model, number: number, word: number, language: string, m
       yield* chime(done).effect.pipe(Effect.catchCause(() => Effect.succeed(done)))
       if (live(next.token)) speakNow(text, { ...speech, lang: language })
     }
-    yield* Effect.sleep(1400)
+    // Allow for the two spoken pauses, including the longer month names.
+    yield* Effect.sleep(muted ? 1400 : 2700)
     return done
   }).pipe(Effect.catchCause(() => Effect.succeed(done))) }]]
 }
@@ -102,15 +103,15 @@ export const update = (model: Model, message: Message, language: string, muted: 
       if (!current(model, msg.token) || model.status !== 'matching' || !S.is(Side)(msg.side) || !available(model, msg.side, msg.choice)) return [model, []]
       if (model.selected && model.selected.side !== msg.side) return connect(model, msg.side === 'number' ? msg.choice : model.selected.choice, msg.side === 'word' ? msg.choice : model.selected.choice, language, muted, speech)
       const next = { ...model, selected: model.selected?.choice === msg.choice && model.selected.side === msg.side ? null : { side: msg.side, choice: msg.choice }, wrong: false, token: model.token + 1 }
-      const text = msg.side === 'number' ? new Intl.NumberFormat(normalizeLanguage(language)).format(msg.choice + 1) : wordsFor(model.group, language)[msg.choice] ?? ''
+      const text = msg.side === 'number' ? new Intl.NumberFormat(normalizeLanguage(language)).format(msg.choice + 1) : spokenWordsFor(model.group, language)[msg.choice] ?? ''
       return [next, announce(next, language, muted, speech, text)]
     },
     SequenceWordsConnect: msg => current(model, msg.token) && model.status === 'matching'
       ? connect(model, msg.number, msg.word, language, muted, speech) : [model, []],
     SequenceWordsAdvance: msg => {
       if (!current(model, msg.token) || model.status !== 'success') return [model, []]
-      const next = refresh(model)
-      return [next, announce(next, language, muted, speech)]
+      // Repeating the hint would cut off the last match on slower voices.
+      return [refresh(model), []]
     },
     SequenceWordsSpoken: () => [model, []],
   }))

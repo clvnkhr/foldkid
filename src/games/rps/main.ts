@@ -4,9 +4,11 @@ import { Html, html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 import { chime, click, boing } from '../../audio'
 import { t } from '../../i18n'
+import sceneStyle from '../../styles/rps.css?url'
+import { crown, glove, pilot } from './art'
 
 const CHOICES = ['rock', 'paper', 'scissors'] as const
-type Choice = typeof CHOICES[number]
+export type Choice = typeof CHOICES[number]
 
 const WINS_AGAINST: Record<Choice, Choice> = {
   rock: 'scissors',
@@ -105,9 +107,10 @@ export const update = (
   M.value(message).pipe(
     M.withReturnType<readonly [Model, ReadonlyArray<Command.Command<Message>>]>(),
     M.tagsExhaustive({
-      RpsStartGame: () => [init, []],
+      RpsStartGame: () => [{ ...init, gigaChad: model.gigaChad }, []],
       RpsSetGigaChad: (msg) => [{ ...model, gigaChad: msg.value }, []],
       RpsPicked: (msg) => {
+        if (!CHOICES.includes(msg.choice)) return [model, []]
         const playerChoice = msg.choice
         const predictor = model.gigaChad ? predictGigaChad : predict
         const predicted = predictor(model.playerHistory)
@@ -137,62 +140,67 @@ export const update = (
     }),
   )
 
-const choiceEmoji: Record<Choice, string> = {
-  rock: '✊',
-  paper: '✋',
-  scissors: '✌️',
-}
+const names = { rock: 'rpsRock', paper: 'rpsPaper', scissors: 'rpsScissors' } as const
 
 export const view = (model: Model, language: string = 'en'): Html => {
   const h = html<Message>()
-  const total = model.wins + model.losses
-  const winRate = total > 0 ? Math.round(model.wins / total * 100) : null
-  return h.div(
-    [h.Class('page')],
-    [
-      h.div([h.Class('card')], [
-        h.h1([h.Class('title')], [t('rpsTitle', language)]),
-        h.div([h.Class('rps-score')], [
-          h.span([], [`${t('rpsWins', language)}: ${model.wins}`]),
-          h.span([], [`${t('rpsLosses', language)}: ${model.losses}`]),
-          h.span([], [`${t('rpsTies', language)}: ${model.ties}`]),
-          h.span([h.Class('rps-wr')], [`WR: ${winRate !== null ? winRate + '%' : '-'}`]),
-          h.button(
-            [h.OnClick(StartGame()), h.Class('rps-reset-btn'), h.Title(t('rpsReset', language))],
-            ['↺'],
-          ),
+  const { wins, losses, ties, result, playerChoice, computerChoice } = model
+  const number = new Intl.NumberFormat(language)
+  const rate = wins + losses ? new Intl.NumberFormat(language, { style: 'percent' }).format(wins / (wins + losses)) : '–'
+  const round = String(wins + losses + ties)
+  const verdict = t(result === 'win' ? 'rpsYouWin' : result === 'lose' ? 'rpsYouLose' : result === 'tie' ? 'rpsTie' : 'rpsTapStart', language)
+  const score = (rival: boolean) => {
+    const ahead = result === (rival ? 'lose' : 'win')
+    return h.div([h.Class('rps-pilot'), h.DataAttribute('side', rival ? 'robot' : 'child')], [
+      pilot(rival, ahead || result === 'tie'),
+      h.span([h.Class('rps-reader')], [t(rival ? 'rpsLosses' : 'rpsWins', language)]),
+      h.strong([], [number.format(rival ? losses : wins)]),
+      ahead ? crown() : null,
+    ])
+  }
+  const hand = (rival: boolean) => {
+    const picked = rival ? computerChoice : playerChoice
+    const winner = result === (rival ? 'lose' : 'win')
+    return h.div([h.Class('rps-hand'), h.DataAttribute('side', rival ? 'robot' : 'child'),
+      h.DataAttribute('pose', result === null ? 'ready' : result === 'tie' ? 'tie' : winner ? 'win' : 'lose')], [
+      h.div([h.Class('rps-glove')], [glove(picked ?? 'rock', rival)]),
+    ])
+  }
+  return h.div([h.Class('page rps-page'), h.Attribute('dir', 'ltr'),
+    h.Style({ backgroundImage: 'url(' + import.meta.env.BASE_URL + 'rps/moon.webp)' })], [
+    h.link([h.Rel('stylesheet'), h.Href(sceneStyle)]),
+    h.h1([h.Class('rps-reader')], [t('rpsTitle', language)]),
+    h.div([h.Class('rps-arena')], [
+      h.div([h.Class('rps-score')], [
+        score(false),
+        h.div([h.Class('rps-ties')], [
+          h.span([h.AriaHidden(true)], ['=']), h.span([h.Class('rps-reader')], [t('rpsTies', language)]),
+          number.format(ties),
         ]),
-        h.div([h.Class('rps-choices')], [
-          ...CHOICES.map(choice =>
-            h.button(
-              [
-                h.OnClick(Picked({ choice })),
-                h.Class('rps-choice-btn' + (model.playerChoice === choice ? ' rps-choice-btn--selected' : '')),
-              ],
-              [h.span([h.Class('rps-choice-emoji')], [choiceEmoji[choice]])],
-            ),
-          ),
-        ]),
-        model.result !== null && model.playerChoice !== null && model.computerChoice !== null
-          ? h.div([h.Class('rps-result')], [
-            h.div([h.Class('rps-result-choices')], [
-              h.div([h.Class('rps-result-pick')], [
-                h.span([h.Class('rps-result-emoji')], [choiceEmoji[model.playerChoice]]),
-                h.span([], ['You']),
-              ]),
-              h.span([h.Class('rps-vs')], ['vs']),
-              h.div([h.Class('rps-result-pick')], [
-                h.span([h.Class('rps-result-emoji')], [choiceEmoji[model.computerChoice]]),
-                h.span([], [t('rpsComputer', language)]),
-              ]),
-            ]),
-            h.p(
-              [h.Class(`rps-result-text rps-result-text--${model.result}`)],
-              [t(model.result === 'win' ? 'rpsYouWin' : model.result === 'lose' ? 'rpsYouLose' : 'rpsTie', language)],
-            ),
-          ])
-          : h.p([h.Class('rps-prompt')], [t('rpsTapStart', language)]),
+        score(true),
+        h.span([h.Class('rps-reader')], [t('rpsRate', language), ' ', rate]),
       ]),
-    ],
-  )
+      h.div([h.Class('rps-duel'), h.Key(round), h.AriaHidden(true)], [
+        hand(false),
+        h.div([h.Class('rps-impact')], [result === 'tie' ? '=' : result ? '✦' : '?']),
+        hand(true),
+      ]),
+      h.div([h.Class('rps-status'), h.Role('status'), h.Attribute('aria-live', 'polite'), h.Attribute('dir', 'auto')], [
+        playerChoice && computerChoice ? h.span([h.Class('rps-reader')], [
+          t('rpsPlayer', language), ' · ', t(names[playerChoice], language), ' · ',
+          t('rpsComputer', language), ' · ', t(names[computerChoice], language), ' · ',
+        ]) : null,
+        h.span([h.Class(result ? 'rps-verdict' : 'rps-reader'), h.Key(round)], [verdict]),
+      ]),
+      h.div([h.Class('rps-choices'), h.Role('group'), h.AriaLabel(t('rpsTapStart', language))], [
+        ...CHOICES.map(choice => h.button([
+          h.OnClick(Picked({ choice })), h.AriaLabel(t(names[choice], language)),
+          h.Attribute('aria-pressed', String(playerChoice === choice)),
+          h.Class('rps-choice-btn' + (playerChoice === choice ? ' rps-choice-btn--selected' : '')),
+        ], [glove(choice)])),
+      ]),
+      h.button([h.OnClick(StartGame()), h.Class('rps-reset-btn'), h.AriaLabel(t('rpsReset', language)),
+        h.Title(t('rpsReset', language)), h.Disabled(!result)], [h.span([h.AriaHidden(true)], ['↺'])]),
+    ]),
+  ])
 }

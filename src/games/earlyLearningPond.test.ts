@@ -25,7 +25,7 @@ describe('Number Pond activities', () => {
     const play = trial.freePlay!
     const caught = Array.from({ length: goal + 1 }, (_, index) => String(index + 1)).reduce(play, [] as readonly string[])
     expect(trial.spokenCount?.(caught)).toBe(goal + 1)
-    expect(trial.failed?.(play(caught, 'seal'))).toBe(true)
+    expect(play(caught, 'seal')).toBe(caught)
     expect(trial.achieved?.(play(play(caught, 'release:1'), 'seal'))).toBe(true)
   })
 
@@ -39,7 +39,7 @@ describe('Number Pond activities', () => {
       expect(trial.answer.filter(id => id === plate.id)).toHaveLength(3)
     }
     const overfull = ['0', '0', '0', '0'].reduce(trial.freePlay!, [] as readonly string[])
-    expect(trial.failed?.(trial.freePlay!(overfull, 'serve'))).toBe(true)
+    expect(trial.freePlay!(overfull, 'serve')).toBe(overfull)
     expect(trial.spokenCount?.(trial.freePlay!(overfull, 'take:0'))).toBe(3)
   })
 
@@ -50,16 +50,19 @@ describe('Number Pond activities', () => {
     expect(trial.answer).toHaveLength(4)
     expect(trial.spokenCount?.([trial.answer[0]!])).toBe(4)
     const filled = trial.choices.filter(choice => !trial.answer.includes(choice.id)).slice(0, 2)
-    expect(trial.failed?.(filled.map(choice => choice.id).reduce(trial.freePlay!, [] as readonly string[]))).toBe(true)
+    const misses = filled.map(choice => choice.id).reduce(trial.freePlay!, [] as readonly string[])
+    expect(trial.achieved?.(trial.answer.reduce(trial.freePlay!, misses))).toBe(true)
   })
 
-  it('shuffles the pads, allows both short and long hops, and penalizes overshooting', () => {
+  it('shuffles the pads, allows both short and long hops, and permits unlimited corrections', () => {
     const trial = pondTrials.lilyPadNumbers(5, 5)
     expect(trial.choices.map(choice => choice.id)).not.toEqual(trial.answer)
     expect(trial.answer).toEqual(['1', '2', '3', '4', '5', '6'])
     const play = trial.freePlay!
     expect(trial.achieved?.(['2', '4', '6'].reduce(play, [] as readonly string[]))).toBe(true)
-    expect(trial.failed?.(['6', '5'].reduce(play, [] as readonly string[]))).toBe(true)
+    const misses = Array.from({ length: 150 }, (_, i) => i % 2 ? '5' : '6').reduce(play, [] as readonly string[])
+    expect(misses).toHaveLength(1)
+    expect(trial.achieved?.(['2', '4', '6'].reduce(play, misses))).toBe(true)
   })
 
   it('lets any ladybird cross the scale and wait in the tray again before balancing', () => {

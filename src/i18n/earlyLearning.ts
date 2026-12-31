@@ -2,7 +2,6 @@ export const earlyLearningTranslations = {
   en: {
     earlyLearningChoices: 'Choices', earlyLearningReady: 'Ready',
     earlyLearningSuccess: 'You did it!', earlyLearningTryAgain: 'Try another one',
-    earlyLearningRetry: 'Try again',
     pageTitleEarlyLearning: (game: string, app: string) => `${game} – ${app}`,
     earlyLearningPictureCount: (count: string, name: string) => `${name}, count ${count}`,
     earlyLearningProgress: (step: string, total: string) => `${step} of ${total} steps done`,
@@ -11,7 +10,6 @@ export const earlyLearningTranslations = {
   zh: {
     earlyLearningChoices: '选项', earlyLearningReady: '准备好了',
     earlyLearningSuccess: '你做到了！', earlyLearningTryAgain: '试试另一个',
-    earlyLearningRetry: '再试一次',
     pageTitleEarlyLearning: (game: string, app: string) => `${game} – ${app}`,
     earlyLearningPictureCount: (count: string, name: string) => `${name}，数量 ${count}`,
     earlyLearningProgress: (step: string, total: string) => `已完成 ${step} 步，共 ${total} 步`,
@@ -20,7 +18,6 @@ export const earlyLearningTranslations = {
   fr: {
     earlyLearningChoices: 'Choix', earlyLearningReady: 'On y va',
     earlyLearningSuccess: 'Tu as réussi !', earlyLearningTryAgain: 'Essaie un autre choix',
-    earlyLearningRetry: 'Réessayer',
     pageTitleEarlyLearning: (game: string, app: string) => `${game} – ${app}`,
     earlyLearningPictureCount: (count: string, name: string) => `${name}, quantité ${count}`,
     earlyLearningProgress: (step: string, total: string) => `${step} étapes sur ${total}`,
@@ -29,7 +26,6 @@ export const earlyLearningTranslations = {
   de: {
     earlyLearningChoices: 'Auswahl', earlyLearningReady: 'Los geht’s',
     earlyLearningSuccess: 'Geschafft!', earlyLearningTryAgain: 'Probier etwas anderes',
-    earlyLearningRetry: 'Noch einmal versuchen',
     pageTitleEarlyLearning: (game: string, app: string) => `${game} – ${app}`,
     earlyLearningPictureCount: (count: string, name: string) => `${name}, Anzahl ${count}`,
     earlyLearningProgress: (step: string, total: string) => `${step} von ${total} Schritten geschafft`,
@@ -38,7 +34,6 @@ export const earlyLearningTranslations = {
   fa: {
     earlyLearningChoices: 'گزینه‌ها', earlyLearningReady: 'آماده‌ام',
     earlyLearningSuccess: 'آفرین، انجامش دادی!', earlyLearningTryAgain: 'یک گزینهٔ دیگر را امتحان کن',
-    earlyLearningRetry: 'دوباره امتحان کن',
     pageTitleEarlyLearning: (game: string, app: string) => `${game} – ${app}`,
     earlyLearningPictureCount: (count: string, name: string) => `${name}، تعداد ${count}`,
     earlyLearningProgress: (step: string, total: string) => `${step} از ${total} گام انجام شد`,
@@ -47,7 +42,6 @@ export const earlyLearningTranslations = {
   ms: {
     earlyLearningChoices: 'Pilihan', earlyLearningReady: 'Dah sedia',
     earlyLearningSuccess: 'Syabas, kamu berjaya!', earlyLearningTryAgain: 'Cuba pilihan lain',
-    earlyLearningRetry: 'Cuba lagi',
     pageTitleEarlyLearning: (game: string, app: string) => `${game} – ${app}`,
     earlyLearningPictureCount: (count: string, name: string) => `${name}, bilangan ${count}`,
     earlyLearningProgress: (step: string, total: string) => `${step} daripada ${total} langkah selesai`,
@@ -56,7 +50,6 @@ export const earlyLearningTranslations = {
   'zh-HK': {
     earlyLearningChoices: '選項', earlyLearningReady: '準備好喇',
     earlyLearningSuccess: '你做到喇！', earlyLearningTryAgain: '試吓另一個',
-    earlyLearningRetry: '再試一次',
     pageTitleEarlyLearning: (game: string, app: string) => `${game} – ${app}`,
     earlyLearningPictureCount: (count: string, name: string) => `${name}，數量 ${count}`,
     earlyLearningProgress: (step: string, total: string) => `完成咗 ${step} 步，共 ${total} 步`,
@@ -65,7 +58,6 @@ export const earlyLearningTranslations = {
   ja: {
     earlyLearningChoices: 'えらぶ', earlyLearningReady: 'じゅんびできた',
     earlyLearningSuccess: 'できたね！', earlyLearningTryAgain: 'べつのをえらんでね',
-    earlyLearningRetry: 'もういちどためす',
     pageTitleEarlyLearning: (game: string, app: string) => `${game} – ${app}`,
     earlyLearningPictureCount: (count: string, name: string) => `${name}、かずは ${count}`,
     earlyLearningProgress: (step: string, total: string) => `${total} こちゅう ${step} こできた`,

@@ -1,14 +1,15 @@
-import { Effect, Option, Schema as S } from 'effect'
+import { Effect, Fiber, Option, Schema as S, Stream } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { Scene } from 'foldkit/test'
 
 import {
   Message,
   Model,
+  mountWorkshop,
   NextPuzzle,
   PieceFlightFinished,
   PreviousPuzzle,
-  ReplayPuzzle,
+  ReplayPuzzle, Shuffle, Shuffled, DroppedPiece, SoundPlayed,
   TapPiece,
   WORKSHOP_PUZZLES,
   boundsContain,
@@ -34,6 +35,8 @@ import {
   type WorkshopPuzzle,
 } from './shapeWorkshop'
 import { t } from '../i18n'
+import * as Audio from '../audio'
+import { workshopDeck } from './shapeWorkshopPuzzles'
 
 const byId = (id: string): WorkshopPuzzle => {
   const puzzle = WORKSHOP_PUZZLES.find(candidate => candidate.id === id)
@@ -56,7 +59,7 @@ const expectEquilateral = (geometry: PolygonGeometry, side: number): void => {
 
 describe('Shape Workshop geometry', () => {
   it('contains a broad deterministic catalogue of exact silhouette recipes', () => {
-    expect(WORKSHOP_PUZZLES.map(puzzle => [puzzle.id, puzzle.pieces.length, puzzle.nameKey])).toStrictEqual([
+    expect(WORKSHOP_PUZZLES.slice(0, 22).map(puzzle => [puzzle.id, puzzle.pieces.length, puzzle.nameKey])).toStrictEqual([
       ['triangles-square', 2, 'shapeSquare'],
       ['semicircles-circle', 2, 'shapeCircle'],
       ['triangles-rhombus', 2, 'shapeRhombus'],
@@ -80,11 +83,13 @@ describe('Shape Workshop geometry', () => {
       ['triangle-and-trapezoid-triangle', 2, 'shapeTriangle'],
       ['mixed-octagon-mosaic', 9, 'shapeOctagon'],
     ])
-    expect(WORKSHOP_PUZZLES.length).toBeGreaterThanOrEqual(16)
+    expect(WORKSHOP_PUZZLES.length).toBeGreaterThanOrEqual(95)
     expect(new Set(WORKSHOP_PUZZLES.map(puzzle => puzzle.id)).size).toBe(WORKSHOP_PUZZLES.length)
-    expect(new Set(WORKSHOP_PUZZLES.map(puzzle => puzzle.nameKey))).toEqual(new Set([
-      'shapeCircle', 'shapeTriangle', 'shapeSquare', 'shapeRectangle', 'shapePentagon', 'shapeHexagon', 'shapeOctagon', 'shapeRhombus', 'shapeTrapezoid',
-    ]))
+    expect(new Set(WORKSHOP_PUZZLES.map(puzzle => puzzle.nameKey)).size).toBeGreaterThanOrEqual(38)
+    for (const puzzle of WORKSHOP_PUZZLES) {
+      expect(puzzle.pieces.length, puzzle.id).toBeGreaterThanOrEqual(2)
+      expect(puzzle.pieces.length, puzzle.id).toBeLessThanOrEqual(10)
+    }
   })
 
   it('describes every completed recipe with natural counts, plurals, and articles', () => {
@@ -113,7 +118,7 @@ describe('Shape Workshop geometry', () => {
       'mixed-octagon-mosaic': 'One square, four rectangles, and four triangles made an octagon.',
     }
 
-    expect(Object.fromEntries(WORKSHOP_PUZZLES.map(puzzle => [puzzle.id, puzzleCompletionPhrase(puzzle)]))).toStrictEqual(expectedById)
+    expect(Object.fromEntries(WORKSHOP_PUZZLES.map(puzzle => [puzzle.id, puzzleCompletionPhrase(puzzle)]))).toMatchObject(expectedById)
   })
 
   it('localizes the completion sentence rather than mixing translated shapes with English grammar', () => {
@@ -297,7 +302,7 @@ describe('Shape Workshop geometry', () => {
 
 describe('Shape Workshop update', () => {
   it('starts at the first empty puzzle and decodes through its schema', () => {
-    expect(init).toStrictEqual({ roundIndex: 0, placedPieceIds: [], flyingPieceTokens: [], animationToken: 0, revision: 0 })
+    expect(init).toStrictEqual({ seed: 0, lap: 0, shuffling: false, roundIndex: 0, placedPieceIds: [], flyingPieceTokens: [], animationToken: 0, revision: 0 })
     expect(currentPuzzle(init).id).toBe('triangles-square')
     expect(isPuzzleComplete(init)).toBe(false)
     expect(Option.isSome(S.decodeUnknownOption(Model)(init))).toBe(true)
@@ -350,10 +355,69 @@ describe('Shape Workshop update', () => {
     expect(isPuzzleComplete(model)).toBe(true)
   })
 
+  it('deals a different full deck each lap without repeating neighbouring silhouettes', () => {
+    for (const seed of [1, 2, 19, 7432, 2147483647]) {
+      const order = workshopDeck(seed, 0)
+      const following = workshopDeck(seed, 1)
+      expect(new Set(order.map(p => p.id)).size).toBe(WORKSHOP_PUZZLES.length)
+      expect(order.map(p => p.id)).not.toEqual(following.map(p => p.id))
+      for (let i = 0; i < order.length; i++) {
+        expect(order[i]!.nameKey).not.toBe((order[i + 1] ?? following[0])!.nameKey)
+        const dealt = currentPuzzle({ roundIndex: i, seed })
+        expect(dealt.id).toBe(order[i]!.id)
+        expect(new Set(dealt.pieces.map(p => p.color)).size).toBe(dealt.pieces.length)
+      }
+      const start = { ...init, seed, roundIndex: order.length - 1 }
+      const [next] = update(start, NextPuzzle())
+      expect(currentPuzzle(next).id).toEqual(following[0]!.id)
+      const [back] = update(next, PreviousPuzzle())
+      expect(currentPuzzle(back)).toEqual(currentPuzzle(start))
+      expect(currentPuzzle(update(back, ReplayPuzzle())[0])).toEqual(currentPuzzle(start))
+    }
+  })
+
+  it('waits for one valid shuffle and makes both replay and the dice deterministic from its result', async () => {
+    const [moving] = update(init, TapPiece({ index: 0 }))
+    const [pending, commands] = update(moving, Shuffle())
+    expect(commands.map(c => c.name)).toEqual(['ShapeWorkshopShuffleDeck'])
+    expect(pending.shuffling).toBe(true)
+    const shuffled = await Effect.runPromise(commands[0]!.effect)
+    expect(shuffled).toMatchObject({ _tag: 'ShapeWorkshopShuffled', revision: pending.revision })
+    for (const msg of [Shuffle(), NextPuzzle(), TapPiece({ index: 0 }), Shuffled({ seed: -4, revision: pending.revision }),
+      Shuffled({ seed: 3, revision: pending.revision - 1 })]) expect(update(pending, msg)).toEqual([pending, []])
+    const [ready] = update(pending, shuffled)
+    expect(ready.shuffling).toBe(false)
+    expect(ready.seed).toBeGreaterThan(0)
+    expect(ready.placedPieceIds).toEqual([])
+    expect(update(ready, shuffled)).toEqual([ready, []])
+    expect(update(ready, PieceFlightFinished({ index: 0, token: moving.animationToken }))).toEqual([ready, []])
+    const [again] = update(ready, Shuffle())
+    const [newDeal] = update(again, Shuffled({ seed: ready.seed, revision: again.revision }))
+    expect(currentPuzzle(newDeal).nameKey).not.toBe(currentPuzzle(ready).nameKey)
+  })
+
+  it('settles drops once, across concurrent flights and never on a different puzzle', () => {
+    const piece = DroppedPiece({ index: 0, revision: 0 })
+    const [first, commands] = update(init, piece, 'en', false)
+    expect(first.placedPieceIds).toEqual([0])
+    expect(commands.map(c => c.name)).toEqual(['PlayPop', 'Speak'])
+    expect(update(first, piece)).toEqual([first, []])
+    const [done, cheers] = update(first, DroppedPiece({ index: 1, revision: 0 }), 'en', false)
+    expect(isPuzzleComplete(done)).toBe(true)
+    expect(cheers.map(c => c.name)).toEqual(['PlayChime', 'Speak'])
+    const [next] = update(done, NextPuzzle())
+    expect(update(next, piece)).toEqual([next, []])
+    const [moving] = update(init, TapPiece({ index: 0 }))
+    expect(update(moving, piece)).toEqual([moving, []])
+    const [second] = update(moving, DroppedPiece({ index: 1, revision: 0 }))
+    expect(validFlyingPieceIds(second)).toEqual([0])
+    expect(isPuzzleComplete(update(second, PieceFlightFinished({ index: 0, token: moving.animationToken }))[0])).toBe(true)
+  })
+
   it('replays the current puzzle and increments the render revision', () => {
     const model: Model = { ...init, roundIndex: WORKSHOP_PUZZLES.length * 3 + 2, placedPieceIds: [0, 1], animationToken: 7, revision: 4 }
     const [replayed, commands] = update(model, ReplayPuzzle())
-    expect(replayed).toStrictEqual({ roundIndex: 2, placedPieceIds: [], flyingPieceTokens: [], animationToken: 8, revision: 5 })
+    expect(replayed).toStrictEqual({ ...init, roundIndex: 2, placedPieceIds: [], flyingPieceTokens: [], animationToken: 8, revision: 5 })
     expect(commands).toStrictEqual([])
   })
 
@@ -412,8 +476,6 @@ describe('Shape Workshop update', () => {
       expect(capturedKeyframes[0]?.transform).toMatch(/^translate\(.+\) scale\(.+\)$/)
       expect(capturedKeyframes.at(-1)?.transform).toBe('translate(0, 0) scale(1)')
       expect(cancel).toHaveBeenCalledOnce()
-      expect(host.querySelector('.shape-workshop-flight')).not.toBeNull()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 100))
       expect(host.querySelector('.shape-workshop-flight')).toBeNull()
     } finally {
       host.remove()
@@ -538,10 +600,75 @@ describe('Shape Workshop update', () => {
 })
 
 describe('Shape Workshop view', () => {
+  it('owns a new mount and a reachable drop zone for the workshop tray', () => {
+    Scene.scene({ update, view }, Scene.with(init),
+      Scene.Mount.resolve({ name: 'workshopDrag' }, SoundPlayed()),
+      Scene.expect(Scene.selector('main.shape-workshop-page')).toHaveAttr('data-play-token', '0'),
+      Scene.expect(Scene.selector('.shape-workshop-target')).toHaveAttr('data-port', '0'),
+      Scene.expect(Scene.selector('button.shape-workshop-piece-button[data-piece="1"]')).toHaveAttr('data-place', '-1'),
+      Scene.Command.expectNone())
+  })
+
+  it('keeps the multiplier on the first ingredient in right-to-left languages', () => {
+    Scene.scene({ update, view: (model: Model) => view(model, 'fa') }, Scene.with({ ...init, placedPieceIds: [0, 1] }),
+      Scene.Mount.resolve({ name: 'workshopDrag' }, SoundPlayed()),
+      Scene.expect(Scene.selector('.shape-workshop-status strong[dir="ltr"]')).toHaveText('۲ × \u2067مثلث\u2069 = \u2067مربع\u2069'),
+      Scene.Command.expectNone())
+  })
+
+  it('mounts a real tray drag, rolls back cancellation and accepts one paired touch release', async () => {
+    const root = document.createElement('main')
+    root.dataset.playToken = '5'
+    root.innerHTML = '<div data-port="0"></div><button data-piece="1" data-place="-1"></button>'
+    const tile = root.querySelector('button')!
+    document.body.append(root)
+    vi.spyOn(root.firstElementChild!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 175))
+    const warm = vi.spyOn(Audio, 'warmAudio').mockImplementation(() => {})
+    const listen = vi.spyOn(root, 'addEventListener')
+    const click = vi.fn()
+    tile.addEventListener('click', click)
+    const messages: Message[] = []
+    const fiber = Effect.runFork(Stream.runForEach(mountWorkshop(root), message => Effect.sync(() => { messages.push(message) })))
+    const pointer = (type: string, clientY: number) => tile.dispatchEvent(new PointerEvent(type,
+      { clientX: 70, clientY, button: 0, pointerId: 2, pointerType: 'touch', bubbles: true, cancelable: true }))
+    const touch = (type: string, clientY: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'changedTouches', { value: [{ identifier: 4, target: tile, clientX: 70, clientY }] })
+      tile.dispatchEvent(event)
+    }
+    try {
+      await vi.waitFor(() => expect(listen.mock.calls.some(([name]) => name === 'touchstart')).toBe(true))
+      pointer('pointerdown', 220)
+      pointer('pointermove', 100)
+      expect(root.querySelector('[data-over]')).toBe(root.firstElementChild)
+      pointer('pointercancel', 100)
+      expect(tile.hasAttribute('data-held')).toBe(false)
+      expect(root.querySelector('[data-over]')).toBe(null)
+      expect(warm).not.toHaveBeenCalled()
+      pointer('pointerdown', 220)
+      touch('touchstart', 220)
+      touch('touchmove', 100)
+      pointer('pointerup', 100)
+      touch('touchend', 100)
+      tile.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+      await vi.waitFor(() => expect(messages).toEqual([DroppedPiece({ revision: 5, index: 1 })]))
+      expect(update({ ...init, revision: 5 }, messages[0]!)[0].placedPieceIds).toEqual([1])
+      expect(warm).toHaveBeenCalledOnce()
+      expect(click).not.toHaveBeenCalled()
+      expect(tile.hasAttribute('data-held')).toBe(false)
+    } finally {
+      await Effect.runPromise(Fiber.interrupt(fiber))
+      root.remove()
+      vi.restoreAllMocks()
+    }
+  })
+
+
   it('uses an accessible piece button to snap a piece into the silhouette', () => {
     Scene.scene(
       { update, view },
       Scene.with(init),
+      Scene.Mount.resolve({ name: 'workshopDrag' }, SoundPlayed()),
       Scene.expect(Scene.selector('.shape-workshop-progress[dir="ltr"]')).toHaveText(`Round 1/${WORKSHOP_PUZZLES.length}`),
       Scene.expect(Scene.selector('.shape-workshop-target-svg[role="img"]')).toExist(),
       Scene.expect(Scene.selector('.shape-workshop-status[role="status"][aria-live="polite"]')).toExist(),
@@ -572,6 +699,7 @@ describe('Shape Workshop view', () => {
     Scene.scene(
       { update, view },
       Scene.with(complete),
+      Scene.Mount.resolve({ name: 'workshopDrag' }, SoundPlayed()),
       Scene.expect(Scene.selector('button.shape-workshop-target--complete')).toExist(),
       Scene.expect(Scene.text('2 × Triangle = Square')).toExist(),
       Scene.expect(Scene.selector('.shape-workshop-actions .btn-primary')).toBeEnabled(),
@@ -586,6 +714,7 @@ describe('Shape Workshop view', () => {
     Scene.scene(
       { update, view },
       Scene.with(init),
+      Scene.Mount.resolve({ name: 'workshopDrag' }, SoundPlayed()),
       Scene.expect(Scene.selector('.shape-workshop-progress')).toHaveText(`Round 1/${WORKSHOP_PUZZLES.length}`),
       Scene.click(Scene.role('button', { name: t('shapeWorkshopPrevious') })),
       Scene.expect(Scene.selector('.shape-workshop-progress')).toHaveText(`Round ${WORKSHOP_PUZZLES.length}/${WORKSHOP_PUZZLES.length}`),
@@ -601,6 +730,7 @@ describe('Shape Workshop view', () => {
     Scene.scene(
       { update, view },
       Scene.with(complete),
+      Scene.Mount.resolve({ name: 'workshopDrag' }, SoundPlayed()),
       Scene.expect(Scene.selector('.shape-workshop-status strong[dir="ltr"]')).toHaveText('Triangle + Trapezoid = Triangle'),
       Scene.Command.expectNone(),
     )

@@ -1,5 +1,5 @@
 import type { LearningPicture, LearningTrial } from './earlyLearningTypes'
-import { limitedGuesses, limitedMatches, matchChoices } from './earlyLearningGuessing'
+import { guessTargets, pairTargets, matchChoices } from './earlyLearningGuessing'
 
 const animals = {
   elephant: { symbol: '🐘', label: 'earlyAnimalElephant' },
@@ -90,7 +90,7 @@ const shadowSafari = (round: number, wins: number): LearningTrial => {
   const sightings = [...new Set<Animal>([...set, ...neighbors])].slice(0, wins < 2 ? 3 : 5)
   const answer = sightings.slice(0, wins < 2 ? 1 : wins < 5 ? 2 : 3)
   const animalsInWoods = choiceOrder(sightings, round, 37)
-  const game = limitedGuesses(answer)
+  const game = guessTargets(answer)
   return {
     prompt: 'earlySafariTorch',
     scene: answer.map(id => ({ ...animals[id], style: 'shadow' })),
@@ -136,7 +136,7 @@ const whereBunny = (round: number, wins: number): LearningTrial => {
     choices,
     answer,
     unordered: true,
-    ...limitedGuesses(answer),
+    ...guessTargets(answer),
     preview: {
       prompt: bunnyCount === 1 ? 'earlyBunnyWatch' : 'earlyBunniesWatch',
       scene: reveal,
@@ -160,7 +160,7 @@ const animalHomes = (round: number, wins: number): LearningTrial => {
     choices: matchChoices(pieces, slots),
     answer,
     unordered: true,
-    ...limitedMatches(answer),
+    ...pairTargets(answer),
   }
 }
 

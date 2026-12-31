@@ -28,6 +28,11 @@ const NON_GAME_BUDGETS: Record<string, { lines: number; bytes: number; gzip: num
 
 const styles = readStylesheet(stylesEntryPath)
 const stylesEntry = readFileSync(stylesEntryPath, 'utf8')
+// Each full-screen scene links its own Vite stylesheet for exactly the
+// lifetime of the page. Include it in both the selector and loaded-page caps.
+const sceneSheets = ['numberBus.css', 'soundSnacks.css', 'rps.css', 'growingNumbers.css', 'shapeWorkshop.css', 'dotShapes.css']
+const sceneStyles = sceneSheets.map(file => readStylesheet(join(srcDir, 'styles', file)))
+const everyStyle = [styles, ...sceneStyles].join('\n')
 
 const NON_GAME_OVERHEAD = { lines: 800, bytes: 15000, gzip: 5000 }
 const PER_GAME_CONTRIBUTION = { lines: 210, bytes: 6000, gzip: 1100 }
@@ -69,11 +74,9 @@ const generatedClassNames = new Set([
   'pat-tile--3',
   'magnetic-block-eye--left',
   'magnetic-block-eye--right',
+  'talking-keyboard-row--0',
   'talking-keyboard-row--1',
   'talking-keyboard-row--2',
-  'rps-result-text--win',
-  'rps-result-text--lose',
-  'rps-result-text--tie',
   'bubble--star',
   'bubble--heart',
   'bubble--triangle',
@@ -100,12 +103,26 @@ const cssClassNames = (css: string): string[] =>
       .filter(className => !generatedClassNames.has(className)),
   )].sort()
 
-const cssRule = (selector: string, source = styles): string => {
+const cssRule = (selector: string, source = everyStyle): string => {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return source.match(new RegExp(`${escapedSelector}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
 }
 
 describe('styles.css invariants', () => {
+  it('keeps drag surfaces scoped and independent of the shared home controls', () => {
+    expect(cssRule('.toy-stage [data-piece]')).toMatch(/touch-action:\s*none/)
+    expect(cssRule('.toy-stage [data-held]')).toMatch(/pointer-events:\s*none/)
+    expect(cssRule('.toy-stars')).toMatch(/pointer-events:\s*none/)
+    expect(styles).toContain('.toy-stage button:focus-visible')
+    expect(styles).toContain('prefers-reduced-motion')
+    for (const selector of ['.number-bus', '.sound-snacks']) {
+      const layout = cssRule(selector, everyStyle)
+      expect(layout).toContain('var(--safe-top)')
+      expect(layout).toContain('var(--safe-bottom)')
+      expect(layout).toContain('100dvh')
+    }
+  })
+
   it('keeps the six garden flowers visible and focusable without a scrolling card list', () => {
     expect(cssRule('.phoneme-bed')).toContain('repeat(2,1fr) / repeat(3,1fr)')
     expect(cssRule('.phoneme-game button:focus-visible')).toContain('outline:')
@@ -184,7 +201,7 @@ describe('styles.css invariants', () => {
   })
 
   it('does not keep orphaned class selectors', () => {
-    const orphaned = cssClassNames(styles).filter(className => !appSource.includes(className))
+    const orphaned = cssClassNames(everyStyle).filter(className => !appSource.includes(className))
 
     expect(orphaned).toEqual([])
   })
@@ -393,7 +410,7 @@ describe('styles.css invariants', () => {
     expect(actions).toContain('min-height: 44px')
     expect(page).toContain('safe-area-inset-top')
     expect(page).toContain('safe-area-inset-bottom')
-    expect(styles).toContain('.dot-shapes-point:focus-visible')
+    expect(everyStyle).toContain('.dot-shapes-point:focus-visible')
     expect(cssRule('.dot-shapes-card')).toContain('background: var(--card-bg)')
   })
 
@@ -534,7 +551,7 @@ describe('styles.css invariants', () => {
     expect(firstAnimal).toContain('grid-column: 1 / -1')
   })
 
-  it('gives Talking Keyboard long words two lines and lets its keys fill the play area', () => {
+  it('bounds Talking Keyboard height and reflows keys into five touch-friendly rows on phones', () => {
     const card = cssRule('.talking-keyboard-card')
     const showcase = cssRule('.talking-keyboard-showcase')
     const word = cssRule('.talking-keyboard-word')
@@ -544,24 +561,26 @@ describe('styles.css invariants', () => {
     expect(card).toContain('max-width: none')
     expect(showcase).toContain('min-height: clamp(14rem, 29dvh, 17rem)')
     expect(word).toContain('min-height: 2.04em')
-    expect(keys).toContain('flex: 1 1 auto')
+    expect(keys).toContain('flex: 0 0 auto')
+    expect(everyStyle).toContain('grid-template-rows: repeat(5,1fr)')
+    expect(everyStyle).toContain('.talking-keyboard-row { display: contents; }')
     expect(keys).toContain('width: 100%')
     expect(key).toContain('max-width: none')
     expect(key).toContain('height: 100%')
   })
 
   it('does not keep unused keyframes', () => {
-    const keyframes = [...styles.matchAll(/@keyframes\s+([-_a-zA-Z0-9]+)/g)].map(match => match[1]!)
+    const keyframes = [...everyStyle.matchAll(/@keyframes\s+([-_a-zA-Z0-9]+)/g)].map(match => match[1]!)
 
     for (const name of keyframes) {
-      const references = styles.match(new RegExp(`\\b${name}\\b`, 'g')) ?? []
+      const references = everyStyle.match(new RegExp(`\\b${name}\\b`, 'g')) ?? []
       expect(references.length, name).toBeGreaterThan(1)
     }
   })
 
   it('keeps each stylesheet within its domain budget', () => {
     const importedFiles = [...stylesEntry.matchAll(/@import\s+['"].\/styles\/(.+?)['"];/g)].map(m => m[1]!)
-    for (const filePath of importedFiles) {
+    for (const filePath of [...importedFiles, ...sceneSheets]) {
       const css = readFileSync(join(srcDir, 'styles', filePath), 'utf8')
       const budget = NON_GAME_BUDGETS[`styles/${filePath}`] ?? PER_GAME_BUDGET
       expect(css.split('\n').length, `${filePath} lines`).toBeLessThanOrEqual(budget.lines)
@@ -571,8 +590,10 @@ describe('styles.css invariants', () => {
   })
 
   it('keeps the combined stylesheet within an app-wide budget', () => {
-    expect(styles.split('\n').length).toBeLessThanOrEqual(appWideStylesheetBudget.lines)
-    expect(Buffer.byteLength(styles, 'utf8')).toBeLessThanOrEqual(appWideStylesheetBudget.bytes)
-    expect(gzipSync(styles).length).toBeLessThanOrEqual(appWideStylesheetBudget.gzipBytes)
+    for (const active of [styles, ...sceneStyles.map(scene => styles + scene)]) {
+      expect(active.split('\n').length).toBeLessThanOrEqual(appWideStylesheetBudget.lines)
+      expect(Buffer.byteLength(active, 'utf8')).toBeLessThanOrEqual(appWideStylesheetBudget.bytes)
+      expect(gzipSync(active).length).toBeLessThanOrEqual(appWideStylesheetBudget.gzipBytes)
+    }
   })
 })

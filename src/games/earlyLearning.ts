@@ -8,7 +8,6 @@ import { speakNow, type SpeechOptions } from '../speech'
 import { EarlyLearningGame, EarlyLearningRoom, earlyLearningCatalogue, earlyLearningRooms } from './earlyLearningCatalogue'
 import { discoveryTrials } from './earlyLearningDiscovery'
 import { learningDrag } from './earlyLearningDrag'
-import { patternTrain } from './earlyLearningMath'
 import { moreTrials } from './earlyLearningMore'
 import { pondStage } from './earlyLearningPond'
 import { pondTrials } from './earlyLearningPondDomain'
@@ -16,13 +15,12 @@ import { teddyStage } from './earlyLearningTeddy'
 import { teddyPlayTrials } from './earlyLearningTeddyPlay'
 import { woodlandStage } from './earlyLearningWoodland'
 import { studioStage } from './earlyLearningStudio'
-import { workshopStage, workshopTrials } from './earlyLearningWorkshop'
 import { pairsStage } from './earlyLearningPairs'
 import { emojiName } from './findit'
 import type { EarlyLearningStageProps } from './earlyLearningStage'
 import type { LearningPicture, LearningTrial } from './earlyLearningTypes'
 
-const trials = { patternTrain, ...discoveryTrials, ...moreTrials, ...pondTrials, ...workshopTrials, ...teddyPlayTrials }
+const trials = { ...discoveryTrials, ...moreTrials, ...pondTrials, ...teddyPlayTrials }
 export const trialFor = (game: EarlyLearningGame, turn: number): LearningTrial => trials[game](turn, turn)
 
 const Round = S.Struct({
@@ -93,7 +91,6 @@ export const update = (model: Model, message: Message, language: string, muted: 
   if (!current || round !== current.round) return [model, []]
   const trial = trialFor(current.game, current.turn)
   const complete = isComplete(current, trial)
-  const failed = trial.failed?.(current.history) ?? false
   const markWrong = (choice: string): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
     current.wrong === choice ? [model, []] : [{ ...model, [room]: { ...current, wrong: choice } }, []]
   const feedback = (count: number | undefined, won: boolean): ReadonlyArray<Command.Command<Message>> => {
@@ -111,7 +108,7 @@ export const update = (model: Model, message: Message, language: string, muted: 
     const wins = complete ? { ...current.wins, [current.game]: current.turn + 1 } : current.wins
     const keepScene = trial.remember || (trial.freePlay && !trial.achieved)
     const playScenes = keepScene
-      ? { ...current.playScenes, [current.game]: complete || failed ? [] : current.history } : current.playScenes
+      ? { ...current.playScenes, [current.game]: complete ? [] : current.history } : current.playScenes
     const next = start(game, round + 1, wins, playScenes)
     return [{ ...model, [room]: next }, []]
   }
@@ -120,7 +117,7 @@ export const update = (model: Model, message: Message, language: string, muted: 
     M.withReturnType<readonly [Model, ReadonlyArray<Command.Command<Message>>]>(),
     M.tagsExhaustive({
       EarlyLearningPicked: ({ choice, step }) => {
-        if (current.preview || complete || failed || !Number.isSafeInteger(step) || step < 0 || step > current.step ||
+        if (current.preview || complete || !Number.isSafeInteger(step) || step < 0 || step > current.step ||
           (!trial.unordered && step !== current.step) || !trial.choices.some(option => option.id === choice)) return [model, []]
         if (trial.freePlay) {
           const history = trial.freePlay(current.history, choice)
@@ -140,8 +137,8 @@ export const update = (model: Model, message: Message, language: string, muted: 
         if (!current.preview || !trial.preview) return [model, []]
         return [{ ...model, [room]: { ...current, preview: false } }, []]
       },
-      EarlyLearningNext: () => complete || failed ? enter(current.game) : [model, []],
-      EarlyLearningSwitched: ({ game }) => (!complete && !failed && game === current.game) || !variants.includes(game)
+      EarlyLearningNext: () => complete ? enter(current.game) : [model, []],
+      EarlyLearningSwitched: ({ game }) => (!complete && game === current.game) || !variants.includes(game)
         ? [model, []] : enter(game),
     }),
   )
@@ -149,7 +146,6 @@ export const update = (model: Model, message: Message, language: string, muted: 
 
 const stages = {
   pond: pondStage,
-  workshop: workshopStage,
   woodland: woodlandStage,
   teddy: teddyStage,
   studio: studioStage,
@@ -162,8 +158,6 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
   const { game, round, turn, step, preview, wrong, history } = current
   const trial = trialFor(game, turn)
   const won = isComplete(current, trial)
-  const failed = trial.failed?.(history) ?? false
-  const finished = won || failed
   const previewDuration = trial.preview?.durationMs
   const number = new Intl.NumberFormat(normalizeLanguage(language))
   const label = (picture: LearningPicture): string => {
@@ -177,7 +171,7 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
   const roomInfo = earlyLearningRooms[room]
   const payload = { round, room }
   const props: EarlyLearningStageProps = {
-    game, round: turn, step, preview, won, failed, wrong, trial, language, muted, paused, history, label,
+    game, round: turn, step, preview, won, wrong, trial, language, muted, paused, history, label,
     pick: (choice, currentStep = step) => Picked({ ...payload, step: currentStep, choice }), ready: Ready(payload),
   }
   return h.div([h.Class('page early-learning-page'), h.Key(room), h.Attribute('data-early-room', room)], [
@@ -191,7 +185,7 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
         ...(!paused && !muted ? [h.Attribute('data-early-feedback', `${room}-${round}`)] : []),
         h.AriaDescribedBy('early-learning-instruction'), h.AriaLabel(t(earlyLearningCatalogue[game].title, language)),
         h.Attribute('data-early-activity', game), h.Attribute('data-early-round', String(turn)),
-        h.Attribute('data-early-playing', String(!preview && !finished && !paused)), h.Attribute('data-early-step', String(step)),
+        h.Attribute('data-early-playing', String(!preview && !won && !paused)), h.Attribute('data-early-step', String(step)),
         h.OnMount({ name: 'earlyLearningDrag', f: learningDrag((choice, currentStep) => Picked({ ...payload, step: currentStep, choice })) }),
       ], [
         stages[room](props),
@@ -204,10 +198,10 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
           h.Class('early-learning-cheer'), h.Key('celebrate'), h.AriaHidden(true),
         ], ['✧', '✓', '✧'].map(star => h.span([], [star])))] : []),
       ]),
-      ...(finished ? [h.button([
+      ...(won ? [h.button([
         h.Class('early-learning-replay'), h.Type('button'), h.OnClick(Next(payload)),
-        h.AriaLabel(t(won ? 'patternPlayAgain' : 'earlyLearningRetry', language)),
-      ], [h.span([h.AriaHidden(true)], [won ? '★ ↻' : '↻'])])] : []),
+        h.AriaLabel(t('patternPlayAgain', language)),
+      ], [h.span([h.AriaHidden(true)], ['★ ↻'])])] : []),
       h.div([h.Class('early-learning-activities'), h.Role('group'), h.AriaLabel(t('earlyRoomActivities', language))],
         roomInfo.games.map(variant => h.button([
           h.Class('early-learning-activity'), h.Key(variant), h.Type('button'),
@@ -215,7 +209,7 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
           h.Attribute('data-multitouch-revision', `${room}-${round}`), h.OnClick(Switched({ ...payload, game: variant })),
         ], [h.span([h.AriaHidden(true)], [earlyLearningCatalogue[variant].emoji])]))),
       h.p([h.Class('early-learning-accessible'), h.Role('status'), h.AriaLive('polite')], [
-        won ? t('earlyLearningSuccess', language) : failed ? t('earlyLearningRetry', language) : wrong ? t('earlyLearningTryAgain', language) :
+        won ? t('earlyLearningSuccess', language) : wrong || history.at(-1)?.startsWith('miss:') ? t('earlyLearningTryAgain', language) :
           !trial.freePlay && trial.answer.length > 1 && step > 0 ? tf('earlyLearningProgress', language, number.format(step), number.format(trial.answer.length)) : '',
       ]),
     ]),

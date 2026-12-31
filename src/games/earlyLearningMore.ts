@@ -1,5 +1,5 @@
 import type { LearningPicture, LearningTrial } from './earlyLearningTypes'
-import { limitedGuesses, limitedMatches, matchChoices } from './earlyLearningGuessing'
+import { guessTargets, pairTargets, matchChoices } from './earlyLearningGuessing'
 
 const rotateChoices = <A>(values: readonly A[], round: number): A[] => {
   const offset = (round + Math.floor(round / values.length)) % values.length
@@ -30,7 +30,7 @@ const spinToMatch = (round: number, wins: number): LearningTrial => {
   const chosen = (history: readonly string[], action: string): readonly string[] => {
     if (history.at(-1) === 'check') return history
     const [primary, secondary] = dialDirections(history, origin, linkedStart)
-    if (action === 'check') return [String(primary), String(secondary), action]
+    if (action === 'check') return solved(history) ? [String(primary), String(secondary), action] : history
     if (action === 'linked') return linked ? [String(primary), String((secondary + 1) % 4)] : history
     const next = action === 'turn' ? (primary + 1) % directions.length : Number(action)
     const adjusted = linked ? (secondary + primary - next + 4) % 4 : secondary
@@ -47,7 +47,7 @@ const spinToMatch = (round: number, wins: number): LearningTrial => {
     answer: [String(target), ...Array.from({ length: linked ? (linkedTarget - afterPrimary + 4) % 4 : 0 }, () => 'linked'), 'check'],
     freePlay: chosen,
     achieved: history => history.at(-1) === 'check' && solved(history),
-    failed: history => history.at(-1) === 'check' && !solved(history),
+    rejected: (_, choice) => choice === 'check',
   }
 }
 
@@ -55,7 +55,6 @@ const fruit = ['🍉', '🍏', '🍓', '🍌', '🍇', '🍐', '🍊'] as const
 export const fruitBoard = (history: readonly string[]) => ({
   placed: new Set(history.filter(action => /^\d+:\d+$/.test(action))),
   selected: history.at(-1)?.startsWith('select:') ? history.at(-1)!.slice(7) : undefined,
-  misses: history.filter(action => action.startsWith('miss:')).length,
 })
 
 const puzzleHalves = (round: number, wins: number): LearningTrial => {
@@ -73,21 +72,20 @@ const puzzleHalves = (round: number, wins: number): LearningTrial => {
     ]),
     answer,
     freePlay: (history, choice) => {
-      const { placed, selected, misses } = fruitBoard(history)
-      if (misses >= 2 || placed.size === answer.length) return history
+      const { placed, selected } = fruitBoard(history)
+      if (placed.size === answer.length) return history
       if (choice.startsWith('select:')) {
         const index = choice.slice(7)
         return selected === index || [...placed].some(placement => placement.startsWith(`${index}:`)) ? history
-          : [...history.filter(action => !action.startsWith('select:')), choice]
+          : [...placed, choice]
       }
       const [piece, slot] = choice.split(':')
       if ([...placed].some(placement => placement.startsWith(`${piece}:`) || placement.endsWith(`:${slot}`))) return history
       const move = answer.includes(choice) ? choice : `miss:${choice}`
       if (history.at(-1) === move) return history
-      return [...history.filter(action => !action.startsWith('select:')), move]
+      return [...placed, move]
     },
     achieved: history => fruitBoard(history).placed.size === count,
-    failed: history => fruitBoard(history).misses >= 2,
   }
 }
 
@@ -116,7 +114,7 @@ const pairedPictures = (
     choices: matchChoices(pieces, slots),
     answer,
     unordered: true,
-    ...limitedMatches(answer),
+    ...pairTargets(answer),
   }
 }
 
@@ -138,7 +136,7 @@ const oddOneOut = (round: number, wins: number): LearningTrial => {
   const items = [...matching.slice(0, wins < 2 ? 2 : 3), odd]
   const passenger = String(items.length - 1)
   const answer = [passenger, 'release']
-  const game = limitedGuesses(answer)
+  const game = guessTargets(answer)
   return {
     prompt: 'earlyBalloonCarry',
     scene: [{ symbol: '🔎', size: 'large', label: 'earlyOddLens' }],

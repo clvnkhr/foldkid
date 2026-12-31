@@ -1,0 +1,122 @@
+.number-bus {
+  --top:calc(var(--safe-top) + 70px);
+  --platform:clamp(115px,29dvh,265px);
+  --street:clamp(30px,6dvh,72px);
+  --sky:calc(100dvh - var(--platform) - var(--street) - var(--safe-bottom));
+  --bus-height:calc(var(--sky) - var(--top) - 80px);
+  background:#ffd99e;
+  padding:var(--top) 0 var(--safe-bottom);
+  display:grid;grid-template-rows:auto 1fr var(--platform);
+}
+.bus-sky {
+  position:absolute;inset:0 0 auto;height:var(--sky);background-size:cover;background-position:50% 75%;z-index:-2;
+}
+.dark .bus-sky { filter:brightness(.52) saturate(.74) hue-rotate(19deg) }
+.bus-progress {
+  justify-self:center;display:flex;gap:8px;font-size:clamp(24px,5dvh,46px);line-height:1;color:#2a557a82;
+  -webkit-text-stroke:1px #fffce0;text-shadow:0 2px 3px #3a474334;
+}
+.bus-progress .bus-star { color:#ffe23b;text-shadow:0 3px #dc8517;transform:scale(1.12) }
+.bus-street {
+  display:flex;flex-direction:column;align-items:center;padding-bottom:calc(var(--street) * .34);min-height:0;
+}
+.bus-rail { flex:1;container-type:size;width:96%;display:flex;justify-content:center;align-items:center }
+.bus-rail button { width:min(66px,80cqh);border-radius:50%;line-height:0;min-width:0 }
+.bus-rail [data-filled] { animation:bus-bead .5s }
+@keyframes bus-bead { 50% { transform:translateY(-18%) rotate(8deg) } }
+@container (height < 42px) { .bus-rail button { display:none } }
+.bus-street::before {
+  content:'';position:absolute;z-index:-1;top:var(--sky);left:0;right:0;height:var(--street);
+  background:repeating-linear-gradient(90deg,#f6e7c8 0 40px,transparent 40px 85px) center 86%/100% 10% no-repeat,#676479;
+  border-top:5px solid #b7a389;
+}
+.bus-coach {
+  width:min(96%,1080px,var(--bus-height) * 2.5);
+  position:relative;aspect-ratio:850/340;container-type:inline-size;
+  animation:bus-arrive .65s cubic-bezier(.15,.69,.31,1.1);
+}
+.number-bus[data-bus="3"] .bus-coach { width:min(96%,1020px,var(--bus-height) * 1.8);aspect-ratio:850/470 }
+.bus-body { position:absolute;inset:0;width:100%;height:100%;pointer-events:none }
+.bus-decks { position:absolute;top:4.5cqw;left:4.6%;width:72.6%;bottom:19cqw;display:flex;flex-direction:column;gap:1.1cqw }
+.bus-row, .bus-riders { display:grid;grid-template-columns:repeat(var(--seats),1fr);min-height:0 }
+.bus-row { flex:1;border-radius:12px }
+.bus-riders {
+  grid-column:span var(--size);grid-template-columns:repeat(var(--size),1fr);z-index:1;
+  position:relative;min-width:0;
+}
+.bus-seat { min-width:0;position:relative;border-radius:3cqw }
+.bus-seat img { position:absolute;inset:3% 4%;width:92%;height:94%;object-fit:contain;object-position:bottom;pointer-events:none }
+.bus-goal, .bus-sum { position:absolute;display:grid;place-items:center }
+.number-bus .bus-goal {
+  top:5cqw;right:6.6%;width:14%;bottom:21cqw;font-size:8.3cqw;color:#fff59a;
+  text-shadow:0 .35cqw #af6e21;
+}
+.number-bus .bus-sum {
+  left:29.4%;bottom:10cqw;height:7.7cqw;width:42.4%;border-radius:6cqw;
+  font-size:clamp(3.8cqw,8cqw - var(--parts) * 1cqw,5.8cqw);color:#3d3046;white-space:nowrap;
+}
+.bus-platform {
+  display:flex;align-items:center;justify-content:center;gap:clamp(6px,1.6vw,20px);
+  padding:8px max(8px,env(safe-area-inset-right)) 1vh max(8px,env(safe-area-inset-left));
+  background:linear-gradient(#edbf87,transparent);
+  border-top:6px solid #ffedbf;
+}
+.dark .number-bus { background:#50343a }
+.dark .bus-platform { background:#603d36;border-color:#ab7957 }
+.bus-spot {
+  width:min(100%,224px,var(--platform) * 1.1);height:min(86%,207px);border-radius:18%;
+  background:#55342226;box-shadow:inset 0 4px 6px #6d412945;
+}
+.number-bus .bus-family {
+  position:relative;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;
+  padding:3% 3% 0;border-radius:18%;background:#fff1d4;
+  box-shadow:inset 0 0 0 3px white,0 5px #bf854c;
+}
+.bus-family[aria-hidden=true] { visibility:hidden }
+.bus-bunch {
+  width:100%;flex:1;min-height:0;display:grid;grid-template-columns:repeat(var(--size),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);
+}
+.bus-bunch img { width:100%;height:100%;object-fit:contain;pointer-events:none }
+.bus-label {
+  font-size:clamp(24px,6vmin,48px);color:#372937;margin-bottom:3%;
+}
+.bus-family[data-held] { scale:1.07;rotate:-5deg }
+.bus-row[data-over],.bus-platform[data-over] { outline:4px solid #66ffdc;outline-offset:-2px }
+.number-bus [data-suggested] { outline:4px solid #5b24d4;animation:bus-blink 1.15s ease-in-out infinite alternate }
+.bus-row[data-short] .bus-empty,.number-bus [data-wrong] { outline:4px solid #d73354;animation:bus-no .4s ease-in-out }
+.number-bus [data-wrong]::before {
+  content:'×';position:absolute;top:-7px;right:0;background:#be143a;color:white;
+  border-radius:50%;width:32px;line-height:32px;z-index:2;font:bold 28px/32px Rubik,sans-serif;
+}
+.number-bus[aria-busy=true] .bus-coach { animation:bus-go 1.75s ease-in both }
+.number-bus[aria-busy=true] .bus-wheel { animation:bus-roll .65s .95s linear 2 }
+@keyframes bus-arrive { from { transform:translateX(-100vw) } }
+@keyframes bus-go {
+  0%,45% { transform:none }
+  51% { transform:translate(-2%,2%) scaleY(.97) }
+  56% { transform:translateY(-4%) }
+  100% { transform:translateX(110vw) }
+}
+@keyframes bus-roll { to { transform:rotate(360deg) } }
+@keyframes bus-blink { to { box-shadow:0 0 0 6px #f6fb8e } }
+@keyframes bus-no { 25%,75% { transform:translateX(-6px) } 50% { transform:translateX(6px) } }
+@media(max-width:639px) and (orientation:portrait), (max-width:509px) {
+  .number-bus { --top:calc(var(--safe-top) + 128px);--platform:clamp(108px,32dvh,250px) }
+  .bus-spot { height:min(80%,35vw) }
+  .number-bus[data-bus="3"] .bus-platform { display:grid;grid-template:repeat(2,minmax(0,1fr)) / repeat(6,minmax(0,1fr)) }
+  .number-bus[data-bus="3"] .bus-spot { grid-column:span 2;height:96% }
+  .number-bus[data-bus="3"] .bus-spot:nth-child(4) { grid-column:2/4 }
+}
+@media(max-height:480px) and (orientation:landscape) {
+  .number-bus { --top:calc(var(--safe-top) + 54px);--platform:26dvh;--street:24px;--bus-height:calc(var(--sky) - var(--top) + 3px) }
+  .bus-progress { visibility:hidden;height:0 }
+  .bus-platform { padding-block:3px 8px }
+  .bus-label { font-size:19px }
+  .number-bus[data-bus="3"] .bus-platform { display:flex }
+  .number-bus .bus-spot { height:100% }
+  .number-bus .bus-family { padding:1% 3% }
+  .bus-label { margin:0 }
+}
+@media(max-width:509px) and (orientation:landscape) {
+  .number-bus { --top:calc(var(--safe-top) + 116px) }
+}

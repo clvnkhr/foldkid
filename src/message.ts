@@ -71,3 +71,5 @@ export const ClickedEarlyLearning = m('ClickedEarlyLearning', { room: EarlyLearn
 export const ClickedStorybook = m('ClickedStorybook')
 export const ClickedReadingLessons = m('ClickedReadingLessons')
 export const ClickedSoundSwap = m('ClickedSoundSwap')
+export const ClickedSoundSnacks = m('ClickedSoundSnacks')
+export const ClickedNumberBus = m('ClickedNumberBus')

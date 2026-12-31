@@ -4,7 +4,7 @@ export interface LearningPicture {
   readonly symbol: string | number
   readonly label?: StringKey
   readonly count?: number
-  readonly style?: 'row' | 'grid' | 'tower' | 'shadow' | 'frame' | 'bridge' | 'left-half' | 'right-half'
+  readonly style?: 'row' | 'grid' | 'shadow' | 'frame' | 'left-half' | 'right-half'
   readonly tone?: 0 | 1 | 2
   readonly size?: 'small' | 'large'
   readonly badge?: string
@@ -25,7 +25,6 @@ export interface LearningTrial {
   readonly unordered?: true | 'any'
   readonly freePlay?: (history: readonly string[], choice: string) => readonly string[]
   readonly achieved?: (history: readonly string[]) => boolean
-  readonly failed?: (history: readonly string[]) => boolean
   readonly rejected?: (history: readonly string[], choice: string) => boolean
   readonly spokenCount?: (history: readonly string[]) => number | undefined
   readonly remember?: true

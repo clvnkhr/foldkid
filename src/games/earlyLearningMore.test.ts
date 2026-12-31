@@ -20,7 +20,8 @@ describe('extra picture games', () => {
       const other = String((Number(target) + 1) % 4)
       expect(trial.achieved?.([])).toBe(false)
       expect(trial.achieved?.(trial.freePlay!([], other))).toBe(false)
-      expect(trial.failed?.([other, 'check'].reduce(trial.freePlay!, [] as readonly string[]))).toBe(true)
+      const previous = trial.freePlay!([], other)
+      expect(trial.freePlay!(previous, 'check')).toBe(previous)
       expect(trial.achieved?.(trial.answer.reduce(trial.freePlay!, [] as readonly string[]))).toBe(true)
       expect(trial.scene).toHaveLength(round < 2 ? 2 : 4)
     }
@@ -35,7 +36,8 @@ describe('extra picture games', () => {
       const empty: readonly string[] = []
       expect(trial.achieved?.([...trial.answer].reverse().reduce(trial.freePlay!, empty))).toBe(true)
       const misfits = trial.choices.filter(choice => /^\d+:0$/.test(choice.id) && !trial.answer.includes(choice.id)).slice(0, 2)
-      expect(trial.failed?.(misfits.map(choice => choice.id).reduce(trial.freePlay!, empty))).toBe(true)
+      const attempts = misfits.map(choice => choice.id).reduce(trial.freePlay!, empty)
+      expect(trial.achieved?.(trial.answer.reduce(trial.freePlay!, attempts))).toBe(true)
     }
   })
 })

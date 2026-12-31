@@ -41,27 +41,6 @@
 }
 .early-parade-bunting i:nth-child(3n + 2) { --parade-ribbon: #e2a562; }
 .early-parade-bunting i:nth-child(3n + 3) { --parade-ribbon: #61a8a3; }
-.early-parade-chances {
-  position: absolute;
-  z-index: 2;
-  inset: .55rem .65rem auto auto;
-  display: flex;
-  gap: .15rem;
-  padding: .2rem;
-  border-radius: 1rem;
-  background: #63415a;
-  color: #ffe49f;
-  pointer-events: none;
-}
-.early-parade-chances > span {
-  display: grid;
-  place-items: center;
-  width: 1.52rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #ffffff2e;
-}
-.early-parade-chances > span[data-spent='true'] { color: #e5d6db; background: #412b44; }
 .early-parade-rows { display: grid; place-content: center; gap: .36rem; }
 .early-parade-pair {
   display: flex;

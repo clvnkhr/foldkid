@@ -1,5 +1,5 @@
 import { html } from 'foldkit/html'
-import { normalizeLanguage, t, tf, type StringKey } from '../i18n'
+import { t, type StringKey } from '../i18n'
 import type { Message } from './earlyLearning'
 import { learningGesture } from './earlyLearningGesture'
 import { dialDirections, fruitBoard } from './earlyLearningMore'
@@ -29,7 +29,7 @@ const directionArrow = (rotation: number) => {
 
 const turntableStage = (props: EarlyLearningStageProps) => {
   const h = html<Message>()
-  const { trial, won, failed, label, pick, language, history } = props
+  const { trial, won, label, pick, language, history } = props
   const [target, start, linkedTarget, linkedStart] = trial.scene
   const origin = (start?.rotation ?? 0) / 90
   const [current, linkedAngle] = dialDirections(history, origin, (linkedStart?.rotation ?? 0) / 90)
@@ -57,7 +57,7 @@ const turntableStage = (props: EarlyLearningStageProps) => {
       h.span([h.Class('picture-studio-equals'), h.AriaHidden(true)], [won ? '✓' : '=']),
       h.button([
         h.Class('picture-studio-dial'), h.Type('button'), h.AriaLabel(t('earlySpinTurn', language)),
-        h.Attribute('data-multitouch-revision', buttonRevision(props)), h.Disabled(won || failed === true), h.OnClick(pick('turn')),
+        h.Attribute('data-multitouch-revision', buttonRevision(props)), h.Disabled(won), h.OnClick(pick('turn')),
         h.OnMount({ name: 'earlyLearningTurntable', f: turn }),
       ], [directionArrow(current * 90), h.span([h.Class('picture-studio-handle'), h.AriaHidden(true)], ['↻'])]),
     ]),
@@ -65,14 +65,14 @@ const turntableStage = (props: EarlyLearningStageProps) => {
       h.span([h.Role('img'), h.AriaLabel(label(linkedTarget))], [directionArrow(linkedTarget.rotation ?? 0)]),
       h.span([h.AriaHidden(true)], ['⚙']),
       h.button([
-        h.Type('button'), h.AriaLabel(t('earlySpinTurn', language)), h.OnClick(pick('linked')), h.Disabled(won || failed === true),
+        h.Type('button'), h.AriaLabel(t('earlySpinTurn', language)), h.OnClick(pick('linked')), h.Disabled(won),
         h.AriaDescription(label(trial.choices[linkedAngle]!.picture)),
       ], [directionArrow(linkedAngle * 90)]),
     ])] : []),
     h.button([
       h.Class('picture-studio-check'), h.Type('button'), h.AriaLabel(t('earlyPondCheck', language)), h.OnClick(pick('check')),
-      h.Disabled(won || failed === true),
-    ], [h.span([h.AriaHidden(true)], ['✓'])]),
+      h.Disabled(won),
+    ], [h.span([h.AriaHidden(true)], [props.wrong === 'check' ? '↶' : '✓'])]),
     h.span([h.Class('early-learning-accessible'), h.Role('status'), h.AriaLive('polite')],
       [currentPicture ? label(currentPicture) : '']),
   ])
@@ -80,17 +80,14 @@ const turntableStage = (props: EarlyLearningStageProps) => {
 
 const halvesStage = (props: EarlyLearningStageProps) => {
   const h = html<Message>()
-  const { trial, won, failed, history, label, pick, language } = props
-  const { placed, selected, misses } = fruitBoard(history)
+  const { trial, won, history, label, pick, language } = props
+  const { placed, selected } = fruitBoard(history)
   const pieces = trial.choices.filter(choice => choice.id.startsWith('select:'))
-  const numeral = new Intl.NumberFormat(normalizeLanguage(language))
   const fruitLabel = (picture: LearningPicture): string => {
     const name = fruitNames[String(picture.symbol)]
     return name ? t(name, language) : label(picture)
   }
   return h.div([h.Class('picture-studio'), h.Attribute('data-studio', 'halves'), h.Attribute('data-won', String(won))], [
-    h.div([h.Class('picture-studio-lives'), h.Role('img'), h.AriaLabel(tf('earlyLearningProgress', language,
-      numeral.format(2 - misses), numeral.format(2)))], [h.span([h.AriaHidden(true)], ['♥'.repeat(2 - misses) + '♡'.repeat(misses)])]),
     h.div([h.Class('picture-studio-mats')], trial.scene.map((fruit, slot) => {
       const fitted = placed.has(trial.answer[slot]!)
       const attrs = [
@@ -101,7 +98,7 @@ const halvesStage = (props: EarlyLearningStageProps) => {
         h.span([h.Class('picture-studio-fruit-left'), h.AriaHidden(true)], [studioFruit(String(fruit.symbol))]),
         h.span([h.Class('picture-studio-fruit-right'), h.AriaHidden(true)], [studioFruit(String(fruit.symbol))]),
       ]
-      return selected !== undefined && !fitted && !failed
+      return selected !== undefined && !fitted
         ? h.button([...attrs, h.Type('button'), h.OnClick(pick(`${selected}:${slot}`))], contents)
         : h.div([...attrs, h.Role('img')], contents)
     })),
@@ -113,7 +110,7 @@ const halvesStage = (props: EarlyLearningStageProps) => {
         h.Attribute('data-retry', String(history.at(-1)?.startsWith(`miss:${index}:`) ?? false)),
         h.Attribute('data-placed', String(fitted)), h.Attribute('data-multitouch-revision', buttonRevision(props)),
         h.Style({ '--studio-paper-tip': `${(index - (pieces.length - 1) / 2) * 8}deg` }),
-        h.Disabled(won || fitted || failed === true), h.OnClick(pick(id)),
+        h.Disabled(won || fitted), h.OnClick(pick(id)),
       ], [h.span([h.Class('picture-studio-cutout'), h.AriaHidden(true)], [studioFruit(String(picture.symbol))])])
     })),
   ])

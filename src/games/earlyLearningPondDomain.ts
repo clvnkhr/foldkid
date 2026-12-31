@@ -4,8 +4,6 @@ const sequence = (length: number, start = 0): number[] =>
   Array.from({ length }, (_, index) => start + index)
 
 export const pondPlaced = (history: readonly string[]): readonly string[] => history.filter(id => /^\d+$/.test(id))
-export const pondMisses = (history: readonly string[]): number => history.filter(id => id.startsWith('miss:')).length
-export const pondMissLimit = 2
 
 const lightFireflies = (round: number, wins: number): LearningTrial => {
   const goal = 2 + (round + 1) % Math.min(5, 2 + Math.floor(wins / 2))
@@ -19,12 +17,12 @@ const lightFireflies = (round: number, wins: number): LearningTrial => {
     freePlay: (history, choice) => {
       const caught = pondPlaced(history)
       if (history.at(-1) === 'seal') return history
-      if (choice === 'seal') return [...caught, 'seal']
+      if (choice === 'seal') return caught.length === goal ? [...caught, 'seal'] : history
       if (choice.startsWith('release:')) return caught.includes(choice.slice(8)) ? caught.filter(id => id !== choice.slice(8)) : history
       return choices.some(option => option.id === choice) && !caught.includes(choice) ? [...caught, choice] : history
     },
     achieved: history => history.at(-1) === 'seal' && pondPlaced(history).length === goal,
-    failed: history => history.at(-1) === 'seal' && pondPlaced(history).length !== goal,
+    rejected: (_, choice) => choice === 'seal',
     spokenCount: history => history.at(-1) === 'seal' ? undefined : history.length,
   }
 }
@@ -44,7 +42,7 @@ const servePicnic = (round: number, wins: number): LearningTrial => {
     unordered: true,
     freePlay: (history, choice) => {
       if (history.at(-1) === 'serve') return history
-      if (choice === 'serve') return [...history, 'serve']
+      if (choice === 'serve') return exact(history) ? [...history, 'serve'] : history
       if (choice.startsWith('take:')) {
         const last = history.lastIndexOf(choice.slice(5))
         return last < 0 ? history : history.filter((_, index) => index !== last)
@@ -52,7 +50,7 @@ const servePicnic = (round: number, wins: number): LearningTrial => {
       return history.length < quota && choices.some(option => option.id === choice) ? [...history, choice] : history
     },
     achieved: history => history.at(-1) === 'serve' && exact(history),
-    failed: history => history.at(-1) === 'serve' && !exact(history),
+    rejected: (_, choice) => choice === 'serve',
     spokenCount: history => history.at(-1) === 'serve' ? undefined : history.length,
   }
 }
@@ -68,10 +66,9 @@ const fillHoneycomb = (round: number, wins: number): LearningTrial => {
     answer, unordered: true,
     freePlay: (history, choice) => {
       if (history.includes(choice) || history.at(-1) === `miss:${choice}`) return history
-      return [...history, filled.has(Number(choice)) ? `miss:${choice}` : choice]
+      return [...pondPlaced(history), filled.has(Number(choice)) ? `miss:${choice}` : choice]
     },
     achieved: history => pondPlaced(history).length === answer.length,
-    failed: history => pondMisses(history) >= pondMissLimit,
     spokenCount: history => history.at(-1)?.startsWith('miss:') ? undefined : filled.size + pondPlaced(history).length,
   }
 }
@@ -97,10 +94,9 @@ const hopBetweenPads = (round: number, wins: number): LearningTrial => {
       const place = Number(pondPlaced(history).at(-1) ?? first - 1)
       const next = Number(choice)
       if (!padNumbers.includes(next) || history.includes(choice) || history.at(-1) === `miss:${choice}`) return history
-      return [...history, next > place && next <= place + 2 ? choice : `miss:${choice}`]
+      return [...pondPlaced(history), next > place && next <= place + 2 ? choice : `miss:${choice}`]
     },
     achieved: history => pondPlaced(history).at(-1) === String(target),
-    failed: history => pondMisses(history) >= pondMissLimit,
     spokenCount: history => history.at(-1)?.startsWith('miss:') ? undefined : Number(history.at(-1)),
   }
 }

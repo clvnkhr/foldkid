@@ -119,7 +119,7 @@ const toWav = (segments, sampleRate) => {
   return output;
 };
 
-const synthesize = async (language, text, rate) => {
+const synthesize = async (language, text, rate, spacePair) => {
   const { config, session } = await loadVoice(language);
   printed = [];
   const args = [
@@ -155,7 +155,8 @@ const synthesize = async (language, text, rate) => {
       input_lengths: new self.ort.Tensor('int64', BigInt64Array.of(BigInt(ids.length)), [1]),
       scales: new self.ort.Tensor('float32', Float32Array.of(noise_scale, length_scale / rate, noise_w), [3]),
     });
-    const pcm = result.output.data;
+    // Only the offline renderer passes a timing callback for Sequence Words.
+    const pcm = spacePair ? spacePair(result, sentence.phonemes, config) : result.output.data;
     trace('pcm', `${pcm.length} @ ${config.audio.sample_rate} Hz`);
     if (pcm.length) segments.push(pcm);
   }

@@ -3,7 +3,7 @@ import { normalizeLanguage, t, tf } from '../i18n'
 import type { Message } from './earlyLearning'
 import { scanSighting } from './earlyLearningDiscovery'
 import { learningGesture } from './earlyLearningGesture'
-import { missedGuess, missLimit, missesLeft, placeMatch, selectedMatch, selectedSlot, selectMatch } from './earlyLearningGuessing'
+import { missedGuess, placeMatch, selectedMatch, selectedSlot, selectMatch } from './earlyLearningGuessing'
 import type { EarlyLearningStageProps } from './earlyLearningStage'
 import { isWoodlandSprite, woodlandLandscape, woodlandSprite } from './earlyLearningWoodlandArt'
 
@@ -15,16 +15,6 @@ const feedbackMark = (wrong: boolean, won: boolean) => {
     : []
 }
 
-const woodlandChances = (history: readonly string[], language: string, icon: string, search: boolean) => {
-  const h = html<Message>()
-  const left = missesLeft(history)
-  return h.div([
-    h.Class('woodland-chances'), h.Role('meter'), h.AriaLabel(t(search ? 'earlySearchChances' : 'earlyMatchingChances', language)),
-    h.Attribute('aria-valuemin', '0'), h.Attribute('aria-valuemax', String(missLimit)), h.Attribute('aria-valuenow', String(left)),
-  ], Array.from({ length: missLimit }, (_, index) =>
-    h.span([h.AriaHidden(true), h.Attribute('data-spent', String(index >= left))], [index >= left ? '×' : icon])))
-}
-
 const hidingLayouts = [
   [[20, 70], [51, 83], [80, 57]],
   [[20, 53], [79, 52], [33, 82], [68, 82]],
@@ -33,7 +23,7 @@ const hidingLayouts = [
 
 const bunnyStage = (props: EarlyLearningStageProps) => {
   const h = html<Message>()
-  const { trial, preview, won, failed, pick, label, history, language } = props
+  const { trial, preview, won, pick, label, history, language } = props
   const layout = hidingLayouts[trial.choices.length - 3] ?? hidingLayouts[0]
   const locale = normalizeLanguage(language)
   const number = new Intl.NumberFormat(locale)
@@ -42,7 +32,6 @@ const bunnyStage = (props: EarlyLearningStageProps) => {
     number.format(trial.answer.filter(id => history.includes(id)).length), number.format(trial.answer.length))
   return h.div([h.Class('woodland-field'), h.Attribute('data-woodland', 'bunny')], [
     woodlandLandscape(),
-    woodlandChances(history, language, '🥕', true),
     h.div([h.Class('woodland-search-progress'), h.Role('img'), h.AriaLabel(progress)],
       trial.answer.map(id => h.span([
         h.Key(id), h.AriaHidden(true), h.Attribute('data-found', String(history.includes(id))),
@@ -54,7 +43,7 @@ const bunnyStage = (props: EarlyLearningStageProps) => {
       const order = trial.answer.indexOf(id)
       const hopping = preview && order >= 0
       const missed = missedGuess(history, id)
-      const peeking = hopping || found || (failed && order >= 0)
+      const peeking = hopping || found
       const peekingPicture = trial.preview?.scene[index]
       const [x, y] = layout[index]!
       return h.button([
@@ -63,7 +52,7 @@ const bunnyStage = (props: EarlyLearningStageProps) => {
         h.Attribute('data-multitouch-revision', buttonRevision(props)),
         h.Attribute('data-peeking', String(peeking && !hopping)), h.Attribute('data-retry', String(missed)),
         h.Style({ '--woodland-x': `${x}%`, '--woodland-y': `${y}%`, '--woodland-layer': String(index + 1) }),
-        h.Disabled(preview || found || missed || won || Boolean(failed)), h.OnClick(pick(id)),
+        h.Disabled(preview || found || missed || won), h.OnClick(pick(id)),
       ], [
         h.span([h.Class('woodland-spot-shadow'), h.AriaHidden(true)], []),
         ...(peeking ? [h.span([
@@ -79,14 +68,12 @@ const bunnyStage = (props: EarlyLearningStageProps) => {
 
 const homeStage = (props: EarlyLearningStageProps) => {
   const h = html<Message>()
-  const { trial, won, failed, label, pick, language, history } = props
+  const { trial, won, label, pick, history } = props
   const selected = selectedMatch(history)
   const aimed = selectedSlot(history)
   const habitats = trial.choices.filter(({ id }) => id.startsWith('place:'))
-  const locked = won || Boolean(failed)
   return h.div([h.Class('woodland-field'), h.Attribute('data-woodland', 'home'), h.Attribute('data-won', String(won))], [
     woodlandLandscape(),
-    woodlandChances(history, language, '♥', false),
     ...trial.answer.map((match, index) => {
       const [id, home] = match.split(':') as [string, string]
       const homed = history.includes(match)
@@ -96,10 +83,10 @@ const homeStage = (props: EarlyLearningStageProps) => {
       return h.button([
         h.Class('woodland-roaming-animal'), h.Key(id), h.Type('button'), h.AriaLabel(label(trial.scene[index]!)),
         h.AriaPressed(String(selected === id)), h.Attribute('data-homed', String(homed)),
-        h.Attribute('data-ready', String(aimed !== undefined && !homed && !locked)), h.Attribute('data-retry', String(missed)),
+        h.Attribute('data-ready', String(aimed !== undefined && !homed && !won)), h.Attribute('data-retry', String(missed)),
         h.Style({ '--woodland-animal-x': `${position}%`, '--woodland-home': `${homePosition}%` }),
         ...(homed ? [] : [h.Attribute('data-early-drag', id)]), h.Attribute('data-multitouch-revision', buttonRevision(props)),
-        h.Disabled(homed || locked), h.OnClick(pick(selectMatch(id))),
+        h.Disabled(homed || won), h.OnClick(pick(selectMatch(id))),
       ], [h.span([h.AriaHidden(true)], [String(trial.scene[index]!.symbol)]), ...feedbackMark(missed, false)])
     }),
     h.div([h.Class('woodland-habitats')], habitats.map(({ id: action, picture }) => {
@@ -110,9 +97,9 @@ const homeStage = (props: EarlyLearningStageProps) => {
         h.Class('woodland-habitat'), h.Key(id), h.Type('button'), h.AriaLabel(label(picture)),
         h.AriaPressed(String(aimed === id)),
         h.Attribute('data-habitat', id), h.Attribute('data-retry', String(missed)),
-        h.Attribute('data-ready', String(selected !== undefined && !homed && !locked)),
+        h.Attribute('data-ready', String(selected !== undefined && !homed && !won)),
         h.Attribute('data-early-drop-pair', id), h.Attribute('data-multitouch-revision', buttonRevision(props)),
-        h.Disabled(locked || homed), h.OnClick(pick(action)),
+        h.Disabled(won || homed), h.OnClick(pick(action)),
       ], [
         h.span([h.AriaHidden(true)], [isWoodlandSprite(id) ? woodlandSprite(id) : String(picture.symbol)]),
         ...feedbackMark(missed, homed),
@@ -125,7 +112,7 @@ const nightSpots = [[18, 43], [66, 34], [52, 73], [83, 70], [19, 76]] as const
 
 const shadowStage = (props: EarlyLearningStageProps) => {
   const h = html<Message>()
-  const { trial, won, failed, label, pick, history, language } = props
+  const { trial, won, label, pick, history, language } = props
   const nearAnimals = (element: HTMLElement, point: { x: number; y: number }, radius: number) =>
     [...element.querySelectorAll<HTMLElement>('[data-night-animal]')].map(animal => {
       const rect = animal.getBoundingClientRect()
@@ -151,7 +138,6 @@ const shadowStage = (props: EarlyLearningStageProps) => {
   return h.div([h.Class('woodland-night'), h.OnMount({ name: 'earlyLearningFlashlight', f: flashlight })], [
     woodlandLandscape(),
     h.div([h.Class('woodland-night-beam'), h.AriaHidden(true)], []),
-    woodlandChances(history, language, '✦', true),
     h.div([h.Class('woodland-night-journal'), h.Role('group'), h.AriaLabel(t('earlySafariJournal', language))],
       trial.answer.map((id, index) => h.span([
         h.Key(id), h.Role('img'), h.AriaLabel(label(trial.scene[index]!)), h.Attribute('data-seen', String(history.includes(id))),
@@ -159,14 +145,14 @@ const shadowStage = (props: EarlyLearningStageProps) => {
     ...trial.choices.filter(({ id }) => !id.startsWith('scan:')).map(({ id, picture }, index) => {
       const [x, y] = nightSpots[index]!
       const found = history.includes(id)
-      const seen = history.includes(scanSighting(id)) || Boolean(failed)
+      const seen = history.includes(scanSighting(id))
       const missed = missedGuess(history, id)
       return h.button([
         h.Class('woodland-night-animal'), h.Type('button'), h.Key(id), h.AriaLabel(seen ? label(picture) : t('earlySafariShadow', language)),
         h.Attribute('data-night-animal', id), h.Attribute('data-found', String(found)), h.Attribute('data-retry', String(missed)),
         h.Attribute('data-seen', String(seen)), h.Attribute('data-multitouch-revision', buttonRevision(props)),
         h.Style({ '--animal-x': `${x}%`, '--animal-y': `${y}%` }),
-        h.Disabled(found || missed || won || Boolean(failed)), h.OnClick(pick(id)),
+        h.Disabled(found || missed || won), h.OnClick(pick(id)),
       ], [h.span([h.AriaHidden(true)], [String(picture.symbol)]), ...feedbackMark(missed, found)])
     }),
     h.span([h.Class('woodland-night-torch'), h.AriaHidden(true)], ['🔦']),

@@ -67,7 +67,7 @@ const mandarinClips = async (root, characters) => {
   return [...groups.values()]
 }
 
-const commonPhrases = (language, dict, numberToWord, { colors, shapes }) => {
+const commonPhrases = (language, dict, numberToWord, { colors, shapes }, sequences, labels) => {
   const messages = dict.translations[language]
   const phrases = new Set([messages.counterTitle, messages.characterLabTitle, messages.audioTestVoiceExample])
   for (let n = 0; n <= 100; n++) phrases.add(numberToWord(n, language))
@@ -77,24 +77,35 @@ const commonPhrases = (language, dict, numberToWord, { colors, shapes }) => {
   }
   // Give the model the full utterance so it can stress and connect the
   // words naturally. Group colours of the same shape in nearby packs.
+  const colored = new Set()
   for (const shape of [messages.bubble.toLowerCase(), ...shapes]) {
-    for (const color of colors) phrases.add(dict.tf('coloredShape', language, color, shape))
+    for (const color of colors) colored.add(dict.tf('coloredShape', language, color, shape))
   }
   // Other games also speak individual labels.
   for (const label of [...colors, ...shapes]) phrases.add(label)
-  return [...phrases]
+  for (const key of labels) phrases.add(messages[key])
+  // Read each connection as one complete phrase, including its conjunction.
+  const pairs = new Set()
+  const numbers = new Intl.NumberFormat(language)
+  for (const group of sequences.GROUPS) {
+    sequences.spokenWordsFor(group, language).forEach((word, index) => {
+      if (group === 'solfege') phrases.add(word)
+      pairs.add(dict.tf('sequenceWordsPair', language, numbers.format(index + 1), word))
+    })
+  }
+  return { words: [...phrases], colored: [...colored], pairs: [...pairs] }
 }
 
 // Each renderer owns one ONNX session. Keep memory bounded and preserve
 // catalogue order even when the partitions finish out of order.
-const renderCues = async (root, output, language, rate, words) => {
+const renderCues = async (root, output, language, rate, words, paced = false) => {
   const workers = []
   const size = Math.ceil(words.length / Math.min(4, availableParallelism()))
   const results = []
   try {
     for (let i = 0; i < words.length; i += size) {
       const worker = new Worker(new URL('./render-voice-cues.mjs', import.meta.url), {
-        workerData: { root, output, language, rate, words: words.slice(i, i + size) },
+        workerData: { root, output, language, rate, paced, words: words.slice(i, i + size) },
       })
       workers.push(worker)
       results.push(new Promise((resolve, reject) => {
@@ -112,13 +123,19 @@ const renderCues = async (root, output, language, rate, words) => {
 // Small indexed packs avoid both one huge first-tap download and thousands of
 // requests when the offline cache is filled. Each clip is independently decodable.
 export const prepareClips = async (root, output, inputs) => {
-  const [lab, handwriting, dict, numbers, speech, bubbles] = await Promise.all([
+  const [lab, handwriting, dict, numbers, speech, bubbles, sequences, workshop, growing] = await Promise.all([
     appModule('games/characterLabDomain'), appModule('games/chineseHandwritingData'),
-    appModule('i18n'), appModule('numberWords'), appModule('speech'), appModule('games/bubbleLabels'),
+    appModule('i18n'), appModule('numberWords'), appModule('speech'), appModule('games/bubbleLabels'), appModule('games/sequenceWordsDomain'),
+    appModule('games/shapeWorkshopPuzzles'), appModule('games/growingNumbersDomain'),
   ])
   const characters = new Set([...lab.CHARACTER_LAB_COMMON_RADICALS, ...lab.CHARACTER_LAB_CHARACTERS.map(lab.canonicalCharacter),
     ...handwriting.CHINESE_CHARACTERS.map(target => target.character), '𰻝'])
-  const phrases = ['en', 'zh'].map(language => [language, commonPhrases(language, dict, numbers.numberToWord, bubbles.bubbleVocabulary(language))])
+  const labels = new Set([
+    ...workshop.WORKSHOP_PUZZLES.flatMap(puzzle => [puzzle.nameKey, ...puzzle.pieces.map(piece => piece.nameKey)]),
+    ...growing.PUZZLES.map(puzzle => puzzle.labelKey),
+  ])
+  const phrases = ['en', 'zh'].map(language => [language,
+    commonPhrases(language, dict, numbers.numberToWord, bubbles.bubbleVocabulary(language), sequences, labels)])
   const rate = speech.DEFAULT_SPEECH_RATE / speech.DEFAULT_SPEECH_PITCH
   const scripts = await Promise.all(['voice-model-clips.mjs', 'render-voice-cues.mjs', 'voice-model-runtime.mjs', 'voice-model-worker.js']
     .map(name => readFile(join(import.meta.dirname, name), 'utf8')))
@@ -157,16 +174,36 @@ export const prepareClips = async (root, output, inputs) => {
   }
   await flush()
   console.log(`Mandarin recordings for ${recorded} characters, local model for ${characters.size - recorded}.`)
-  for (const [language, words] of phrases) {
-    const cues = words.filter(word => language !== 'zh' || !characters.has(word)).map(text => ({ text, phrase: text }))
+  for (const [language, { words, colored, pairs }] of phrases) {
+    // Workshop uses title case for some of the same shapes spoken by
+    // Bubbles. Keep both exact lookups while storing just one recording.
+    const aliases = new Map()
+    if (language === 'en') for (const key of labels) {
+      const title = dict.t(key, language)
+      const lower = title.toLowerCase()
+      if (title !== lower && words.includes(lower)) aliases.set(lower, title)
+    }
+    const skip = new Set(aliases.values())
+    const cues = words.filter(word => !skip.has(word) && (language !== 'zh' || !characters.has(word)))
+      .map(text => ({ text, phrase: text }))
     if (language === 'zh') {
       for (const { text, pinyin, clip } of groups) {
         if (!clip) cues.push({ text, pinyin, phrase: /\p{Script=Han}/u.test(pinyin) ? pinyin : syllableKey(pinyin) })
       }
     }
-    console.log(`Rendering ${cues.length} whole ${language} cues with the local model.`)
+    const colorStart = cues.length
+    for (const text of colored) cues.push({ text, phrase: text })
+    console.log(`Rendering ${cues.length + pairs.length} whole ${language} cues with the local model.`)
     const audio = await renderCues(root, output, language, rate, cues.map(cue => cue.phrase))
-    for (const [i, { text, pinyin }] of cues.entries()) await add(language, text, audio[i], pinyin)
+    for (const [i, { text, pinyin }] of cues.entries()) {
+      if (i === colorStart) await flush()
+      await add(language, text, audio[i], pinyin)
+      if (aliases.has(text)) index.clips.push([language, aliases.get(text), ...index.clips.at(-1).slice(2)])
+    }
+    await flush()
+    // Keep pairs in dedicated pages, with both pauses in one MP3.
+    const paced = await renderCues(root, output, language, rate, pairs, true)
+    for (const [i, text] of pairs.entries()) await add(language, text, paced[i])
     await flush()
   }
   await writeFile(indexPath, JSON.stringify(index))

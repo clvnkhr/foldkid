@@ -4,11 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Audio from '../audio'
 import { normalizeLanguage, t, tf } from '../i18n'
 import * as DotShapes from './dotShapes'
+import { atStar, chartAt } from './dotStars'
 import { MAX_DOTS, edgesFor, isPolygon } from './dotShapesDomain'
 
 const update = (model: DotShapes.Model, message: DotShapes.Message) => DotShapes.update(model, message, 'en', true, {})
 const audibleUpdate = (model: DotShapes.Model, message: DotShapes.Message) => DotShapes.update(model, message, 'en', false, {})
-const view = (model: DotShapes.Model) => DotShapes.view(model, 'en')
+const view = (model: DotShapes.Model) => DotShapes.view(model, 'en', true)
 const sound = [{ name: 'DotShapesPlayPop' }, DotShapes.SoundPlayed()] as const
 const mounted = [{ name: 'dotShapesInput' }, DotShapes.ContactCancelled({ id: 999, revision: 0 })] as const
 const tap = (id: number, x: number, y: number, revision = 0): DotShapes.Message[] => [
@@ -209,7 +210,7 @@ describe('Dot Shapes accessible view', () => {
 
   it('renders colorful closing edges, a translucent shape, and localized native dot buttons', () => {
     const numbers = new Intl.NumberFormat(normalizeLanguage('fa'))
-    Scene.scene({ update, view: (model: DotShapes.Model) => DotShapes.view(model, 'fa') }, Scene.with(triangle()), Scene.Mount.resolveAll(mounted),
+    Scene.scene({ update, view: (model: DotShapes.Model) => DotShapes.view(model, 'fa', true) }, Scene.with(triangle()), Scene.Mount.resolveAll(mounted),
       Scene.expectAll(Scene.all.selector('.dot-shapes-edge')).toHaveCount(3),
       Scene.expect(Scene.selector('.dot-shapes-fill')).toHaveAttr('fill-rule', 'evenodd'),
       Scene.expect(Scene.role('button', { name: tf('dotShapesDotLabel', 'fa', numbers.format(1)) })).toHaveAttr('data-dot-shapes-id', '0'),
@@ -230,15 +231,23 @@ describe('Dot Shapes accessible view', () => {
 })
 
 describe('Dot Shapes mounted input', () => {
-  it.each(['pointer', 'native', 'paired'] as const)('places a real point through the mounted %s finger stream', async mode => {
+  it.each([false, true].flatMap(stars => ['pointer', 'native', 'paired'].map(mode => ({ mode, stars }))))(
+    'places one point through the mounted $mode finger stream, stars=$stars', async ({ mode, stars }) => {
     const board = document.createElement('div')
+    const last = chartAt(0).stars.length - 1
+    const { x: clientX, y: clientY } = stars ? atStar(chartAt(0).stars[last]!) : { x: 100, y: 100 }
+    const target = stars ? document.createElement('button') : board
+    if (stars) {
+      target.dataset.dotShapesId = String(last)
+      board.append(target)
+    }
     board.setAttribute('data-dot-shapes-revision', '0')
     board.tabIndex = 0
     document.body.append(board)
     vi.spyOn(board, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 700))
     vi.spyOn(Audio, 'warmAudio').mockImplementation(() => {})
     const listen = vi.spyOn(board, 'addEventListener')
-    let model = DotShapes.init()
+    let model: DotShapes.Model = { ...DotShapes.init(), stars, lit: stars ? last : 0 }
     const messages: DotShapes.Message[] = []
     const fiber = Effect.runFork(Stream.runForEach(DotShapes.mountDotShapes(board), message => Effect.sync(() => {
       messages.push(message)
@@ -248,16 +257,16 @@ describe('Dot Shapes mounted input', () => {
     })))
     let stamp = 100
     const pointer = (type: string) => {
-      const event = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', button: 0, buttons: type === 'pointerdown' ? 1 : 0, clientX: 100, clientY: 100 })
+      const event = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', button: 0, buttons: type === 'pointerdown' ? 1 : 0, clientX, clientY })
       Object.defineProperty(event, 'timeStamp', { value: stamp++ })
-      const eventTarget = type === 'pointerdown' ? board : document
+      const eventTarget = type === 'pointerdown' ? target : document
       eventTarget.dispatchEvent(event)
     }
     const touch = (type: string) => {
       const event = new Event(type, { bubbles: true, cancelable: true })
-      const point = { identifier: -203274, target: board, clientX: 100, clientY: 100 }
+      const point = { identifier: -203274, target, clientX, clientY }
       Object.defineProperties(event, { timeStamp: { value: stamp++ }, changedTouches: { value: { length: 1, item: () => point } } })
-      const eventTarget = type === 'touchstart' ? board : document
+      const eventTarget = type === 'touchstart' ? target : document
       eventTarget.dispatchEvent(event)
     }
     try {
@@ -266,9 +275,10 @@ describe('Dot Shapes mounted input', () => {
       if (mode !== 'pointer') touch('touchstart')
       if (mode !== 'native') pointer('pointerup')
       if (mode !== 'pointer') touch('touchend')
-      board.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: 100, clientY: 100 }))
-      await vi.waitFor(() => expect(model.points).toHaveLength(1))
-      expect(model.points).toEqual([{ id: 0, x: 100, y: 100 }])
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX, clientY }))
+      await vi.waitFor(() => expect(stars ? model.lit : model.points.length).toBe(stars ? last + 1 : 1))
+      expect(model.points).toEqual(stars ? [] : [{ id: 0, x: 100, y: 100 }])
+      expect(model.traces).toEqual([])
       expect(messages.filter(message => message._tag === 'DotShapesContactStarted')).toHaveLength(1)
       expect(messages.filter(message => message._tag === 'DotShapesContactEnded')).toHaveLength(1)
       expect(model.contacts).toEqual([])

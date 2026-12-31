@@ -7,6 +7,8 @@ import { build } from 'vite'
 import { describe, expect, it, vi } from 'vitest'
 import { buildOfflineManifest, offlineAssets, offlineWorkerSource, runtimePublicAssets, type OfflineManifest } from '../scripts/offlineAssets'
 import { gardens } from './games/phonemeGardenCatalogue'
+import { families, pictures as snacks } from './games/soundSnacksDomain'
+import { passengerNames } from './i18n/numberBus'
 import { TAROT_CARDS } from './games/tarotDomain'
 
 const worker = await readFile(join(process.cwd(), 'scripts/offline-worker.js'), 'utf8')
@@ -136,7 +138,22 @@ describe('production offline assets build', () => {
       expect(built).toContain('audio/phonemes/ATTRIBUTION.md')
       expect(built.some(path => path.startsWith('audio/phonemes/') && path.endsWith('.m4a'))).toBe(false)
       expect(urls).toContain('/foldkid/phoneme-garden/meadow.svg')
-      const phones = new Set(gardens.flat().map(flower => flower.phone))
+      const artwork = [
+        ...['town', 'shore', 'alps', ...passengerNames.keys()].map(file => 'number-bus/' + file + '.webp'),
+        'rps/moon.webp',
+        'sound-snacks/stage.webp',
+        ...Array.from({ length: Math.ceil(snacks.length / 16) }, (_, i) => 'sound-snacks/words-' + i + '.webp'),
+      ]
+      const images = await Promise.all(artwork.map(async file => {
+        expect(urls).toContain('/foldkid/' + file)
+        const art = await readFile(join('public', file))
+        expect(art.toString('ascii', 8, 12)).toBe('WEBP')
+        return art.length
+      }))
+      expect(images.reduce((a, b) => a + b, 0)).toBeLessThan(1_700_000)
+      expect(built).toContain('audio/sound-snacks/SOURCES.md')
+      for (const word of snacks) expect(urls).toContain(`/foldkid/audio/sound-snacks/${word}.mp3`)
+      const phones = new Set([...gardens.flat().map(flower => flower.phone), ...Object.values(families).flatMap(groups => groups.flatMap(g => g.sounds))])
       for (const phone of phones) {
         const dir = ['aw', 'voiced-th'].includes(phone) ? 'phoneme-garden' : 'sound-swap'
         expect(urls).toContain(`/foldkid/audio/${dir}/${phone}.mp3`)

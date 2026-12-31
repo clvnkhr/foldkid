@@ -660,7 +660,7 @@ export const view = (model: Model, language: string = 'en') => {
           h.div([h.Class('talking-keyboard-emoji'), h.Attribute('aria-hidden', 'true')], [pictureFor(questionWord)]),
           h.div([h.Class('talking-keyboard-question')], [t('talkingKeyboardWhichLetter', language)]),
           model.questionState === 'correct' || model.questionState === 'failed'
-            ? h.div([h.Class('talking-keyboard-answer')], [
+            ? h.div([h.Class('talking-keyboard-answer'), h.Attribute('dir', 'ltr'), h.Attribute('lang', 'en')], [
               h.span([h.Class('talking-keyboard-letter')], [model.questionLetter]),
               h.span([h.Class('talking-keyboard-is-for')], [' is for ']),
               h.span([h.Class('talking-keyboard-word-letter')], [questionWord.word.slice(0, 1)]),
@@ -674,13 +674,13 @@ export const view = (model: Model, language: string = 'en') => {
               ? h.p([h.Class('talking-keyboard-failed')], [t('talkingKeyboardRightAnswer', language)])
               : null,
         ])
-        : h.div([h.Class('talking-keyboard-showcase'), h.Key(`word-${model.pressCount}`)], [
+        : h.div([h.Class('talking-keyboard-showcase'), h.Attribute('aria-live', 'polite'), h.Key(`word-${model.pressCount}`)], [
           h.div([h.Class('talking-keyboard-emoji'), h.Attribute('aria-hidden', 'true')], [pictureFor(word)]),
-          h.div([h.Class('talking-keyboard-sentence')], [
+          h.div([h.Class('talking-keyboard-sentence'), h.Attribute('dir', 'ltr'), h.Attribute('lang', 'en')], [
             h.span([h.Class('talking-keyboard-letter')], [model.selectedLetter]),
             h.span([h.Class('talking-keyboard-is-for')], [' is for']),
           ]),
-          h.div([h.Class('talking-keyboard-word'), h.Attribute('aria-label', word.word)], [
+          h.div([h.Class('talking-keyboard-word'), h.Attribute('dir', 'ltr'), h.Attribute('lang', 'en'), h.Style({ '--letters': String(Math.max(7, word.word.length)) }), h.Attribute('aria-label', word.word)], [
             h.span([h.Class('talking-keyboard-word-letter')], [firstLetter]),
             h.span([], [restOfWord]),
           ]),
@@ -688,7 +688,7 @@ export const view = (model: Model, language: string = 'en') => {
             t('talkingKeyboardMoreWords', language),
           ]),
         ]),
-      h.div([h.Class('talking-keyboard-keys'), h.Attribute('aria-label', t('talkingKeyboardTitle', language))], [
+      h.div([h.Class('talking-keyboard-keys'), h.Attribute('dir', 'ltr'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('talkingKeyboardTitle', language))], [
         ...KEYBOARD_ROWS.map((row, rowIndex) =>
           h.div([h.Class(`talking-keyboard-row talking-keyboard-row--${rowIndex}`)], [
             ...(rowIndex === KEYBOARD_ROWS.length - 1 ? `${row}?` : row).split('').map(letter => {

@@ -16,7 +16,7 @@ const view = (model: Learning.Model) => {
   const { game, turn, round, step, history } = model.pairs
   const trial = Learning.trialFor(game, turn)
   return pairsStage({
-    ...model.pairs, trial, won: Boolean(trial.achieved?.(history)), failed: trial.failed?.(history) ?? false, language: 'en', muted: true,
+    ...model.pairs, trial, won: Boolean(trial.achieved?.(history)), language: 'en', muted: true,
     label: picture => String(picture.symbol), pick: choice => Learning.Picked({ room, round, step, choice }),
     ready: Learning.Ready({ room, round }),
   })
@@ -70,7 +70,7 @@ describe('Pair Parade matching', () => {
     )
   })
 
-  it('spends one chance per distinct mismatch and rejects stale moves after retrying', () => {
+  it('keeps matches playable after misses and rejects stale moves after success', () => {
     const { answer, choices } = Learning.trialFor('goTogether', 0)
     const [first] = answer
     const decoy = choices.find(({ id }) => id.startsWith('select:') && !answer.some(match => selectMatch(match.split(':')[0]!) === id))!
@@ -84,10 +84,11 @@ describe('Pair Parade matching', () => {
       Story.message(action(selectMatch(piece!), 2)),
       Story.message(action(placeMatch('1'), 3)),
       Story.message(action(first!, 4)),
-      Story.model(model => expect(model.pairs.history).not.toContain(first)),
+      Story.model(model => expect(model.pairs.history).toContain(first)),
+      Story.message(action(answer[1]!, 5)),
       Story.message(Learning.Next(payload)),
       Story.message(action(first!, 0)),
-      Story.model(model => expect(model.pairs).toMatchObject({ history: [], round: 1, turn: 0, step: 0 })),
+      Story.model(model => expect(model.pairs).toMatchObject({ history: [], round: 1, turn: 1, step: 0 })),
       Story.Command.expectNone(),
     )
   })

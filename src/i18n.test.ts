@@ -5,10 +5,16 @@ import * as i18n from './i18n'
 describe('i18n completeness', () => {
   const langKeys = Object.keys(i18n.translations) as Array<keyof typeof i18n.translations>
 
-  it('localizes the restored games, room headers and garden controls', () => {
+  it('gives the spoken conjunction two pauses in every Sequence Words language', () => {
+    const pairs = { en: '1 — and — A', zh: '1 — 和 — A', 'zh-HK': '1 — 同 — A', fr: '1 — et — A',
+      de: '1 — und — A', ms: '1 — dan — A', ja: '1 — と — A', fa: '1 — و — A' }
+    for (const lang of langKeys) expect(i18n.tf('sequenceWordsPair', lang, '1', 'A')).toBe(pairs[lang])
+  })
+
+  it('localizes the restored games, room headers and number sequences', () => {
     for (const lang of langKeys) {
       const titles = [
-        'earlyRoomPondTitle', 'earlyRoomWorkshopTitle', 'earlyRoomWoodlandTitle', 'earlyRoomTeddyTitle',
+        'earlyRoomPondTitle', 'earlyRoomWoodlandTitle', 'earlyRoomTeddyTitle',
         'earlyRoomStudioTitle', 'earlyRoomPairsTitle', 'storyBookTitle', 'readingLessonsTitle',
       ] as const
       const labels = titles.map(key => i18n.t(key, lang))
@@ -17,7 +23,8 @@ describe('i18n completeness', () => {
         expect(label.trim()).not.toBe('')
         expect(i18n.tf('pageTitleEarlyLearning', lang, label, i18n.t('appName', lang))).toContain(label)
       }
-      expect(i18n.tf('growingGardenTotal', lang, '51')).toContain('51')
+      expect(i18n.t('sequenceFibonacci', lang)).toBeTruthy()
+      expect(i18n.t('sequenceTens', lang)).toBeTruthy()
     }
   })
 
@@ -36,6 +43,27 @@ describe('i18n completeness', () => {
       expect(i18n.tf('soundSwapCount', lang, n)).toContain(n)
       expect(i18n.tf('soundSwapSwap', lang, 'sh')).toContain('sh')
       expect(i18n.tf('soundSwapBlend', lang, 'ship')).toContain('ship')
+    }
+  })
+
+  it('localizes the two new games, their controls and feedback without translating lesson words', () => {
+    for (const lang of langKeys) {
+      expect(i18n.t('pageTitleNumberBus', lang)).toContain(i18n.t('numberBusTitle', lang))
+      expect(i18n.t('pageTitleSoundSnacks', lang)).toContain(i18n.t('soundSnacksTitle', lang))
+      const num = new Intl.NumberFormat(lang).format
+      const name = i18n.t('busRabbit', lang)
+      expect(i18n.tf('busBoard', lang, name, num(2))).toContain(name)
+      expect(i18n.tf('busReturn', lang, name, num(2))).toContain(num(2))
+      expect(i18n.tf('busSeats', lang, num(5), num(8))).toContain(num(8))
+      expect(i18n.tf('busSpaces', lang, num(3))).toContain(num(3))
+      expect(i18n.tf('snacksPuppet', lang, 'shell')).toContain('shell')
+      expect(i18n.tf('snacksPiece', lang, 'sheep')).toContain('sheep')
+      for (const ok of [true, false]) {
+        const pair = i18n.tf('snacksPair', lang, 'shell', 'sheep', ok)
+        expect(pair).toContain('shell')
+        expect(pair).toContain('sheep')
+      }
+      expect(new Set([i18n.t('snacksFirst', lang), i18n.t('snacksLast', lang), i18n.t('snacksRhyme', lang)]).size).toBe(3)
     }
   })
 

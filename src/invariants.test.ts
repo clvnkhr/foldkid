@@ -28,6 +28,8 @@ import * as Storybook from './games/storybook'
 import * as ReadingLessons from './games/readingLessons'
 import * as PhonemeGarden from './games/phonemeGarden'
 import * as SoundSwap from './games/soundSwap'
+import * as NumberBus from './games/numberBus'
+import * as SoundSnacks from './games/soundSnacks'
 import * as GrowingNumbers from './games/growingNumbers'
 import * as ShapeWorkshop from './games/shapeWorkshop'
 import { translations, t } from './i18n'
@@ -148,7 +150,7 @@ describe('codebase invariants', () => {
     const initial = DotShapes.init()
     const [root] = Main.init()
     expect(root.dotShapes).toEqual(initial)
-    for (const invalid of [{ ...initial, revision: '0' }, { ...initial, contacts: 'finger' }]) {
+    for (const invalid of [{ ...initial, revision: '0' }, { ...initial, contacts: 'finger' }, { ...initial, traces: [1] }, { ...initial, lit: .1 }]) {
       expect(Option.isNone(S.decodeUnknownOption(DotShapes.Model)(invalid))).toBe(true)
       expect(Option.isNone(S.decodeUnknownOption(Main.Model)({ ...root, dotShapes: invalid }))).toBe(true)
     }
@@ -350,6 +352,8 @@ describe('codebase invariants', () => {
       ['Reading Lessons', ReadingLessons.Model, ReadingLessons.init],
       ['Phoneme Garden', PhonemeGarden.Model, PhonemeGarden.init()],
       ['Sound Swap', SoundSwap.Model, SoundSwap.init],
+      ['Number Bus', NumberBus.Model, NumberBus.init],
+      ['Sound Snacks', SoundSnacks.Model, SoundSnacks.init],
       ['GrowingNumbers', GrowingNumbers.Model, GrowingNumbers.init],
       ['ShapeWorkshop', ShapeWorkshop.Model, ShapeWorkshop.init],
       ['Main', Main.Model, Main.init()[0]],
@@ -388,6 +392,8 @@ describe('codebase invariants', () => {
       ['Handwriting point', Main.Message, { _tag: 'HandwritingPenMoved', id: 0, points: [{ x: 10, y: '25' }], revision: 0 }],
       ['Handwriting release', Main.Message, { _tag: 'HandwritingPenEnded', id: 0, revision: '0' }],
       ['Handwriting keyboard', Main.Message, { _tag: 'HandwritingKeyboardPressed', key: 42, revision: 0 }],
+      ['Star picture step', Main.Message, { _tag: 'DotShapesChangedPicture', step: 2 }],
+      ['Star mode', Main.Message, { _tag: 'DotShapesSetStars', enabled: 1 }],
       ['Dot Shapes start', Main.Message, { _tag: 'DotShapesContactStarted', id: 0, x: '10', y: 25, dotId: null, revision: 0 }],
       ['Dot Shapes moved', Main.Message, { _tag: 'DotShapesContactMoved', id: 0, x: 10, y: '25', revision: 0 }],
       ['Dot Shapes end', Main.Message, { _tag: 'DotShapesContactEnded', id: 0, x: 10, y: 25, moved: 'yes', revision: 0 }],
@@ -431,17 +437,23 @@ describe('codebase invariants', () => {
       ['MusicBox collection', MusicBox.Message, { _tag: 'MusicBoxSetCollection', value: 'missing' }],
       ['Early Learning unknown room', Main.Message, { _tag: 'ClickedEarlyLearning', room: 'unknown' }],
       ['Early Learning malformed step', Main.Message, { _tag: 'EarlyLearningPicked', room: 'pond', round: 0, step: .5, choice: '1' }],
-      ['Growing Numbers crop', Main.Message, { _tag: 'GrowingNumbersTendCrop', crop: 'unknown' }],
-      ['Growing Numbers planting amount', Main.Message, { _tag: 'GrowingNumbersSetGardenAmount', amount: 4 }],
       ['Storybook selection', Main.Message, { _tag: 'StorybookOpened', book: 'unknown', revision: 0 }],
       ['Storybook turn', Main.Message, { _tag: 'StorybookTurned', direction: 'next', revision: 0.5 }],
       ['Reading Lesson index', Main.Message, { _tag: 'ReadingLessonsSelected', lesson: '1', revision: 0 }],
       ['Phoneme Garden flower', Main.Message, { _tag: 'PhonemeGardenPicked', revision: 0, slot: 1.5 }],
       ['Sound Swap slot', Main.Message, { _tag: 'SoundSwapSwapped', slot: '1', text: 'dot', revision: 0 }],
+      ['Number Bus deck', Main.Message, { _tag: 'NumberBusMoved', revision: 0, group: 2, from: -1, deck: 2, dragged: true }],
+      ['Sound Snacks puppet', Main.Message, { _tag: 'SoundSnacksFed', revision: 1, puppet: .1, snack: 0, tongue: true }],
+      ['Sound Snacks mode', Main.Message, { _tag: 'SoundSnacksChanged', revision: 1, mode: 'letters' }],
       ['Reading Lesson collection', Main.Message, { _tag: 'ReadingLessonsCollectionSelected', collection: 'unknown', revision: 0 }],
       ['Reading Lesson pointing target', Main.Message, { _tag: 'ReadingLessonsPointed', row: 0, word: '1', revision: 0 }],
       ['Reading Lesson outcome', Main.Message, { _tag: 'ReadingLessonsSettled', outcome: 'unknown', revision: 0 }],
+      ['Removed planting mode', Main.Message, { _tag: 'GrowingNumbersSetMode', mode: 'garden' }],
+      ['Removed room', Main.Message, { _tag: 'ClickedEarlyLearning', room: 'workshop' }],
+      ['Growing Numbers sequence', Main.Message, { _tag: 'GrowingNumbersSelectedSequence', index: 1.5 }],
       ['Growing Numbers choice', GrowingNumbers.Message, { _tag: 'GrowingNumbersChooseGrowth', amount: '1' }],
+      ['Workshop shuffle', Main.Message, { _tag: 'ShapeWorkshopShuffled', seed: '30', revision: 1 }],
+      ['Workshop drop', Main.Message, { _tag: 'ShapeWorkshopDroppedPiece', index: .1, revision: 2 }],
       ['Shape Workshop piece', ShapeWorkshop.Message, { _tag: 'ShapeWorkshopTapPiece', index: '0' }],
       ['Main nested FindIt message', Main.Message, { _tag: 'FindItSetEmojiPackEnabled', key: 'space', value: true }],
     ] as const

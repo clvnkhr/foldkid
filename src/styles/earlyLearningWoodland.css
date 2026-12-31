@@ -151,28 +151,6 @@
 .woodland-search-progress span[data-found='false'] svg { opacity: .32; filter: grayscale(1); }
 .woodland-search-progress span[data-found='true'] svg { animation: woodland-bunny-stamp 360ms cubic-bezier(.2,.7,.2,1.4); }
 
-.woodland-chances {
-  position: absolute;
-  z-index: 7;
-  inset: .7rem .7rem auto auto;
-  display: flex;
-  gap: .15rem;
-  padding: .22rem;
-  border-radius: 1rem;
-  background: #324e40e8;
-  color: #ffdb80;
-  pointer-events: none;
-}
-.woodland-chances > span {
-  display: grid;
-  place-items: center;
-  width: 1.55rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #ffffff2e;
-  font-size: 1.04rem;
-}
-.woodland-chances > span[data-spent='true'] { color: #e0dbca; background: #142f25; }
 
 @keyframes woodland-bunny-hide {
   0% { opacity: 0; transform: translate(calc(-50% + var(--woodland-run)), -160%) scale(.66); }

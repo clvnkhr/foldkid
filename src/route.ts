@@ -36,6 +36,8 @@ export const PageEarlyLearning = ts('PageEarlyLearning', { room: EarlyLearningRo
 export const PageStorybook = ts('PageStorybook')
 export const PageReadingLessons = ts('PageReadingLessons')
 export const PageSoundSwap = ts('PageSoundSwap')
+export const PageSoundSnacks = ts('PageSoundSnacks')
+export const PageNumberBus = ts('PageNumberBus')
 
 export const Page = S.Union([
   PageLanding,
@@ -71,5 +73,7 @@ export const Page = S.Union([
   PageStorybook,
   PageReadingLessons,
   PageSoundSwap,
+  PageSoundSnacks,
+  PageNumberBus,
 ])
 export type Page = typeof Page.Type

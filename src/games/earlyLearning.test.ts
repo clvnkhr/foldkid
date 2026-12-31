@@ -26,7 +26,7 @@ describe('early learning rooms', () => {
     expect(activities.sort()).toEqual([...EarlyLearningGame.literals].sort())
   })
 
-  it.each(EarlyLearningRoom.literals.filter(room => room !== 'teddy' && room !== 'workshop'))('opens %s and lets each completed activity be replayed directly', room => {
+  it.each(EarlyLearningRoom.literals.filter(room => room !== 'teddy'))('opens %s and lets each completed activity be replayed directly', room => {
     let model = { ...Main.init()[0], muted: true }
     const apply = (message: Main.Message) => {
       const [next, commands] = Main.update(model, message)
@@ -57,20 +57,6 @@ describe('early learning rooms', () => {
     for (const other of EarlyLearningRoom.literals.filter(id => id !== room)) expect(model.earlyLearning[other].round).toBe(0)
   })
 
-  it('opens the workshop yard and lets a child choose the bridge while keeping their build', () => {
-    const model = { ...Main.init()[0], muted: true }
-    Story.story(Main.update, Story.with(model),
-      Story.message(ClickedEarlyLearning({ room: 'workshop' })),
-      Story.message(Learning.Picked({ room: 'workshop', round: 0, step: 0, choice: 'n0:4' })),
-      Story.message(Learning.Next({ room: 'workshop', round: 0 })),
-      Story.model(next => expect(next.earlyLearning.workshop.game).toBe('towerBuilders')),
-      Story.message(Learning.Switched({ room: 'workshop', round: 0, game: 'bridgeBuilder' })),
-      Story.message(Learning.Switched({ room: 'workshop', round: 1, game: 'towerBuilders' })),
-      Story.model(next => expect(next.earlyLearning.workshop.history.length).toBeGreaterThan(0)),
-      Story.Command.expectNone(),
-    )
-  })
-
   it('accepts two different objects tapped at the same time without counting one twice', () => {
     const room = 'pond'
     const initial = Learning.init()
@@ -91,7 +77,7 @@ describe('early learning rooms', () => {
     )
   })
 
-  it('spends a chance on the wrong lily pad and discards stale room actions', () => {
+  it('gives feedback for the wrong lily pad and discards stale room actions', () => {
     const room = 'pond'
     const payload = { room, round: 0 } as const
     const initial = Learning.init()
