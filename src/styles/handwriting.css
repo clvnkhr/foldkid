@@ -1,66 +1,83 @@
 .handwriting-page {
-  justify-content: flex-start;
-  min-height: 100dvh;
-  padding: calc(4.75rem + env(safe-area-inset-top)) clamp(.6rem, 2vw, 1.5rem) calc(1rem + env(safe-area-inset-bottom));
+  --writing-top: calc(64px + var(--safe-top));
+  --writing-bottom: max(12px, var(--safe-bottom));
+  padding: var(--writing-top) max(8px,env(safe-area-inset-right)) var(--writing-bottom) max(8px,env(safe-area-inset-left));
 }
 .handwriting-card {
-  width: 100%; max-width: 900px; min-width: 0;
-  gap: .5rem; padding: clamp(.8rem, 2.3vw, 1.3rem);
+  width: 100%; max-width: 960px; min-width: 0;
+  height: min(1040px, calc(100dvh - var(--writing-top) - var(--writing-bottom)));
+  display: grid; grid-template-columns: auto minmax(0,1fr);
+  grid-template-areas: "title title" "tools tools" "list list" "pager pager" "target score" "paper paper" "actions actions" "library library";
+  grid-template-rows: auto auto auto auto auto minmax(150px,1fr) auto auto;
+  gap: 0 .5rem; padding: clamp(8px, 2vw, 20px);
+  --writing-gap: clamp(6px, 1dvh, 14px);
   color: var(--text-primary); background: var(--card-bg);
 }
-.handwriting-card .title { margin: 0; }
+.handwriting-card .title { grid-area: title; margin: 0 0 var(--writing-gap) }
 .handwriting-toolbar {
-  width: 100%; display: flex; flex-wrap: wrap; align-items: center;
-  justify-content: space-between; gap: .6rem; min-width: 0;
+  grid-area: tools; display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: center; gap: 4px; min-width: 0; margin-bottom: var(--writing-gap);
 }
 .handwriting-modes, .handwriting-cases {
-  display: flex; flex-wrap: wrap; gap: .2rem; max-width: 100%;
-  padding: .2rem; border-radius: .9rem; background: var(--cell-bg);
+  display: flex; flex: 1 0 auto; gap: 3px; min-width: 0;
+  padding: 3px; border-radius: 1rem; background: var(--cell-bg);
 }
 .handwriting-mode, .handwriting-case {
-  min-height: 44px; padding: .55rem .85rem; border: 2px solid transparent;
-  border-radius: .7rem; color: var(--text-secondary); background: transparent;
+  flex: 1 1 auto; min-height: 44px; min-width: 44px; padding: .1rem .35rem;
+  display: flex; align-items: center; justify-content: center; gap: .35rem;
+  border: 2px solid transparent; border-radius: .8rem;
+  color: var(--text-secondary); background: transparent;
   font: inherit; font-weight: 700; cursor: pointer;
   touch-action: manipulation; overflow-wrap: anywhere;
   transition: background .15s, border-color .15s;
 }
-.handwriting-case { min-width: 52px; letter-spacing: .03em; }
+.handwriting-mode > span:last-child { font-size: .9rem }
+.handwriting-mode > span:first-child { font-size: 1.12rem }
 .handwriting-mode[aria-pressed="true"], .handwriting-case[aria-pressed="true"] {
-  color: var(--text-primary); background: var(--card-bg); border-color: var(--number-color);
-  box-shadow: 0 2px 7px var(--shadow-color);
+  color: #fff; background: #584bcd; box-shadow: 0 2px 4px var(--shadow-color);
 }
 .handwriting-choices {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; width: 100%; min-width: 0;
-  padding: .25rem .15rem .5rem; touch-action: manipulation;
+  grid-area: list;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(3px,1vw,10px);
+  width: 100%; min-width: 0; touch-action: manipulation;
 }
 .handwriting-choice, .handwriting-more {
-  flex: 0 0 auto; min-width: 44px; min-height: 44px;
-  padding: .45rem .65rem; border: 2px solid transparent; border-radius: .8rem;
+  display: grid; place-items: center; flex: 0 1 9%; min-width: 44px; min-height: 44px;
+  padding: .1rem; border: 2px solid transparent; border-radius: .85rem;
   color: var(--text-primary); background: var(--cell-bg);
-  font: inherit; font-size: 1.15rem; font-weight: 800; cursor: pointer;
+  font: inherit; font-size: 1.25rem; font-weight: 800; cursor: pointer;
   touch-action: manipulation;
   transition: background .15s, border-color .15s;
 }
+.handwriting-choice > :empty { display: none }
 .handwriting-choice[aria-pressed="true"] {
-  border-color: var(--number-color); background: var(--card-bg);
-  box-shadow: 0 2px 7px var(--shadow-color);
+  border-color: #d77823; color: #552c0e; background: #ffe497; box-shadow: 0 2px #e99f47;
 }
+.handwriting-more { color: var(--number-color) }
+[data-writing-mode="words"] .handwriting-choice { font-size: 1rem }
+.handwriting-cursive .handwriting-choice { font-size: 1.25rem }
 .handwriting-cursive, .handwriting-cursive .handwriting-choice {
   font-family: "Snell Roundhand", "Segoe Script", "Apple Chancery", cursive;
 }
-.handwriting-more { font-size: 1rem; }
-.handwriting-mode:hover, .handwriting-case:hover, .handwriting-choice:hover, .handwriting-more:hover { background: var(--cell-hover-bg); }
+
+@media (hover: hover) {
+  .handwriting-card button[aria-pressed="false"]:hover, .handwriting-more:hover { background: var(--cell-hover-bg); }
+}
 .handwriting-mode:focus-visible, .handwriting-case:focus-visible,
 .handwriting-choice:focus-visible, .handwriting-more:focus-visible, .handwriting-actions button:focus-visible, .handwriting-board:focus-visible {
   outline: 3px solid var(--text-primary); outline-offset: 3px;
 }
 .handwriting-target {
   display: flex; align-items: center; justify-content: center; gap: .5rem;
-  margin: 0; min-height: 1.2em; font-size: clamp(1.2rem, 3vw, 1.6rem);
+  grid-area: target; padding: .2rem .6rem; min-height: 1.2em; font-size: clamp(1.2rem, 3vw, 1.6rem);
   font-weight: 800; color: var(--text-primary);
 }
+.handwriting-slate {
+  grid-area: paper; align-self: stretch; display: grid; place-items: center;
+  min-width: 0; min-height: 0; container-type: size;
+}
 .handwriting-board {
-  display: block; width: 100%; min-width: 0; height: clamp(260px, 40dvh, 440px);
+  display: block; width: 100%; min-width: 0; height: 100%;
   overflow: hidden; border: 2px solid color-mix(in srgb, var(--text-secondary) 25%, transparent);
   border-radius: 1.2rem; background: var(--card-bg);
   box-shadow: inset 0 2px 12px var(--cell-bg); cursor: crosshair; touch-action: none;
@@ -76,7 +93,7 @@
 }
 .handwriting-midline { stroke-dasharray: 2 3; }
 .handwriting-guide {
-  fill: none; stroke: color-mix(in srgb, var(--text-secondary) 55%, transparent);
+  fill: none; stroke: color-mix(in srgb, var(--text-secondary) 68%, transparent);
   stroke-width: 3.3; stroke-linecap: round; stroke-linejoin: round;
   stroke-dasharray: .1 7; pointer-events: none;
 }
@@ -108,25 +125,64 @@
   pointer-events: none;
 }
 .handwriting-feedback {
-  min-height: 1.5em; max-width: 100%; color: var(--text-secondary);
-  font-size: clamp(1rem, 2.6vw, 1.2rem); font-weight: 700;
+  grid-area: score; justify-self: end; padding: .25rem .45rem;
+  max-width: 100%; color: var(--text-secondary);
+  font-size: clamp(.88rem, 2.6vw, 1.2rem); font-weight: 700;
   overflow-wrap: anywhere;
 }
 .handwriting-actions {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; width: 100%;
+  grid-area: actions; display: flex; justify-content: center; gap: .5rem; width: 100%;
+  margin-top: var(--writing-gap);
 }
 .handwriting-actions button {
-  min-height: 44px; flex: 0 1 auto; max-width: 100%;
-  padding: .6rem 1rem; touch-action: manipulation; overflow-wrap: anywhere;
+  min-height: 44px; flex: 1 1 0; max-width: 96px; display: grid; place-items: center;
+  padding: .4rem; touch-action: manipulation;
 }
+.handwriting-actions .btn-secondary:disabled { opacity: .48 }
+.handwriting-card button svg { pointer-events: none }
 .handwriting-keyboard-hint {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
 }
-@media (max-width: 480px) {
-  .handwriting-toolbar { justify-content: center; }
-  .handwriting-card { gap: .55rem; }
-  .handwriting-actions button { flex: 1 1 5rem; padding-inline: .55rem; }
+@media (max-width: 800px), (orientation: landscape) {
+  .handwriting-mode > span:last-child { display: none }
+  .handwriting-modes { flex-basis: 100% }
+  .handwriting-choice, .handwriting-more { flex: 1 1 0; max-width: 72px }
+}
+@media (max-height: 640px) {
+  .handwriting-card { --writing-gap: 5px; padding: 6px }
+  .handwriting-card .title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+}
+@media (max-width: 365px) {
+  .handwriting-choices {
+    display: grid; grid-template-columns: repeat(3,1fr) auto;
+  }
+  .handwriting-more { grid-area: 1/4/3/5 }
+  .handwriting-choices button { max-width: none }
+}
+@media (orientation: landscape) and (max-height: 910px) {
+  .handwriting-card {
+    max-width: 1140px; grid-template-columns: min(45%,396px) auto minmax(0,1fr);
+    grid-template-areas: "title target score" "tools paper paper" "list paper paper" "pager paper paper" "actions paper paper" "library paper paper";
+    grid-template-rows: auto 1fr auto auto 1fr auto;
+  }
+  .handwriting-toolbar { align-self: end }
+  .handwriting-actions { align-self: start }
+  .handwriting-card .title { margin: 0 }
+  .handwriting-choices { gap: 3px }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .handwriting-page { --writing-top: calc(58px + var(--safe-top)); --writing-bottom: max(6px, var(--safe-bottom)) }
+  .handwriting-card { grid-template-columns: min(52%,356px) auto minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto auto minmax(0,1fr) auto }
+  .handwriting-toolbar, .chinese-handwriting-selectors { grid-row: 1/3 }
+  .handwriting-feedback, .handwriting-target { align-self: center; font-size: .87rem }
+  .handwriting-modes, .handwriting-cases { padding: 0 }
+}
+@media (orientation: landscape) and (max-width: 778px) {
+  .handwriting-choices { display:grid; grid-template-columns:repeat(3,1fr) auto }
+  .handwriting-more { grid-area: 1/4/3/5 }
+  .handwriting-choices button { max-width: none }
+  [data-writing-mode="words"] .handwriting-choice { display: flex; justify-content: center; gap: 3px }
 }
 @media (prefers-reduced-motion: reduce) {
   .handwriting-mode, .handwriting-case, .handwriting-choice, .handwriting-more, .handwriting-board { transition: none; }

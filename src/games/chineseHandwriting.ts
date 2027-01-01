@@ -10,6 +10,7 @@ import { CHINESE_HANDWRITING_CATEGORIES, chineseCategoryLabel, findChineseHandwr
 import { smoothChineseHandwritingPath } from './chineseHandwritingSmoothing'
 import { renderBiangGlyph } from './chineseHandwritingBiangGlyph'
 import { advanceHandwritingStroke, handwritingPath, handwritingResumeDistance, HANDWRITING_TOLERANCE, type HandwritingPoint } from './handwritingPaths'
+import { writingButton } from './handwritingControls'
 import { createHandwritingRuntime } from './handwritingRuntime'
 
 const Point = S.Struct({ x: S.Number, y: S.Number })
@@ -251,14 +252,14 @@ export const view = (model: Model, language: string, _muted: boolean) => {
       ], [glyph(index)])),
     ]),
     ...(choicePageCount(model) > 1 ? [h.div([h.Class('chinese-handwriting-pagination')], [
-      h.button([h.Class('handwriting-choice'), h.Attribute('type', 'button'), h.OnClick(PreviousTargetPage())], [t('handwritingPrevious', language)]),
+      writingButton<Message>(h, 'previous', t('handwritingPrevious', language), PreviousTargetPage(), 'handwriting-choice'),
       h.span([h.Class('chinese-handwriting-page-count'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite'), h.Attribute('aria-atomic', 'true')], [tf('chineseHandwritingChoicePage', language, numbers.format(model.choicePage + 1), numbers.format(choicePageCount(model)))]),
-      h.button([h.Class('handwriting-choice'), h.Attribute('type', 'button'), h.OnClick(NextTargetPage())], [t('handwritingNext', language)]),
+      writingButton<Message>(h, 'next', t('handwritingNext', language), NextTargetPage(), 'handwriting-choice'),
     ])] : []),
     h.div([h.Class('handwriting-target chinese-handwriting-target'), h.Attribute('dir', 'ltr'), h.Attribute('lang', 'zh-CN')], [
       h.span([], model.targetIndex === BIANG_TARGET_INDEX ? [glyph(model.targetIndex)] : [guide.text]), h.span([h.Class('chinese-handwriting-pinyin'), h.Attribute('title', t('chineseHandwritingPinyin', language))], [character.pinyin]),
     ]),
-    h.svg([
+    h.div([h.Class('handwriting-slate')], [h.svg([
       h.Class('handwriting-board chinese-handwriting-board'), h.Key(`chinese-handwriting-board-${model.revision}`), h.ViewBox('0 0 160 160'),
       h.Attribute('preserveAspectRatio', 'xMidYMid meet'), h.Attribute('role', 'application'), h.Attribute('tabindex', '0'), h.Attribute('focusable', 'true'),
       h.Attribute('aria-label', tf('handwritingBoard', language, chineseHandwritingTargetText(model.targetIndex))), h.Attribute('aria-describedby', 'chinese-handwriting-keyboard-hint'),
@@ -286,13 +287,13 @@ export const view = (model: Model, language: string, _muted: boolean) => {
         ] : []),
         ...(model.pen ? [h.circle([h.Class('handwriting-pen'), h.Cx(String(model.pen.point.x)), h.Cy(String(model.pen.point.y)), h.R('3')], [])] : []),
       ]),
-    ]),
+    ])]),
     h.p([h.Class('handwriting-keyboard-hint'), h.Id('chinese-handwriting-keyboard-hint')], [t('handwritingKeyboardHint', language)]),
     h.p([h.Class('handwriting-feedback'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite'), h.Attribute('aria-atomic', 'true')], [isComplete(model)
       ? t('handwritingComplete', language) : tf('handwritingProgress', language, numbers.format(completedStrokes(model)), numbers.format(guide.strokes.length))]),
     h.div([h.Class('handwriting-actions')], [
-      h.button([h.Class('btn btn-secondary'), h.Attribute('type', 'button'), h.OnClick(Restarted())], [t('handwritingAgain', language)]),
-      h.button([h.Class('btn btn-secondary'), h.Attribute('type', 'button'), h.Disabled(group.indices.length < 2), h.OnClick(RandomTarget())], [t('handwritingRandom', language)]),
+      writingButton<Message>(h, 'reset', t('handwritingAgain', language), Restarted()),
+      writingButton<Message>(h, 'shuffle', t('handwritingRandom', language), RandomTarget(), 'btn btn-secondary', group.indices.length < 2),
     ]),
     h.p([h.Class('chinese-handwriting-library')], [tf('chineseHandwritingLibrary', language, numbers.format(CHINESE_HANDWRITING_TARGETS.length))]),
   ])])

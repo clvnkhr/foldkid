@@ -7,6 +7,7 @@ import { normalizeLanguage, t, tf } from '../i18n'
 import { speakNow, type SpeechOptions } from '../speech'
 import { baseComponents, canonicalCharacter, CHARACTER_LAB_COMMON_RADICALS, CHARACTER_LAB_PALETTE, characterColors, characterComponentCount, characterHash, isCharacterLabCharacter, MAX_CHARACTER_LAB_COMPONENTS, mergeGroupCandidates, radicalForms, selectCharacterCombiners, selectCharacterPalette } from './characterLabDomain'
 import { getCharacterLabGlyph } from './characterLabGlyphs'
+import { toyIcon } from './toyStage'
 import { createCharacterLabRuntime } from './characterLabRuntime'
 
 export const MAX_CHARACTER_LAB_PIECES = 120
@@ -230,9 +231,10 @@ const toolbarView = (language: string, available: boolean, hasPieces: boolean): 
     h.h1([h.Class('title')], [t('characterLabTitle', language)]),
     h.div([h.Class('character-lab-actions')], [
       h.button([h.Class('btn btn-primary character-lab-random'), h.Attribute('type', 'button'), h.Attribute('aria-label', randomLabel), h.Disabled(!available), h.OnClick(RequestedRandom())], [
-        h.span([h.AriaHidden(true)], ['🎲']), randomLabel,
+        h.span([h.AriaHidden(true)], ['🎲']), h.span([], [randomLabel]),
       ]),
-      h.button([h.Class('btn btn-secondary'), h.Attribute('type', 'button'), h.Disabled(!hasPieces), h.OnClick(Cleared())], [t('characterLabClear', language)]),
+      h.button([h.Class('btn btn-secondary'), h.Attribute('type', 'button'), h.AriaLabel(t('characterLabClear', language)),
+        h.Title(t('characterLabClear', language)), h.Disabled(!hasPieces), h.OnClick(Cleared())], [toyIcon(h, 'erase')]),
     ]),
   ])
 }
@@ -261,10 +263,12 @@ const paletteView = (language: string, query: string, palettePage: number, combi
     const current = number.format(total === 0 ? 0 : page + 1)
     const count = number.format(total)
     return h.div([h.Class('character-lab-paging'), h.Key('paging')], [
-      h.button([h.Class('character-lab-pager'), h.Attribute('type', 'button'), h.Disabled(total <= 1), h.OnClick(back)], [backLabel]),
+      h.button([h.Class('character-lab-pager'), h.Attribute('type', 'button'), h.Disabled(total <= 1), h.AriaLabel(backLabel),
+        h.Title(backLabel), h.OnClick(back)], [toyIcon(h, 'previous')]),
       h.span([h.Class('character-lab-page-number'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite'),
         h.Attribute('aria-label', tf('characterLabPage', language, current, count)), h.Attribute('dir', 'ltr')], [`${current} / ${count}`]),
-      h.button([h.Class('character-lab-pager'), h.Attribute('type', 'button'), h.Disabled(total <= 1), h.OnClick(more)], [moreLabel]),
+      h.button([h.Class('character-lab-pager'), h.Attribute('type', 'button'), h.Disabled(total <= 1), h.AriaLabel(moreLabel),
+        h.Title(moreLabel), h.OnClick(more)], [toyIcon(h, 'next')]),
     ])
   }
   return h.div([h.Class('character-lab-palette'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('characterLabPalette', language))], [
@@ -279,7 +283,7 @@ const paletteView = (language: string, query: string, palettePage: number, combi
       h.div([h.Class('character-lab-characters')], [
         ...palette.slice(start, start + CHARACTER_LAB_PALETTE_PAGE_SIZE).map(dropButton),
         h.input([h.Class('character-lab-search'), h.Key('character-lab-search'), h.Attribute('type', 'search'), h.Attribute('lang', 'zh-CN'),
-          h.Attribute('aria-label', t('characterLabSearch', language)), h.Placeholder(t('characterLabSearch', language)), h.Value(query),
+          h.Attribute('aria-label', t('characterLabSearch', language)), h.Title(t('characterLabSearch', language)), h.Placeholder('🔎'), h.Value(query),
           h.Attribute('autocomplete', 'off'), h.Attribute('autocapitalize', 'off'), h.Attribute('spellcheck', 'false'), h.OnInput(query => ChangedSearch({ query })),
         ]),
         pageControls(palettePage, palettePages, PreviousPalette(), NextPalette(), t('characterLabPrevious', language), t('characterLabMore', language)),

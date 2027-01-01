@@ -10,6 +10,7 @@ import {
   HANDWRITING_LETTERS, HANDWRITING_WORDS, HANDWRITING_NUMBERS, HANDWRITING_TOLERANCE,
   advanceHandwritingStroke, handwritingGuide, handwritingPath, handwritingResumeDistance, type HandwritingPoint, type HandwritingStroke,
 } from './handwritingPaths'
+import { writingButton } from './handwritingControls'
 import { createHandwritingRuntime } from './handwritingRuntime'
 
 export const Mode = S.Literals(['letters', 'words', 'numbers'])
@@ -286,13 +287,31 @@ export const view = (model: Model, language: string) => {
   const modeLabel = model.mode === 'letters' ? 'handwritingLetters' : model.mode === 'words' ? 'handwritingWords' : 'handwritingNumbers'
   const choices = model.mode === 'letters' ? HANDWRITING_LETTERS.map(letter => ({ text: model.letterCase === 'upper' ? letter.toUpperCase() : letter, emoji: '' }))
     : model.mode === 'words' ? HANDWRITING_WORDS : HANDWRITING_NUMBERS.map(text => ({ text, emoji: '' }))
-  return h.div([h.Class('page handwriting-page'), h.Attribute('data-multitouch-scroll', 'true')], [h.div([h.Class('card handwriting-card')], [
+  return h.div([h.Class('page handwriting-page'), h.Attribute('data-multitouch-scroll', 'true')], [h.div([h.Class('card handwriting-card'), h.Attribute('data-writing-mode', model.mode)], [
     h.h1([h.Class('title')], [t('handwritingTitle', language)]),
     h.div([h.Class('handwriting-toolbar')], [
       h.div([h.Class('handwriting-modes'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('handwritingTitle', language))],
-        (['letters', 'words', 'numbers'] as const).map(mode => h.button([h.Class('handwriting-mode'), h.Attribute('type', 'button'), h.Attribute('aria-pressed', String(model.mode === mode)), h.OnClick(SetMode({ mode }))], [t(mode === 'letters' ? 'handwritingLetters' : mode === 'words' ? 'handwritingWords' : 'handwritingNumbers', language)]))),
-      ...(model.mode !== 'numbers' ? [h.div([h.Class('handwriting-cases'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('handwritingStyle', language))],
-        (['print', 'cursive'] as const).map(style => h.button([h.Class('handwriting-mode'), h.Attribute('type', 'button'), h.Attribute('aria-pressed', String(model.style === style)), h.OnClick(SetStyle({ style }))], [t(style === 'print' ? 'handwritingPrint' : 'handwritingCursive', language)])))] : []),
+        (['letters', 'words', 'numbers'] as const).map(mode => {
+          const label = t(mode === 'letters' ? 'handwritingLetters' : mode === 'words' ? 'handwritingWords' : 'handwritingNumbers', language)
+          const example = mode === 'letters' ? handwritingGuide('letters', 'upper', 0).text + handwritingGuide('letters', 'lower', 0).text : mode === 'words'
+            ? [HANDWRITING_WORDS[0].emoji, HANDWRITING_WORDS[0].text].join(' ') : numbers.format(123)
+          return h.button([
+            h.Class('handwriting-mode'), h.Type('button'), h.AriaPressed(String(model.mode === mode)),
+            h.AriaLabel(label), h.Title(label), h.OnClick(SetMode({ mode })),
+          ], [h.span([h.AriaHidden(true), h.Attribute('dir', 'ltr')], [example]), h.span([], [label])])
+        })),
+      ...(model.mode !== 'numbers' ? [h.div([h.Class('handwriting-cases'), h.Role('group'), h.AriaLabel(t('handwritingStyle', language))],
+        (['print', 'cursive'] as const).map(style => {
+          const label = t(style === 'print' ? 'handwritingPrint' : 'handwritingCursive', language)
+          const sample = handwritingGuide('letters', 'lower', 0, style)
+          return h.button([h.Class('handwriting-mode'), h.Type('button'), h.AriaPressed(String(model.style === style)),
+            h.AriaLabel(label), h.Title(label), h.OnClick(SetStyle({ style })),
+          ], [h.svg([
+            h.ViewBox('0 45 100 100'), h.Width('34'), h.Height('34'), h.Fill('none'), h.Stroke('currentColor'),
+            h.StrokeWidth('8'), h.StrokeLinecap('round'), h.Attribute('stroke-linejoin', 'round'),
+            h.AriaHidden(true), h.Attribute('focusable', 'false'),
+          ], sample.strokes.map(points => h.path([h.D(handwritingPath(points))], []))), h.span([], [label])])
+        }))] : []),
       ...(model.mode === 'letters' ? [h.div([h.Class('handwriting-cases'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('handwritingLetters', language))],
         (['upper', 'lower'] as const).map(letterCase => h.button([h.Class('handwriting-case'), h.Attribute('type', 'button'), h.Attribute('aria-pressed', String(model.letterCase === letterCase)), h.Attribute('aria-label', t(letterCase === 'upper' ? 'handwritingUppercaseLabel' : 'handwritingLowercaseLabel', language)), h.OnClick(SetCase({ letterCase }))], [t(letterCase === 'upper' ? 'handwritingUppercase' : 'handwritingLowercase', language)])))] : []),
     ]),
@@ -302,9 +321,9 @@ export const view = (model: Model, language: string) => {
         return h.button([
           h.Class('handwriting-choice'), h.Key(`${model.mode}-${targetIndex}`), h.Attribute('type', 'button'), h.Attribute('aria-pressed', String(index === targetIndex)), h.OnClick(SelectedTarget({ index: targetIndex })),
         ], [h.span([h.AriaHidden(true)], [target.emoji]), h.span([h.Attribute('dir', 'ltr')], [target.text])])
-      }), h.button([h.Class('handwriting-more'), h.Key('handwriting-more'), h.Attribute('type', 'button'), h.OnClick(NextTargetPage())], [t('handwritingMore', language)])]),
+      }), writingButton<Message>(h, 'skip', t('handwritingMore', language), NextTargetPage(), 'handwriting-more')]),
     h.div([h.Class(cursive ? 'handwriting-target handwriting-cursive' : 'handwriting-target'), h.Attribute('dir', 'ltr')], [h.span([h.AriaHidden(true)], [guide.emoji]), guide.text]),
-    h.svg([
+    h.div([h.Class('handwriting-slate')], [h.svg([
       h.Class('handwriting-board'), h.Key(`handwriting-board-${model.revision}`), h.ViewBox(`0 0 ${guide.width} ${guide.height}`),
       h.Attribute('preserveAspectRatio', 'xMidYMid meet'), h.Attribute('role', 'application'), h.Attribute('tabindex', '0'), h.Attribute('focusable', 'true'),
       h.Attribute('aria-label', tf('handwritingBoard', language, guide.text)), h.Attribute('aria-describedby', 'handwriting-keyboard-hint'),
@@ -345,15 +364,15 @@ export const view = (model: Model, language: string) => {
         }),
         ...(model.pen ? [h.circle([h.Class('handwriting-pen'), h.Cx(String(model.pen.point.x)), h.Cy(String(model.pen.point.y)), h.R('3')], [])] : []),
       ]),
-    ]),
+    ])]),
     h.p([h.Class('handwriting-keyboard-hint'), h.Id('handwriting-keyboard-hint')], [t('handwritingKeyboardHint', language)]),
     h.p([h.Class('handwriting-feedback'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite'), h.Attribute('aria-atomic', 'true')], [complete
       ? t('handwritingComplete', language) : tf('handwritingProgress', language, numbers.format(completedStrokes(model)), numbers.format(guide.strokes.length))]),
     h.div([h.Class('handwriting-actions')], [
-      h.button([h.Class('btn btn-secondary'), h.Attribute('type', 'button'), h.OnClick(PreviousTarget())], [t('handwritingPrevious', language)]),
-      h.button([h.Class('btn btn-secondary'), h.Attribute('type', 'button'), h.OnClick(Restarted())], [t('handwritingAgain', language)]),
-      h.button([h.Class('btn btn-secondary'), h.Attribute('type', 'button'), h.OnClick(RandomTarget())], [t('handwritingRandom', language)]),
-      h.button([h.Class('btn btn-primary'), h.Attribute('type', 'button'), h.OnClick(NextTarget())], [t('handwritingNext', language)]),
+      writingButton<Message>(h, 'previous', t('handwritingPrevious', language), PreviousTarget()),
+      writingButton<Message>(h, 'reset', t('handwritingAgain', language), Restarted()),
+      writingButton<Message>(h, 'shuffle', t('handwritingRandom', language), RandomTarget()),
+      writingButton<Message>(h, 'next', t('handwritingNext', language), NextTarget(), 'btn btn-primary'),
     ]),
   ])])
 }

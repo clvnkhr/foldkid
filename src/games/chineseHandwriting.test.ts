@@ -640,6 +640,8 @@ describe('Chinese handwriting accessible controls', () => {
       Scene.expect(Scene.role('application', { name: tf('handwritingBoard', 'en', '一') })).toHaveAttr('tabindex', '0'),
       Scene.expect(Scene.selector('.chinese-handwriting-board')).toHaveAccessibleDescription(t('handwritingKeyboardHint', 'en')),
       Scene.expect(Scene.selector('.chinese-handwriting-board')).toHaveAttr('viewBox', '0 0 160 160'),
+      Scene.expectAll(Scene.all.selector('.handwriting-actions button[aria-label] svg[aria-hidden="true"]')).toHaveCount(2),
+      Scene.expect(Scene.selector('.handwriting-slate .chinese-handwriting-board')).toBeVisible(),
       Scene.expect(Scene.selector('.chinese-handwriting-page')).toHaveAttr('data-multitouch-scroll', 'true'),
       Scene.expect(Scene.selector('.chinese-handwriting-target')).toHaveAttr('lang', 'zh-CN'),
       Scene.expectAll(Scene.all.selector('.handwriting-start')).toHaveCount(1),
