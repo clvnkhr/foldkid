@@ -1,7 +1,7 @@
 .early-teddy-care {
-  --care-bear-width: min(63%, 19rem, 35svh);
+  --care-bear-width: min(71%, 25rem,calc(var(--early-height)*.535));
   --care-ink: #604451;
-  height: clamp(20rem, 61svh, 32rem);
+  height: var(--early-height);
   background:
     radial-gradient(ellipse at 48% 37%, #fff4dc, transparent 60%),
     repeating-linear-gradient(90deg, #efaf9424 0 .35rem, transparent .35rem 2.75rem), #f5d8b7;
@@ -81,7 +81,7 @@
 }
 .early-teddy-care[data-care-room='sleep'] .early-teddy-care-bear {
   bottom: 10%;
-  width: min(var(--care-bear-width), 18rem);
+  width: min(var(--care-bear-width),22rem);
   rotate: -7deg;
 }
 .early-teddy-care[data-asleep='true'] .early-teddy-care-bear { animation: early-teddy-care-sleep 4s ease-in-out infinite; }
@@ -176,7 +176,7 @@
   z-index: 5;
   inset: auto 50% 9% auto;
   transform: translateX(50%);
-  width: min(76%, 22rem);
+  width:min(76%,29rem);
   height: 19%;
   display: flex;
   align-items: center;
@@ -189,9 +189,9 @@
 }
 .early-teddy-stage button.early-teddy-care-food, .early-teddy-care-empty {
   width: 27%;
-  max-width: 5.1rem;
-  min-width: 0;
-  min-height: 0;
+  max-width:min(6.8rem,calc(var(--early-height)*.185));
+  min-width: 44px;
+  min-height: 44px;
   aspect-ratio: 1;
 }
 .early-teddy-stage .early-teddy-care-food { cursor: grab; }

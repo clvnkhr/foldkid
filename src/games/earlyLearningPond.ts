@@ -151,7 +151,8 @@ export const pondStage = (props: EarlyLearningStageProps) => {
         ]
       }
       case 'lilyPadNumbers': {
-        const dock = [11, 86] as const
+        // Leave the lower-left lily pad clear of the frog on short boards.
+        const dock = [33, 93] as const
         const visited = pondPlaced(history)
         const route = [dock, ...visited.map(id => lilyPath[trial.choices.findIndex(choice => choice.id === id)]!)]
         const [frogX, frogY] = route.at(-1)!

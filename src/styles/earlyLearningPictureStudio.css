@@ -9,7 +9,7 @@
   overflow: hidden;
   display: grid;
   place-items: center;
-  min-height: clamp(16rem, 42dvh, 24rem);
+  min-height: var(--early-height);
   padding: clamp(.48rem, 2.5vw, 1.25rem);
   border: 1px solid var(--studio-edge);
   border-radius: clamp(1rem, 4vw, 1.65rem);
@@ -35,7 +35,7 @@
 
 .picture-studio-disks {
   z-index: 1;
-  width: min(100%, 32rem);
+  width: min(100%, 44rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   justify-items: center;
@@ -47,7 +47,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: min(100%, 10.75rem);
+  width: min(100%,16rem,calc(var(--early-height)*.63));
   aspect-ratio: 1;
   border: .2rem solid var(--studio-paper);
   border-radius: 50%;
@@ -141,7 +141,7 @@
   display: flex;
   width: min(100%, 38rem);
   gap: clamp(.3rem, 3vw, 1.1rem);
-  margin-top: 2rem;
+  margin-top:min(2rem,6dvh);
 }
 
 .dark .picture-studio[data-studio='halves'] {
@@ -154,7 +154,7 @@
   position: relative;
   flex: 1 1 0;
   min-width: 0;
-  height: clamp(5.1rem, 21dvh, 10.8rem);
+  height:clamp(5rem,calc(var(--early-height)*.38),16rem);
   border: .28rem solid #fef0ca;
   border-radius: clamp(1rem, 4vmin, 1.7rem);
   background:
@@ -200,7 +200,7 @@ button.picture-studio-mat { cursor: pointer; }
   position: relative;
   display: grid;
   place-items: center;
-  width: clamp(3.25rem, 17vw, 6.8rem);
+  width:clamp(3rem,min(22vw,calc(var(--early-height)*.34)),8.8rem);
   aspect-ratio: 1.02;
   padding: 0;
   border: 1px solid #e2c197;
@@ -237,4 +237,11 @@ button.picture-studio-mat { cursor: pointer; }
   .picture-studio-needle, .picture-studio-mat::after { transition: none; }
   .picture-studio-mat[data-fitted='true'] .picture-studio-fruit-right,
   .picture-studio-piece[data-retry='true'] .picture-studio-cutout { animation: none; }
+}
+
+@media(orientation:landscape) and (max-height:530px) {
+  .picture-studio[data-studio='halves'] { padding:.45rem; gap:.1rem }
+  .picture-studio-mats { margin-top:0 }
+  .picture-studio-disks { width:min(86%,calc(var(--early-height)*1.54)) }
+  .picture-studio-linked { margin-top:.15rem }
 }

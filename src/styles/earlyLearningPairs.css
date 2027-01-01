@@ -6,11 +6,11 @@
   position: relative;
   display: grid;
   grid-template-rows: 1fr auto;
-  min-height: clamp(17rem, 53dvh, 28rem);
+  min-height: var(--early-height);
   isolation: isolate;
   overflow: hidden;
   border-radius: inherit;
-  padding: clamp(3.2rem, 16vw, 5rem) 6% 7%;
+  padding:clamp(2.5rem,12vmin,5rem) 4% 6%;
   background: radial-gradient(ellipse at 50% 40%, #fff4e3b8, transparent 72%),
     repeating-linear-gradient(90deg, #fff6e44a 0 3rem, transparent 3rem 6rem), var(--parade-cloth);
 }
@@ -57,14 +57,14 @@
 .early-parade-piece, .early-parade-empty, .early-parade-option {
   display: inline-grid;
   place-items: center;
-  width: clamp(3.05rem, 15vw, 4.5rem);
+  width:clamp(44px,min(23vw,calc(var(--early-height)*.185)),8.25rem);
   aspect-ratio: 1;
   border: 2px solid #b6857a;
   border-radius: 38% 33% 32% 37%;
   background: linear-gradient(145deg, #fffef5 8%, transparent 72%), var(--parade-tile);
   color: #5e3a61;
   box-shadow: inset 0 -.28rem #b85e6c26, 0 .24rem #ad737a, 0 .4rem .65rem #69405137;
-  font-size: clamp(1.6rem, 7vw, 2.7rem);
+  font-size:clamp(1.6rem,min(11vw,calc(var(--early-height)*.10)),4.2rem);
 }
 .early-parade-empty {
   border: 2px dashed #fff1ce;
@@ -95,7 +95,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(.68rem, 4vw, 1.35rem);
+  gap:clamp(.4rem,2.4vw,1.3rem);
   margin-top: .9rem;
   padding: clamp(.7rem, 2.8vw, 1.15rem);
   border-radius: .9rem .9rem 1.1rem 1.1rem;
@@ -125,7 +125,7 @@
   place-items: center;
   align-self: center;
   justify-self: center;
-  width: clamp(5rem, 26vw, 8rem);
+  width:clamp(5rem,min(39vw,calc(var(--early-height)*.42)),13rem);
   aspect-ratio: 1;
   padding: 0;
   border: 2px solid #714f86;
@@ -170,4 +170,15 @@
 @media (prefers-reduced-motion: reduce) {
   .early-parade-pair[data-matched='true'] :is(.early-parade-piece:last-child,.early-parade-link),
   .early-parade-ride .early-parade-piece, .early-parade[data-won='true'] .early-parade-balloon { animation: none; }
+}
+
+@media(orientation:landscape) and (max-height:815px) {
+  .early-parade { grid-template:1fr / minmax(0,1fr) 26%; padding:.5rem 3% }
+  .early-parade-bunting { top:4% }
+  .early-parade-bunting i { height:6dvh }
+  .early-parade-pair { padding: .3rem }
+  .early-parade-tray { flex-direction:column; justify-content:space-evenly; margin:0; padding:.4rem; gap:.4rem }
+  .early-parade-option { width:clamp(44px,16dvh,5rem) }
+  .early-parade-rows { gap:.5rem }
+  .early-parade-sky { inset:4% auto auto 53% }
 }

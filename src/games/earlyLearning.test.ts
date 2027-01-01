@@ -135,6 +135,7 @@ describe('early learning rooms', () => {
       Scene.with(Learning.init()),
       Scene.expect(Scene.role('group', { name: t(earlyLearningCatalogue.puzzleHalves.title) })).toHaveAttr('data-early-feedback', 'studio-0'),
       Scene.Mount.resolve({ name: 'earlyLearningDrag' }, Learning.SoundPlayed()),
+      Scene.expect(Scene.selector('link')).toHaveAttr('rel', 'stylesheet'),
       Scene.click(spin),
       Scene.expect(Scene.role('group', { name: t(earlyLearningCatalogue.spinToMatch.title) })).toHaveAttr('data-early-feedback', 'studio-1'),
       Scene.Mount.resolve({ name: 'earlyLearningTurntable' }, Learning.SoundPlayed()),

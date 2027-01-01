@@ -30,7 +30,11 @@ const styles = readStylesheet(stylesEntryPath)
 const stylesEntry = readFileSync(stylesEntryPath, 'utf8')
 // Each full-screen scene links its own Vite stylesheet for exactly the
 // lifetime of the page. Include it in both the selector and loaded-page caps.
-const sceneSheets = ['numberBus.css', 'soundSnacks.css', 'rps.css', 'growingNumbers.css', 'shapeWorkshop.css', 'dotShapes.css']
+const sceneSheets = [
+  'numberBus.css', 'soundSnacks.css', 'rps.css', 'growingNumbers.css', 'shapeWorkshop.css', 'dotShapes.css',
+  'earlyLearningPondRoom.css', 'earlyLearningWoodland.css', 'earlyLearningTeddyRoom.css',
+  'earlyLearningPictureStudio.css', 'earlyLearningPairs.css',
+]
 const sceneStyles = sceneSheets.map(file => readStylesheet(join(srcDir, 'styles', file)))
 const everyStyle = [styles, ...sceneStyles].join('\n')
 
@@ -599,13 +603,22 @@ describe('styles.css invariants', () => {
   })
 
   it('keeps each stylesheet within its domain budget', () => {
-    const importedFiles = [...stylesEntry.matchAll(/@import\s+['"].\/styles\/(.+?)['"];/g)].map(m => m[1]!)
-    for (const filePath of [...importedFiles, ...sceneSheets]) {
+    // Check dependencies of scene entry points and diagnostics as well as direct imports.
+    for (const filePath of readdirSync(join(srcDir, 'styles')).filter(file => file.endsWith('.css'))) {
       const css = readFileSync(join(srcDir, 'styles', filePath), 'utf8')
       const budget = NON_GAME_BUDGETS[`styles/${filePath}`] ?? PER_GAME_BUDGET
       expect(css.split('\n').length, `${filePath} lines`).toBeLessThanOrEqual(budget.lines)
       expect(Buffer.byteLength(css, 'utf8'), `${filePath} bytes`).toBeLessThanOrEqual(budget.bytes)
       expect(gzipSync(css).length, `${filePath} gzip bytes`).toBeLessThanOrEqual(budget.gzip)
+    }
+  })
+
+  it('budgets every linked scene and keeps room artwork out of the initial sheet', () => {
+    const linked = [...appSource.matchAll(/styles\/([\w-]+\.css)\?url/g)].map(match => match[1])
+    expect([...new Set(linked)].sort()).toEqual([...sceneSheets].sort())
+    for (const selector of ['.early-pond', '.early-teddy', '.picture-studio']) {
+      expect(styles).not.toContain(selector)
+      expect(everyStyle).toContain(selector)
     }
   })
 

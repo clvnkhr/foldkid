@@ -12,7 +12,7 @@
   isolation: isolate;
   display: grid;
   align-items: end;
-  min-height: clamp(16rem, 42dvh, 24rem);
+  min-height: var(--early-height);
   overflow: hidden;
   border: 1px solid var(--woodland-edge);
   border-radius: clamp(1rem, 4vw, 1.65rem);
@@ -85,7 +85,7 @@
   z-index: var(--woodland-layer);
   left: var(--woodland-x);
   top: var(--woodland-y);
-  width: clamp(3.65rem, 24%, 8rem);
+  width:clamp(44px,min(24%,calc(var(--early-height)*.32)),10.5rem);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   background: transparent;
@@ -202,7 +202,7 @@
 .woodland-habitat {
   --habitat-low: #6e9779;
   --habitat-high: #b9df9d;
-  width: min(100%, 8.8rem);
+  width: min(100%,11rem);
   min-height: clamp(4.2rem, 17vmin, 6.4rem);
   align-self: end;
   justify-self: center;
@@ -217,7 +217,7 @@
 .woodland-habitat[data-habitat='nest'], .woodland-habitat[data-habitat='desert'] { --habitat-low: #dba96e; --habitat-high: #ffe4a9; }
 .woodland-habitat[data-habitat='web'] { --habitat-low: #456c81; --habitat-high: #7893a5; }
 .woodland-habitat[data-habitat='ice'] { --habitat-low: #9bbdd9; --habitat-high: #e1f7ef; }
-.woodland-habitat > span:first-child { display: block; width: min(85%, 6rem); aspect-ratio: 1; }
+.woodland-habitat > span:first-child { display: block; width: min(85%,8rem); aspect-ratio: 1; }
 .woodland-habitat[data-retry='true'] > span:first-child { animation: woodland-rustle 330ms ease-in-out; }
 .woodland-habitat[aria-pressed='true'] { outline: 3px solid #fff1b9; outline-offset: 2px; }
 :is(.woodland-habitat, .woodland-roaming-animal)[data-ready='true'] { outline: 2px dashed #fff1b9; outline-offset: 2px; }
@@ -244,7 +244,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  height: clamp(18rem, 51dvh, 27rem);
+  height: var(--early-height);
   border-radius: inherit;
   background: #172941;
   --woodland-sky: #263449;
@@ -290,7 +290,7 @@
   position: absolute;
   inset: var(--animal-y) auto auto var(--animal-x);
   transform: translate(-50%, -50%);
-  width: clamp(3.5rem, 19vw, 6rem);
+  width: clamp(3rem,min(19vw,24dvh),7.5rem);
   aspect-ratio: 1;
   border-radius: 50%;
   background: transparent;
@@ -332,4 +332,10 @@
   .woodland-night-animal:is([data-retry='true'], [data-found='true']) > span:first-child,
   .woodland-bunny, .woodland-bunny[data-hopping='true'],
   .woodland-search-progress span[data-found='true'] svg { animation: none; }
+}
+
+@media(orientation:landscape) and (max-height:500px) {
+  .woodland-habitat > span:first-child { width: min(80%,18dvh) }
+  .woodland-habitat { padding:.1rem; min-height:48px }
+  .woodland-habitats { padding-bottom:.42rem }
 }

@@ -7,11 +7,11 @@
   display: grid;
   place-items: center;
   width: 100%;
-  min-height: clamp(16.5rem, 52dvh, 25rem);
+  min-height: var(--early-height);
   overflow: hidden;
   color: var(--pond-ink);
   border-radius: clamp(1.1rem, 4vw, 1.8rem);
-  font-family: system-ui, sans-serif;
+  font-size:clamp(1rem,3.8vmin,1.45rem);
 }
 
 .early-pond button { cursor: pointer; border: 0; color: inherit; font: inherit; }
@@ -80,7 +80,7 @@
   translate: -50% -50%;
 }
 .early-pond-firefly {
-  width: clamp(2.95rem, 13%, 4.25rem);
+  width: clamp(3rem, 14%, 5.3rem);
   aspect-ratio: 1;
   display: grid;
   place-items: center;
@@ -89,8 +89,8 @@
   animation: early-pond-drift 3s var(--pond-fly-delay) ease-in-out infinite;
 }
 .early-pond-firefly-light {
-  width: 55%;
-  height: 50%;
+  width: 67%;
+  height: 62%;
   rotate: 20deg;
   background:
     radial-gradient(ellipse at 55% 64%, #ffe691 0 22%, transparent 25%),
@@ -107,7 +107,7 @@
   left: 50%;
   translate: -50% 0;
   transform: translate(var(--pond-lantern-x, 0px), var(--pond-lantern-y, 0px));
-  width: clamp(3.9rem, 14%, 5.5rem);
+  width: clamp(4rem,17%,7rem);
   aspect-ratio: 1.12;
   border-radius: 42% 42% 24% 24%;
   border: 3px solid #96aca6;
@@ -159,8 +159,8 @@
 .dark .early-pond[data-pond-scene='snackPlates'] { background-color: #a0666e; }
 .early-pond-basket {
   position: relative;
-  width: min(14rem, 100%);
-  height: clamp(3.4rem, 14dvh, 5.2rem);
+  width:min(82%,26rem);
+  height:clamp(3.4rem,calc(var(--early-height)*.2),7rem);
   display: flex;
   justify-content: center;
   align-items: start;
@@ -181,7 +181,6 @@
   width: min(100%, 34rem);
   justify-content: center;
   align-items: center;
-  flex-wrap: wrap;
   gap: clamp(.42rem, 2vw, 1rem);
 }
 .early-pond .early-pond-plate {
@@ -194,7 +193,7 @@
   background: radial-gradient(circle, #fffbf2 45%, #dcbfbc 48%, #f6e4dd 52% 61%, #ba666d 62%, #fbf0e0 65%);
   box-shadow: 0 .32rem 0 #c4928c, 0 .65rem .65rem #71384640;
 }
-.early-pond-setting { display: grid; justify-items: center; width: clamp(3.6rem, 18%, 6.65rem); }
+.early-pond-setting { display: grid; justify-items: center; flex:1; max-width:min(39%,calc(var(--early-height)*.31)); min-width:0; }
 .early-pond .early-pond-undo-berry { min-width: 2.75rem; min-height: 2.75rem; background: transparent; font-weight: 850; }
 .early-pond-undo-berry:disabled { visibility: hidden; }
 .early-pond-extra { position: absolute; font-size: .95rem; padding: .12rem .25rem; border-radius: 1rem; background: #fff5db; }
@@ -203,11 +202,11 @@
 .early-pond-strawberry {
   display: grid;
   place-items: center;
-  width: clamp(2.1rem, 16%, 3.2rem);
+  width: min(21%,5.1rem);
   aspect-ratio: 1;
   rotate: -12deg;
 }
-.early-pond-strawberry svg { width: 75%; pointer-events: none; }
+.early-pond-strawberry svg { width: 95%; pointer-events: none; }
 .early-pond-plate .early-pond-strawberry { width: 28%; animation: early-pond-bloom .34s ease-out; }
 
 .early-pond[data-pond-scene='fillFrame'] {
@@ -221,7 +220,7 @@
   background: radial-gradient(ellipse at 62% 10%, #ad6d37, transparent 65%), #50372e;
 }
 .early-pond .early-pond-cell {
-  width: clamp(3.5rem, 23%, 5.8rem);
+  width: clamp(44px,min(23%,calc(var(--early-height)*.239)),10rem);
   aspect-ratio: 1.05;
   display: grid;
   place-items: center;
@@ -242,7 +241,7 @@
 .early-pond-cell:focus-visible span { filter: brightness(1.4); }
 .early-pond-bee {
   z-index: 3;
-  width: clamp(2.75rem, 12%, 4.4rem);
+  width:clamp(3.25rem,15%,5.65rem);
   transition: left .46s ease-out, top .46s ease-out;
 }
 .early-pond :is(.early-pond-bee,.early-pond-frog) { padding: 0; background: none; cursor: grab; }
@@ -257,7 +256,7 @@
 .dark .early-pond[data-pond-scene='lilyPadNumbers'] { background-color: #214c66; }
 .early-pond[data-pond-scene='lilyPadNumbers'] .early-pond-reeds { color: #316c64; }
 .early-pond .early-pond-pad {
-  width: clamp(2.9rem, 17%, 6.1rem);
+  width:clamp(3rem,min(19%,calc(var(--early-height)*.245)),7.9rem);
   aspect-ratio: 1.12;
   display: grid;
   place-items: center;
@@ -276,7 +275,8 @@
 .early-pond-frog {
   z-index: 2;
   translate: -50% -105%;
-  width: clamp(2.75rem, 10%, 4.15rem);
+  top:max(var(--pond-y),min(11vw,77px),50px);
+  width:clamp(3.5rem,12%,5.5rem);
   transition: left .36s ease-in-out, top .36s ease-in-out;
 }
 .early-pond-trace { position: absolute; inset: 0; width: 100%; height: 100%; color: #fdf1b37c; pointer-events: none; }
@@ -303,4 +303,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .early-pond *, .early-pond *::before, .early-pond *::after { animation: none !important; transition: none !important; }
+}
+
+@media(orientation:landscape) and (max-height:500px) {
+  .early-pond[data-pond-scene=snackPlates] { gap:.45rem; padding:.35rem }
+  .early-pond-basket { width:min(56%,19rem) }
+  .early-pond-strawberry { width:min(20%,3rem) }
 }

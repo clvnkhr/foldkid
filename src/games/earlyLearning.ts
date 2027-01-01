@@ -5,6 +5,11 @@ import { m } from 'foldkit/message'
 import { chime } from '../audio'
 import { normalizeLanguage, t, tf } from '../i18n'
 import { speakNow, type SpeechOptions } from '../speech'
+import pond from '../styles/earlyLearningPondRoom.css?url'
+import woodland from '../styles/earlyLearningWoodland.css?url'
+import teddy from '../styles/earlyLearningTeddyRoom.css?url'
+import studio from '../styles/earlyLearningPictureStudio.css?url'
+import pairs from '../styles/earlyLearningPairs.css?url'
 import { EarlyLearningGame, EarlyLearningRoom, earlyLearningCatalogue, earlyLearningRooms } from './earlyLearningCatalogue'
 import { discoveryTrials } from './earlyLearningDiscovery'
 import { learningDrag } from './earlyLearningDrag'
@@ -19,6 +24,10 @@ import { pairsStage } from './earlyLearningPairs'
 import { emojiName } from './findit'
 import type { EarlyLearningStageProps } from './earlyLearningStage'
 import type { LearningPicture, LearningTrial } from './earlyLearningTypes'
+
+// Each room owns one stylesheet across all of its activities. Vite includes
+// the linked styles in the same offline installation as the shared shell.
+const roomStyles = { pond, woodland, teddy, studio, pairs } satisfies Record<EarlyLearningRoom, string>
 
 const trials = { ...discoveryTrials, ...moreTrials, ...pondTrials, ...teddyPlayTrials }
 export const trialFor = (game: EarlyLearningGame, turn: number): LearningTrial => trials[game](turn, turn)
@@ -175,9 +184,10 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
     pick: (choice, currentStep = step) => Picked({ ...payload, step: currentStep, choice }), ready: Ready(payload),
   }
   return h.div([h.Class('page early-learning-page'), h.Key(room), h.Attribute('data-early-room', room)], [
+    h.link([h.Rel('stylesheet'), h.Href(roomStyles[room])]),
     h.div([h.Class('early-learning-room')], [
       h.header([h.Class('early-learning-header')], [
-        h.h1([], [t(roomInfo.title, language)]),
+        h.h1([], [t(earlyLearningCatalogue[game].title, language)]),
       ]),
       h.p([h.Class('early-learning-accessible'), h.Id('early-learning-instruction')], [promptFor(trial, preview, language)]),
       h.div([
@@ -206,6 +216,7 @@ export const view = (model: Model, room: EarlyLearningRoom, language: string, mu
         roomInfo.games.map(variant => h.button([
           h.Class('early-learning-activity'), h.Key(variant), h.Type('button'),
           h.AriaLabel(t(earlyLearningCatalogue[variant].title, language)), h.AriaPressed(String(variant === game)),
+          h.Title(t(earlyLearningCatalogue[variant].title, language)),
           h.Attribute('data-multitouch-revision', `${room}-${round}`), h.OnClick(Switched({ ...payload, game: variant })),
         ], [h.span([h.AriaHidden(true)], [earlyLearningCatalogue[variant].emoji])]))),
       h.p([h.Class('early-learning-accessible'), h.Role('status'), h.AriaLive('polite')], [
