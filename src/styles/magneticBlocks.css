@@ -1,7 +1,7 @@
 .magnetic-blocks-page {
   justify-content: flex-start;
   min-height: 100dvh;
-  padding: calc(4.25rem + var(--safe-top)) .25rem max(.25rem, var(--safe-bottom));
+  padding: calc(4.25rem + var(--safe-top)) max(.25rem,env(safe-area-inset-right)) max(.25rem, var(--safe-bottom)) max(.25rem,env(safe-area-inset-left));
 }
 
 .magnetic-blocks-card {
@@ -20,7 +20,7 @@
   justify-content: space-between;
   gap: clamp(4px, 1vmin, 12px);
   width: 100%;
-  padding: 0 0 clamp(4px, 0.8vmin, 8px);
+  padding: .18rem .3rem .6rem;
 }
 
 .magnetic-blocks-heading .title {
@@ -51,7 +51,11 @@
 .magnetic-blocks-actions > .btn:disabled { opacity: .45; cursor: default; }
 .magnetic-blocks-actions svg { flex: none; width: 26px; height: 26px; }
 .magnetic-blocks-actions .magnetic-blocks-camera { padding: 6px 10px; }
-.magnetic-blocks-remove { margin-inline-end: 9px; }
+.magnetic-blocks-remove { margin-inline-end: 9px; color:#8f2545; background:#ffdfdd }
+.magnetic-blocks-spawn { background: #086d62 }
+.magnetic-blocks-camera[data-magnetic-camera=center] { background:#ffe596; color:#663917 }
+.magnetic-blocks-actions > button:active { translate:0 2px }
+.magnetic-blocks-actions svg { pointer-events:none }
 
 .magnetic-blocks-board {
   position: relative;
@@ -64,7 +68,7 @@
   touch-action: none;
   cursor: grab;
   user-select: none;
-  border: 3px solid #526179;
+  border: 2px solid #9ab9e3;
   border-radius: clamp(18px, 4vmin, 30px);
   background: #eaf5ff;
   color: #486d93;
@@ -373,11 +377,11 @@
 }
 .dark .magnetic-blocks-grid text { stroke: #122137; }
 
-@media (max-width: 850px) {
+@media (max-width: 740px) {
   .magnetic-blocks-actions span { display: none; }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 620px) {
   .magnetic-blocks-heading { justify-content: center; }
   .magnetic-blocks-heading .title { font-size: 1.2rem; }
   .magnetic-blocks-actions { width: 100%; }

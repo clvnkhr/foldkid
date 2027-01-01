@@ -5,6 +5,8 @@ import { m } from 'foldkit/message'
 
 import { speak, type SpeechOptions } from '../speech'
 import { warmAudio } from '../audio'
+import { t } from '../i18n'
+import { toyIcon } from './toyStage'
 
 export const PhraseStyle = S.Union([S.Literal('natural'), S.Literal('digital')])
 export type PhraseStyle = typeof PhraseStyle.Type
@@ -474,6 +476,41 @@ const clockMount = {
             }
             frameState.id = requestAnimationFrame(sweep)
           }
+          const keydown = (event: KeyboardEvent) => {
+            if (dragging || face.dataset.winding === 'true' || event.altKey || event.ctrlKey || event.metaKey) return
+            const { target, key } = event
+            if (!(target instanceof Element)) return
+            const unit = target.classList.contains('clock-hand--hour') ? 'hour'
+              : target.classList.contains('clock-hand--minute') ? 'minute'
+                : target.classList.contains('clock-hand--second') ? 'second' : null
+            if (!unit) return
+            if (key === 'Enter' || key === ' ') {
+              event.preventDefault()
+              if (!event.repeat) {
+                warmAudio()
+                Queue.offerUnsafe(queue, SpeakTime())
+              }
+              return
+            }
+            const time = { hour: Number(face.dataset.hour), minute: Number(face.dataset.minute), second: Number(face.dataset.second) }
+            if (!Object.values(time).every(Number.isFinite)) return
+            if (key === 'Home') time[unit] = unit === 'hour' ? 1 : 0
+            else if (key === 'End') time[unit] = unit === 'hour' ? 0 : 59
+            else {
+              const delta = key === 'ArrowRight' || key === 'ArrowUp' ? 1 : key === 'ArrowLeft' || key === 'ArrowDown' ? -1 : 0
+              if (!delta) return
+              // Advance the other hands too when a minute or second crosses twelve.
+              const ticks = time.hour * 3600 + time.minute * 60 + time.second
+              const step = unit === 'hour' ? 3600 : unit === 'minute' ? 60 : 1
+              const next = (ticks + delta * step + 43200) % 43200
+              time.hour = Math.floor(next / 3600)
+              time.minute = Math.floor(next / 60) % 60
+              time.second = next % 60
+            }
+            event.preventDefault()
+            Queue.offerUnsafe(queue, SetTime(time))
+          }
+          face.addEventListener('keydown', keydown)
           face.addEventListener('pointerdown', down)
           doc.addEventListener('pointermove', move, { capture: true })
           doc.addEventListener('pointerup', up, { capture: true })
@@ -488,12 +525,13 @@ const clockMount = {
           const timer = window.setInterval(check, 1_000)
           check()
           frameState.id = requestAnimationFrame(sweep)
-          return { face, doc, down, move, up, touchStart, touchMove, touchEnd, cancelDrag, visibility, timer, frameState }
+          return { face, doc, keydown, down, move, up, touchStart, touchMove, touchEnd, cancelDrag, visibility, timer, frameState }
         }),
-        ({ face, doc, down, move, up, touchStart, touchMove, touchEnd, cancelDrag, visibility, timer, frameState }) => Effect.sync(() => {
+        ({ face, doc, keydown, down, move, up, touchStart, touchMove, touchEnd, cancelDrag, visibility, timer, frameState }) => Effect.sync(() => {
           frameState.running = false
           cancelAnimationFrame(frameState.id)
           window.clearInterval(timer)
+          face.removeEventListener('keydown', keydown)
           face.removeEventListener('pointerdown', down)
           doc.removeEventListener('pointermove', move, { capture: true })
           doc.removeEventListener('pointerup', up, { capture: true })
@@ -515,18 +553,28 @@ const clockMount = {
 
 export const mountTalkingClock = clockMount.f
 
-export const view = (model: Model) => {
+export const view = (model: Model, language: string = 'en') => {
   const h = html<Message>()
   const hourAngle = model.isWinding ? model.windHourAngle : model.hour * 30 + model.minute * 0.5 + model.second / 120
   const minuteAngle = model.isWinding ? model.windMinuteAngle : model.minute * 6 + model.second * 0.1
   const secondAngle = model.isWinding ? model.windSecondAngle : model.second * 6
   const isLargeWind = model.isWinding && Math.abs(model.windSecondAngle - model.second * 6) > 360
   const now = currentParts()
+  const current = model.live && Math.abs(model.timeOffsetMs) < 1000
+  const number = new Intl.NumberFormat(language)
+  const digital = number.format(displayHour(model.hour)) + ':' + new Intl.NumberFormat(language, { minimumIntegerDigits: 2 }).format(model.minute)
+  const slider = (unit: 'hour' | 'minute' | 'second') => [
+    h.Role('slider'), h.Attribute('tabindex', '0'),
+    h.AriaLabel(t(unit === 'hour' ? 'clockHourHand' : unit === 'minute' ? 'clockMinuteHand' : 'clockSecondHand', language)),
+    h.Attribute('aria-valuemin', unit === 'hour' ? '1' : '0'),
+    h.Attribute('aria-valuemax', unit === 'hour' ? '12' : '59'),
+    h.Attribute('aria-valuenow', String(unit === 'hour' ? displayHour(model.hour) : model[unit])),
+  ]
   return h.div([h.Class('page talking-clock-page')], [
     h.div([h.Class('talking-clock-shell')], [
       h.div([h.Class('talking-clock-heading')], [
-        h.div([], [h.p([h.Class('talking-clock-kicker')], ['TIME EXPLORER']), h.h1([], ['Talking Clock'])]),
-        h.p([], ['Drag a hand to set the time, tap the speaker to hear it, or wind the crown to now.']),
+        h.h1([h.Class('title')], [t('talkingClockTitle', language)]),
+        h.p([], [t('clockMoveHands', language)]),
       ]),
       h.div([h.Class('talking-clock-layout')], [
         h.div([h.Class('clock-stage')], [
@@ -535,48 +583,49 @@ export const view = (model: Model) => {
             h.Attribute('data-hour', model.hour.toString()), h.Attribute('data-minute', model.minute.toString()), h.Attribute('data-second', model.second.toString()),
             h.Attribute('data-live', model.live.toString()), h.Attribute('data-winding', model.isWinding.toString()),
             h.Attribute('data-offset', model.timeOffsetMs.toString()),
-            h.Attribute('role', 'group'), h.Attribute('aria-label', `Analog clock showing ${timePhrase(model.hour, model.minute, model.phraseStyle)}`),
+            h.Role('group'), h.AriaLabel(t('talkingClockTitle', language)),
             h.OnMount(clockMount),
           ], [
             ...Array.from({ length: 60 }, (_, i) => h.span([h.Class(i % 5 === 0 ? 'clock-tick clock-tick--hour' : 'clock-tick'), h.Style({ transform: `rotate(${i * 6}deg)` })], [])),
             ...Array.from({ length: 12 }, (_, i) => {
               const angle = (i + 1) * Math.PI / 6
-              return h.span([h.Class('clock-number'), h.Style({ left: `${50 + Math.sin(angle) * 36}%`, top: `${50 - Math.cos(angle) * 36}%` })], [(i + 1).toString()])
+              return h.span([h.Class('clock-number'), h.Style({ left: `${50 + Math.sin(angle) * 36}%`, top: `${50 - Math.cos(angle) * 36}%` })], [number.format(i + 1)])
             }),
             h.div([
               h.Class('clock-hand clock-hand--hour'),
               ...(model.live && !model.isWinding ? [] : [h.Style({ transform: `translateX(-50%) rotate(${hourAngle}deg)` })]),
-              h.Attribute('aria-label', 'Drag the hour hand'),
+              ...slider('hour'),
             ], []),
             h.div([
               h.Class('clock-hand clock-hand--minute'),
               ...(model.live && !model.isWinding ? [] : [h.Style({ transform: `translateX(-50%) rotate(${minuteAngle}deg)` })]),
-              h.Attribute('aria-label', 'Drag the minute hand'),
+              ...slider('minute'),
             ], []),
             h.div([
               h.Class('clock-hand clock-hand--second'),
               ...(model.live && !model.isWinding ? [] : [h.Style({ transform: `translateX(-50%) rotate(${secondAngle}deg)` })]),
-              h.Attribute('aria-label', 'Drag the seconds hand'),
+              ...slider('second'),
             ], []),
             h.div([h.Class('clock-pin')], []),
-            h.div([h.Class('clock-face-readout'), h.Attribute('aria-live', 'polite')], [
-              h.div([h.Class('clock-digital')], [`${displayHour(model.hour)}:${pad(model.minute)}`]),
-            ]),
             h.button([
-              h.Class('clock-face-speak'),
-              h.Attribute('aria-label', 'Speak the time'),
-              h.OnClick(SpeakTime()),
-            ], ['🔊']),
-            h.button([
-              h.Class('clock-crown'),
-              h.Attribute('aria-label', 'Wind to current time'),
-              h.OnClick(WindToNow(now)),
-            ], ['↻']),
+              h.Class('clock-crown'), h.AriaLabel(t('clockWindNow', language)), h.Title(t('clockWindNow', language)),
+              h.Disabled(model.isWinding), h.OnClick(WindToNow(now)),
+            ], [toyIcon(h, 'reset')]),
           ]),
         ]),
       ]),
-      h.p([h.Class(`clock-mode ${model.live ? 'clock-mode--live' : ''}`)], [model.live ? '● Current time · clock is running' : '○ Manual time · clock is paused']),
-      h.p([h.Class('clock-auto-note')], ['Auto-speaks on the hour and half hour · crown winds to now']),
+      h.div([h.Class('clock-face-readout')], [
+        h.button([
+          h.Class('clock-face-speak'), h.AriaLabel(t('clockReadTime', language)),
+          h.Attribute('aria-describedby', 'clock-time'), h.OnClick(SpeakTime()),
+        ], [
+          toyIcon(h, 'speaker'),
+          h.span([h.Class('clock-digital'), h.Id('clock-time'), h.Attribute('dir', 'ltr')], [digital]),
+        ]),
+        h.p([h.Class('clock-mode' + (current ? ' clock-mode--live' : '')), h.Role('status'), h.Attribute('aria-live', 'polite')], [
+          t(current ? 'clockCurrent' : 'clockPractice', language),
+        ]),
+      ]),
     ]),
   ])
 }

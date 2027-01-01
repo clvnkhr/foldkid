@@ -731,7 +731,7 @@ const playMagnetClick = (kind: 'join' | 'release', joins: number = 1): void => {
 }
 
 const boardCellSize = (bounds: BoardBounds): number =>
-  clamp(Math.min(bounds.width / 8.2, bounds.height / 5.6), 42, 76)
+  clamp(Math.min(bounds.width / 8.2, bounds.height / 5.6), 44, 76)
 
 const createBlockElement = (document: Document, id: number): HTMLButtonElement => {
   const el = document.createElement('button')

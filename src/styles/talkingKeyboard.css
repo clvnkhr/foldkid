@@ -30,10 +30,7 @@
   overflow: hidden;
   border: 3px solid #bfdbfe;
   border-radius: 1.5rem;
-  background:
-    radial-gradient(circle at 85% 12%, rgba(250, 204, 21, 0.42) 0 0.4rem, transparent 0.45rem),
-    radial-gradient(circle at 92% 30%, rgba(236, 72, 153, 0.28) 0 0.55rem, transparent 0.6rem),
-    linear-gradient(135deg, #eff6ff, #fdf4ff 52%, #fff7ed);
+  background: linear-gradient(135deg, #eff6ff, #fdf4ff 52%, #fff7ed);
   box-shadow: 0 13px 30px rgba(59, 130, 246, 0.16);
   animation: talking-keyboard-arrive 330ms cubic-bezier(.22, .8, .25, 1.2);
 }
@@ -120,9 +117,9 @@
   min-width: 0;
   min-height: 2.04em;
   font-size: clamp(2.25rem, 8vw, 4rem);
-  font-weight: 950;
+  font-weight: 750;
   line-height: 1.02;
-  letter-spacing: -0.04em;
+  letter-spacing: -.015em;
   overflow-wrap: anywhere;
   text-align: left;
   color: #1e3a8a;
@@ -134,7 +131,7 @@
   margin: 0.25rem 0 0;
   font-size: 0.82rem;
   font-weight: 750;
-  color: #64748b;
+  color: var(--text-muted);
   text-align: left;
 }
 
@@ -160,7 +157,7 @@
   align-self: start;
   color: #e11d48;
   font-size: clamp(3.25rem, 10vw, 5rem);
-  font-weight: 950;
+  font-weight: 750;
   line-height: 0.9;
   text-align: left;
 }
@@ -171,7 +168,7 @@
   min-width: 0;
   color: #1e3a8a;
   font-size: clamp(1.55rem, 5.5vw, 2.65rem);
-  font-weight: 950;
+  font-weight: 750;
   line-height: 1.05;
   overflow-wrap: anywhere;
   text-align: left;
@@ -190,9 +187,6 @@
 .talking-keyboard-showcase--correct {
   border-color: #86efac;
   background:
-    radial-gradient(circle at 87% 15%, rgba(250, 204, 21, 0.62) 0 0.28rem, transparent 0.34rem),
-    radial-gradient(circle at 94% 40%, rgba(244, 63, 94, 0.45) 0 0.35rem, transparent 0.42rem),
-    radial-gradient(circle at 77% 80%, rgba(34, 197, 94, 0.4) 0 0.28rem, transparent 0.34rem),
     linear-gradient(135deg, #ecfdf5, #fefce8 52%, #eff6ff);
   animation: talking-keyboard-celebrate 500ms cubic-bezier(.22, .8, .25, 1.2);
 }
@@ -260,17 +254,17 @@
   cursor: pointer;
   font-family: inherit;
   font-size: clamp(1.25rem, 4vmin, 2.35rem);
-  font-weight: 950;
+  font-weight: 750;
   line-height: 1;
   touch-action: manipulation;
   transition: transform 100ms ease, background 100ms ease, border-color 100ms ease, box-shadow 100ms ease;
 }
 
-.talking-keyboard-key:hover {
+@media(hover:hover) { .talking-keyboard-key:hover {
   transform: translateY(-0.12rem);
   background: #ffffff;
   box-shadow: 0 0.3rem 0.7rem rgba(30, 64, 175, 0.2);
-}
+} }
 
 .talking-keyboard-key:active,
 .talking-keyboard-key--selected {
@@ -331,10 +325,7 @@
   color: #f8fafc;
 }
 
-.dark .talking-keyboard-choice-count,
-.dark .talking-keyboard-instruction {
-  color: #cbd5e1;
-}
+.dark :is(.talking-keyboard-letter,.talking-keyboard-word-letter) { color:#ffa7c4; text-shadow:none }
 
 .dark .talking-keyboard-keys {
   background: #172554;
@@ -405,16 +396,25 @@
 }
 
 @media (max-width: 540px), (max-height: 580px) {
-  .talking-keyboard-card { padding: .45rem; }
+  .talking-keyboard-card { padding: .45rem; height:0; }
   .talking-keyboard-card :is(.title,.talking-keyboard-instruction,.talking-keyboard-choice-count) {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
-  .talking-keyboard-showcase { margin-bottom: .5rem; padding: .55rem; min-height: 0; }
+  .talking-keyboard-showcase { margin-bottom:.5rem; padding:.4rem; min-height:0 }
+  .talking-keyboard-showcase:has(.talking-keyboard-answer) .talking-keyboard-question { display:none }
   .talking-keyboard-word { min-height: 0; }
   .talking-keyboard-key { min-height: 0; padding: 0; }
 }
-@media (max-width: 360px) {
-  .page.talking-keyboard-page { --page-top: 4.5rem; }
+@media (min-width:541px) and (min-height:830px) {
+  .talking-keyboard-showcase { flex:1; max-height: 49dvh; align-content:center; gap:.65rem 4vw }
+  .talking-keyboard-emoji { font-size:min(21vw,19dvh) }
+  .talking-keyboard-keys { height:min(38dvh,52vw) }
+  .talking-keyboard-word { min-height:0; font-size:min(6vw,5rem) }
+}
+@media (min-width:541px) and (min-height:830px) and (orientation:portrait) {
+  .talking-keyboard-showcase { grid-template-areas:'emoji' 'sentence' 'word' 'choices'; grid-template-columns:100% }
+  .talking-keyboard-showcase--question { grid-template-areas:'emoji' 'question' 'answer' 'correct' }
+  .talking-keyboard-showcase > * { text-align:center }
 }
 @media (max-width: 540px) {
   .talking-keyboard-keys {
@@ -422,7 +422,7 @@
     grid-template-columns: repeat(12,minmax(0,1fr));
     grid-template-rows: repeat(5,1fr);
     align-items: stretch;
-    height: clamp(15rem,min(94vw,48dvh),24rem);
+    height: clamp(16.5rem,min(94vw,46dvh),24rem);
     padding: .4rem;
     gap: .45rem 1.2vw;
   }
@@ -444,15 +444,18 @@
   .talking-keyboard-sentence { font-size: min(7vw,3.7dvh); }
   .talking-keyboard-word { font-size: clamp(1.55rem, min(142vw / var(--letters),7dvh),3.6rem); }
   .talking-keyboard-question-mark { font-size: 2.6rem; }
-  .talking-keyboard-answer { font-size: 1.3rem; }
-  .talking-keyboard-showcase--question .talking-keyboard-emoji { font-size: min(28vw,13dvh); }
+  .talking-keyboard-answer { font-size:min(1.3rem,5.6vw) }
+  .talking-keyboard-showcase--question .talking-keyboard-emoji { font-size: min(28vw,12dvh); }
+  .talking-keyboard-question { font-size: min(5.7vw,3.6dvh) }
 }
 @media (min-width: 541px) and (max-height: 580px) {
-  .talking-keyboard-keys { height: clamp(8rem,calc(47dvh - .5rem),14rem); gap: .25rem; padding: .35rem; }
+  .talking-keyboard-keys { height: clamp(9.5rem,calc(47dvh - .5rem),14rem); gap: .25rem; padding: .3rem; }
   .talking-keyboard-showcase { grid-template-columns: 24% 1fr 1.5fr; grid-template-areas: 'emoji sentence word'; }
-  .talking-keyboard-showcase--question { grid-template-areas: 'emoji question answer' 'emoji question correct'; }
+  .talking-keyboard-showcase--question { grid-template-areas: 'emoji question answer'; grid-template-columns: 16% 2fr 1fr; padding:.2rem }
+  .talking-keyboard-showcase:has(.talking-keyboard-answer) { grid-template-areas: 'emoji answer correct' }
+  .talking-keyboard-showcase--question > :is(p,.talking-keyboard-question) { font-size: min(3vw,4.8dvh); margin:0 }
   .talking-keyboard-showcase > * { align-self: center; font-size: min(4vw,6dvh); }
-  .talking-keyboard-showcase .talking-keyboard-emoji { font-size: 17dvh; }
+  .talking-keyboard-showcase .talking-keyboard-emoji { font-size:min(15dvh,10vw) }
   .talking-keyboard-showcase .talking-keyboard-answer { font-size: 4.5dvh; }
 }
 @media (prefers-reduced-motion: reduce) {

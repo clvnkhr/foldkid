@@ -1,7 +1,8 @@
 import { Effect, Fiber, Stream } from 'effect'
+import { Scene } from 'foldkit/test'
 import { describe, expect, it, vi } from 'vitest'
 
-import { adjustForSecondCrossing, CheckCurrentTime, init, mountTalkingClock, SetTime, timeFromHourHandAngle, timeFromMinuteHandAngle, timePhrase, update, windingAngles, WindToNow, type Message } from './talkingClock'
+import { adjustForSecondCrossing, CheckCurrentTime, init, mountTalkingClock, SetTime, SoundPlayed, view, timeFromHourHandAngle, timeFromMinuteHandAngle, timePhrase, update, windingAngles, WindToNow, type Message } from './talkingClock'
 
 const pointerContact = (target: EventTarget, type: string, id: number, x: number, y: number, timeStamp: number, pointerType = 'touch', button = 0): void => {
   const event = new PointerEvent(type, { bubbles: true, pointerId: id, pointerType, button, clientX: x, clientY: y })
@@ -34,6 +35,38 @@ const mountedClock = async () => {
 }
 
 describe('talking clock', () => {
+  it('keeps the time and localized winding and listening controls accessible', () => {
+    Scene.scene(
+      { update, view: model => view(model, 'fr') },
+      Scene.with(init(new Date(2026, 0, 1, 15, 5, 12))),
+      Scene.Mount.resolve({ name: 'talkingClockControls' }, SoundPlayed()),
+      Scene.expect(Scene.role('button', { name: 'Dire l’heure' })).toHaveAttr('aria-describedby', 'clock-time'),
+      Scene.expect(Scene.selector('#clock-time')).toHaveText('3:05'),
+      Scene.expect(Scene.role('button', { name: 'Remettre à l’heure' })).toExist(),
+      Scene.expect(Scene.role('slider', { name: 'Aiguille des minutes' })).toHaveAttr('aria-valuenow', '5'),
+      Scene.expect(Scene.role('status')).toHaveText('Heure actuelle'),
+      Scene.Command.expectNone(),
+    )
+  })
+
+  it('allows focused hands to step over twelve, ignores other keys and removes the keyboard listener', async () => {
+    const { face, hour, minute, messages, cleanup } = await mountedClock()
+    const press = (target: HTMLElement, key: string) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    try {
+      expect(press(minute, 'ArrowDown')).toBe(false)
+      expect(press(hour, 'ArrowUp')).toBe(false)
+      expect(press(minute, 'Tab')).toBe(true)
+      expect(press(face, 'ArrowUp')).toBe(true)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(messages.filter(message => message._tag === 'TalkingClockSetTime')).toEqual([
+        SetTime({ hour: 2, minute: 59, second: 0 }),
+        SetTime({ hour: 4, minute: 0, second: 0 }),
+      ])
+    } finally { await cleanup() }
+    expect(press(minute, 'ArrowUp')).toBe(true)
+  })
+
   it('keeps a clock hand owned by its original finger through unrelated touches', async () => {
     const face = document.createElement('div')
     face.dataset.hour = '3'

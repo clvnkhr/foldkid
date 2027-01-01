@@ -2464,7 +2464,7 @@ export const view = (model: Model): Document => {
       PageRps: () => Rps.view(model.rps, model.language),
       PageMagneticBlocks: () => MagneticBlocks.view(model.magneticBlocks, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch, lang: model.language }),
       PageTalkingKeyboard: () => TalkingKeyboard.view(model.talkingKeyboard, model.language),
-      PageTalkingClock: () => TalkingClock.view(model.talkingClock),
+      PageTalkingClock: () => TalkingClock.view(model.talkingClock, model.language),
       PageGrowingNumbers: () => GrowingNumbers.view(model.growingNumbers, model.language),
       PageShapeWorkshop: () => ShapeWorkshop.view(model.shapeWorkshop, model.language),
     }),
