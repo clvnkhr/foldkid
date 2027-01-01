@@ -28,6 +28,7 @@ import * as Storybook from './games/storybook'
 import * as ReadingLessons from './games/readingLessons'
 import * as PhonemeGarden from './games/phonemeGarden'
 import * as SoundSwap from './games/soundSwap'
+import * as Calc from './games/speakerCalculator/main'
 import * as NumberBus from './games/numberBus'
 import * as SoundSnacks from './games/soundSnacks'
 import * as GrowingNumbers from './games/growingNumbers'
@@ -352,6 +353,7 @@ describe('codebase invariants', () => {
       ['Reading Lessons', ReadingLessons.Model, ReadingLessons.init],
       ['Phoneme Garden', PhonemeGarden.Model, PhonemeGarden.init()],
       ['Sound Swap', SoundSwap.Model, SoundSwap.init],
+      ['Calculator', Calc.Model, Calc.init],
       ['Number Bus', NumberBus.Model, NumberBus.init],
       ['Sound Snacks', SoundSnacks.Model, SoundSnacks.init],
       ['GrowingNumbers', GrowingNumbers.Model, GrowingNumbers.init],
@@ -442,6 +444,9 @@ describe('codebase invariants', () => {
       ['Reading Lesson index', Main.Message, { _tag: 'ReadingLessonsSelected', lesson: '1', revision: 0 }],
       ['Phoneme Garden flower', Main.Message, { _tag: 'PhonemeGardenPicked', revision: 0, slot: 1.5 }],
       ['Sound Swap slot', Main.Message, { _tag: 'SoundSwapSwapped', slot: '1', text: 'dot', revision: 0 }],
+      ['Calculator digit', Main.Message, { _tag: 'ClickedDigit', digit: '1e3' }],
+      ['Calculator operator', Main.Message, { _tag: 'ClickedOperator', operator: '++' }],
+      ['Calculator roll', Main.Message, { _tag: 'SpeakerCalculatorRolled', value: 1.5, revision: 0 }],
       ['Number Bus deck', Main.Message, { _tag: 'NumberBusMoved', revision: 0, group: 2, from: -1, deck: 2, dragged: true }],
       ['Sound Snacks puppet', Main.Message, { _tag: 'SoundSnacksFed', revision: 1, puppet: .1, snack: 0, tongue: true }],
       ['Sound Snacks mode', Main.Message, { _tag: 'SoundSnacksChanged', revision: 1, mode: 'letters' }],

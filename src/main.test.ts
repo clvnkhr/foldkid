@@ -3,6 +3,7 @@ import { ClickedColorMixing, ClickedSequenceWords, ClickedTarot } from './messag
 import * as ColorMixing from './games/colorMixing'
 import * as PhonemeGarden from './games/phonemeGarden'
 import * as SoundSwap from './games/soundSwap'
+import * as Calc from './games/speakerCalculator/main'
 import * as NumberBus from './games/numberBus'
 import * as SoundSnacks from './games/soundSnacks'
 import * as SequenceWords from './games/sequenceWords'
@@ -3504,6 +3505,29 @@ describe('Sound Swap integration', () => {
       Story.model(model => expect(model.soundSwap).toMatchObject({ current: 'dot', selected: -1, stars: 1, path: ['shot'] })),
       Story.Command.expectNone(),
     )
+  })
+})
+
+describe('calculator navigation', () => {
+  it('keeps the calculation but discards stale dice results offscreen or behind settings', () => {
+    const open = ClickedLandingGame({ index: LANDING_GAMES.findIndex(game => game.title === 'calculatorTitle') })
+    const rolled = [{ name: 'SpeakerCalculatorRoll' }, Calc.Rolled({ revision: 1, value: 8 })] as const
+    Story.story(Main.update, Story.with({ ...createModel(), muted: true }),
+      Story.message(open),
+      Story.model(m => expect(m.page._tag).toBe('PageSpeakerCalculator')),
+      Story.message(Calc.ClickedRandom()), Story.Command.expectExact(rolled[0]),
+      Story.Command.resolveAll(rolled),
+      Story.message(Calc.ClickedEquals()),
+      Story.message(ClickedLanding()), Story.message(Calc.ClickedClear()), Story.message(open),
+      Story.message(ClickedSettings()), Story.message(Calc.ClickedClear()),
+      Story.model(m => expect(m.speakerCalculator).toMatchObject({ display: '8', equation: '8', rolling: false })),
+      Story.Command.expectNone())
+    const pending: Main.Model = { ...createModel(), page: { _tag: 'PageSpeakerCalculator' },
+      speakerCalculator: { ...Calc.init, revision: 1, rolling: true } }
+    Story.story(Main.update, Story.with(pending),
+      Story.message(ClickedLanding()), Story.message(rolled[1]),
+      Story.model(m => expect(m.speakerCalculator).toMatchObject({ display: '0', rolling: false })),
+      Story.Command.expectNone())
   })
 })
 

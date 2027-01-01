@@ -5,6 +5,16 @@ import * as i18n from './i18n'
 describe('i18n completeness', () => {
   const langKeys = Object.keys(i18n.translations) as Array<keyof typeof i18n.translations>
 
+  it('names calculator actions and reads decimal results in every language', () => {
+    for (const lang of langKeys) {
+      expect(i18n.t('calcClearEntry', lang)).not.toBe(i18n.t('calcClear', lang))
+      expect(i18n.t('calcRead', lang)).toBeTruthy()
+      expect(i18n.t('calcZeroDivision', lang)).toBeTruthy()
+      const value = new Intl.NumberFormat(lang).format(2.5)
+      expect(i18n.tf('calcAnnouncement', lang, i18n.t('calcEquals', lang), value)).toContain(value)
+    }
+  })
+
   it('gives the spoken conjunction two pauses in every Sequence Words language', () => {
     const pairs = { en: '1 — and — A', zh: '1 — 和 — A', 'zh-HK': '1 — 同 — A', fr: '1 — et — A',
       de: '1 — und — A', ms: '1 — dan — A', ja: '1 — と — A', fa: '1 — و — A' }

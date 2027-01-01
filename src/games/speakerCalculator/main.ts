@@ -1,124 +1,86 @@
-import { Match as M, Schema as S } from 'effect'
+import { Effect, Match as M, Schema as S } from 'effect'
 import { Command } from 'foldkit'
 import { Html, html } from 'foldkit/html'
 import { m } from 'foldkit/message'
 import { arithmeticOperatorWord } from '../../arithmeticSpeech'
+import { normalizeLanguage, t, tf } from '../../i18n'
 import { speak, type SpeechOptions } from '../../speech'
-import { t } from '../../i18n'
-
-// MODEL
+import { kitten, toolIcon } from './art'
+import { editing, isOperator, press, splitInput, type Operator } from './domain'
 
 const THEME_COUNT = 5
 
 export const Model = S.Struct({
   display: S.String,
+  equation: S.String,
   isResult: S.Boolean,
-  theme: S.Number,
+  zeroDivision: S.Boolean,
+  theme: S.Int,
+  rolling: S.Boolean,
+  revision: S.Int,
 })
 export type Model = typeof Model.Type
 
-export const init: Model = { display: '0', isResult: false, theme: 0 }
-
-// MESSAGE
+export const init: Model = { ...editing('0'), theme: 0, rolling: false, revision: 0 }
 
 export const ClickedClear = m('ClickedClear')
 export const ClickedClearEntry = m('ClickedClearEntry')
 export const ClickedDelete = m('ClickedDelete')
-export const ClickedDigit = m('ClickedDigit', { digit: S.String })
-export const ClickedOperator = m('ClickedOperator', { operator: S.String })
+export const ClickedDigit = m('ClickedDigit', { digit: S.String.check(S.isPattern(/^[0-9]$/)) })
+export const ClickedOperator = m('ClickedOperator', { operator: S.String.check(S.isPattern(/^[+\-*/]$/)) })
 export const ClickedDecimal = m('ClickedDecimal')
 export const ClickedEquals = m('ClickedEquals')
 export const ClickedNegate = m('ClickedNegate')
 export const ClickedPercent = m('ClickedPercent')
 export const ClickedRandom = m('ClickedRandom')
+export const Rolled = m('SpeakerCalculatorRolled', { revision: S.Int, value: S.Int })
 export const ClickedSay = m('ClickedSay')
 export const ClickedTheme = m('ClickedTheme')
 export const SpeakCompleted = m('SpeakCompleted')
 
 export const Message = S.Union([
-  ClickedClear,
-  ClickedClearEntry,
-  ClickedDelete,
-  ClickedDigit,
-  ClickedOperator,
-  ClickedDecimal,
-  ClickedEquals,
-  ClickedNegate,
-  ClickedPercent,
-  ClickedRandom,
-  ClickedSay,
-  ClickedTheme,
-  SpeakCompleted,
+  ClickedClear, ClickedClearEntry, ClickedDelete, ClickedDigit, ClickedOperator,
+  ClickedDecimal, ClickedEquals, ClickedNegate, ClickedPercent, ClickedRandom,
+  Rolled, ClickedSay, ClickedTheme, SpeakCompleted,
 ])
 export type Message = typeof Message.Type
 
-// UPDATE
+const roll = Command.define('SpeakerCalculatorRoll', { revision: S.Int }, Rolled)(
+  ({ revision }) => Effect.sync(() => Rolled({ revision, value: 1 + Math.floor(Math.random() * 100) }))
+    .pipe(Effect.catchCause(() => Effect.succeed(Rolled({ revision, value: 1 })))),
+)
 
-const speakButton = (
-  text: string,
-  language: string,
-  muted: boolean,
-  speech: SpeechOptions,
-): ReadonlyArray<Command.Command<Message>> =>
-  muted ? [] : [speak(text, SpeakCompleted(), { ...speech, lang: language })]
+export const interrupt = (model: Model): Model =>
+  model.rolling ? { ...model, rolling: false } : model
 
-const evaluate = (display: string): string => {
-  if (!/^[0-9+\-*/.\s]+$/.test(display)) return 'Error'
-  try {
-    const result = Function(`"use strict";return(${display})`)()
-    if (!Number.isFinite(result)) return 'Error'
-    return String(result)
-  } catch {
-    return 'Error'
+// Map glyphs only at the output boundary. Converting the entire answer to a
+// Number here would round long integers and underflow small fractions.
+const notation = (language: string) => {
+  const format = new Intl.NumberFormat(normalizeLanguage(language), { useGrouping: false })
+  const digits = format.format(9876543210).split('').reverse()
+  const point = format.formatToParts(0.1).find(part => part.type === 'decimal')?.value ?? '.'
+  return (value: string) => value.replace(/[0-9.]/g, ch => ch === '.' ? point : digits[Number(ch)]!)
+}
+
+const symbols = { '+': '+', '-': '−', '*': '×', '/': '÷' }
+const formatExpression = (source: string, language: string, spoken = false): string => {
+  const number = notation(language)
+  const { terms, entry } = splitInput(source)
+  const operand = (raw: string, first: boolean) => {
+    const value = number(raw)
+    if (!raw.startsWith('-')) return value
+    if (spoken) return tf('calcAnnouncement', language, t('calcNegate', language), value.slice(1)).trim()
+    const negative = '−' + value.slice(1)
+    return first || raw === '-' ? negative : '(' + negative + ')'
   }
+  const pieces = terms.flatMap(({ value, operator }, index) => [
+    operand(value, index === 0),
+    spoken ? arithmeticOperatorWord(operator, language) : symbols[operator],
+  ])
+  return [...pieces, operand(entry, !terms.length)].join(' ').trim()
 }
 
-const OPERATORS = ['+', '-', '*', '/'] as const
-
-const isOperator = (ch: string): boolean =>
-  (OPERATORS as readonly string[]).includes(ch)
-
-const negateLastOperand = (display: string): string => {
-  for (let i = display.length - 1; i >= 0; i--) {
-    const ch = display[i]!
-    if (isOperator(ch) && i > 0 && display[i - 1] !== '*' && display[i - 1] !== '/') {
-      const before = display.slice(0, i)
-      const rest = display.slice(i)
-      if (rest.startsWith('-')) {
-        return before + rest.slice(1)
-      }
-      return before + '-' + rest
-    }
-  }
-  if (display.startsWith('-')) return display.slice(1)
-  if (display !== '0' && display !== '') return '-' + display
-  return display
-}
-
-const percentLastOperand = (display: string): string => {
-  for (let i = display.length - 1; i >= 0; i--) {
-    const ch = display[i]!
-    if (isOperator(ch) && i > 0 && display[i - 1] !== '*' && display[i - 1] !== '/') {
-      const before = display.slice(0, i + 1)
-      const rest = display.slice(i + 1)
-      const num = parseFloat(rest)
-      if (!Number.isFinite(num)) return display
-      return before + String(num / 100)
-    }
-  }
-  const num = parseFloat(display)
-  if (!Number.isFinite(num)) return display
-  return String(num / 100)
-}
-
-const deleteLast = (display: string): string => {
-  if (display.length <= 1 || display === '0') return '0'
-  const next = display.slice(0, -1)
-  if (next === '' || next === '-') return '0'
-  return next
-}
-
-const randomValue = (): string => String(1 + Math.floor(Math.random() * 100))
+type Update = readonly [Model, ReadonlyArray<Command.Command<Message>>]
 
 export const update = (
   model: Model,
@@ -126,211 +88,104 @@ export const update = (
   language: string = 'en',
   muted: boolean = false,
   speech: SpeechOptions = {},
-): readonly [Model, ReadonlyArray<Command.Command<Message>>] =>
-  M.value(message).pipe(
-    M.withReturnType<
-      readonly [Model, ReadonlyArray<Command.Command<Message>>]
-    >(),
+): Update => {
+  const say = (next: Model, text: string): Update =>
+    [next, muted ? [] : [speak(text, SpeakCompleted(), { ...speech, lang: language })]]
+  const edit = (key: string, text: string): Update =>
+    say({ ...interrupt(model), ...press(model, key) }, text)
+  const announce = (key: 'calcTheme' | 'calcRandom' | 'calcEquals', value: string) =>
+    tf('calcAnnouncement', language, t(key, language), formatExpression(value, language, true))
+
+  return M.value(message).pipe(
+    M.withReturnType<Update>(),
     M.tagsExhaustive({
-      ClickedClear: () => [
-        { ...model, display: '0', isResult: false },
-        speakButton(t('calcClear', language), language, muted, speech),
-      ],
-      ClickedClearEntry: () => [
-        { ...model, display: '0', isResult: false },
-        speakButton(t('calcClear', language), language, muted, speech),
-      ],
-      ClickedDelete: () => {
-        if (model.display === '0' || model.isResult) {
-          return [
-            { ...model, display: '0', isResult: false },
-            speakButton(t('calcClear', language), language, muted, speech),
-          ]
-        }
-        const next = deleteLast(model.display)
-        return [
-          { ...model, display: next, isResult: false },
-          speakButton(t('calcDelete', language), language, muted, speech),
-        ]
-      },
-      ClickedDigit: (msg) => {
-        const digit = msg.digit
-        const nextDisplay = model.isResult
-          ? (digit === '0' ? '0' : digit)
-          : (model.display === '0' ? digit : model.display + digit)
-        return [
-          { ...model, display: nextDisplay, isResult: false },
-          speakButton(digit, language, muted, speech),
-        ]
-      },
-      ClickedOperator: (msg) => {
-        const op = msg.operator
-        const word = arithmeticOperatorWord(op, language)
-        const trimmed = model.display.trimEnd()
-        if (trimmed === '' || trimmed === '-' || trimmed === '+' || trimmed === '*' || trimmed === '/') {
-          return [model, speakButton(word, language, muted, speech)]
-        }
-        const last = trimmed.slice(-1)
-        if (isOperator(last)) {
-          return [
-            { ...model, display: trimmed.slice(0, -1) + op, isResult: false },
-            speakButton(word, language, muted, speech),
-          ]
-        }
-        return [
-          { ...model, display: trimmed + op, isResult: false },
-          speakButton(word, language, muted, speech),
-        ]
-      },
-      ClickedDecimal: () => {
-        const display = model.display
-        const pointWord = t('calcPoint', language)
-        if (model.isResult) {
-          return [
-            { ...model, display: '0.', isResult: false },
-            speakButton(pointWord, language, muted, speech),
-          ]
-        }
-        const tail = display.split(/[+\-*/]/).pop() ?? ''
-        if (tail.includes('.')) {
-          return [model, speakButton(pointWord, language, muted, speech)]
-        }
-        return [
-          { ...model, display: display + '.', isResult: false },
-          speakButton(pointWord, language, muted, speech),
-        ]
-      },
+      ClickedClear: () => edit('AC', t('calcClear', language)),
+      ClickedClearEntry: () => edit('C', t('calcClearEntry', language)),
+      ClickedDelete: () => edit('delete', t('calcDelete', language)),
+      ClickedDigit: ({ digit }) => typeof digit === 'string' && /^[0-9]$/.test(digit)
+        ? edit(digit, notation(language)(digit)) : [model, []],
+      ClickedOperator: ({ operator }) => isOperator(operator)
+        ? edit(operator, arithmeticOperatorWord(operator, language)) : [model, []],
+      ClickedDecimal: () => edit('.', t('calcPoint', language)),
       ClickedEquals: () => {
-        const result = evaluate(model.display)
-        return [
-          { ...model, display: result, isResult: true },
-          speakButton(t('calcEquals', language) + ' ' + result, language, muted, speech),
-        ]
+        const next = { ...interrupt(model), ...press(model, '=') }
+        return say(next, next.zeroDivision ? t('calcZeroDivision', language) : announce('calcEquals', next.display))
       },
-      ClickedNegate: () => {
-        const next = negateLastOperand(model.display)
-        return [
-          { ...model, display: next, isResult: false },
-          speakButton(t('calcNegate', language), language, muted, speech),
-        ]
-      },
-      ClickedPercent: () => {
-        const next = percentLastOperand(model.display)
-        return [
-          { ...model, display: next, isResult: false },
-          speakButton(t('calcPercent', language), language, muted, speech),
-        ]
-      },
+      ClickedNegate: () => edit('±', t('calcNegate', language)),
+      ClickedPercent: () => edit('%', t('calcPercent', language)),
       ClickedRandom: () => {
-        const val = randomValue()
-        return [
-          { ...model, display: val, isResult: true },
-          speakButton(t('calcRandom', language) + ' ' + val, language, muted, speech),
-        ]
+        const revision = model.revision + 1
+        return [{ ...model, revision, rolling: true }, [roll({ revision })]]
       },
-      ClickedSay: () => [
-        model,
-        speakButton(model.display, language, muted, speech),
-      ],
+      SpeakerCalculatorRolled: ({ revision, value }) => {
+        if (!model.rolling || model.revision !== revision || !Number.isInteger(value) || value < 1 || value > 100) {
+          return [model, []]
+        }
+        const display = String(value)
+        return say({ ...model, ...editing(display), isResult: true, rolling: false }, announce('calcRandom', display))
+      },
+      ClickedSay: () => say(model, model.zeroDivision
+        ? t('calcZeroDivision', language) : formatExpression(model.display, language, true)),
       ClickedTheme: () => {
-        const nextTheme = (model.theme + 1) % THEME_COUNT
-        return [
-          { ...model, theme: nextTheme },
-          speakButton(t('calcTheme', language) + ' ' + (nextTheme + 1), language, muted, speech),
-        ]
+        const theme = (model.theme + 1) % THEME_COUNT
+        return say({ ...model, theme }, announce('calcTheme', String(theme + 1)))
       },
       SpeakCompleted: () => [model, []],
     }),
   )
-
-// VIEW
-
-const DISPLAY_OP: Readonly<Record<string, string>> = {
-  '+': '+',
-  '-': '−',
-  '*': '×',
-  '/': '÷',
 }
 
-const keyButton = (
-  h: ReturnType<typeof html<Message>>,
-  label: string,
-  message: Message,
-  cls: string,
-): Html =>
-  h.button(
-    [h.OnClick(message), h.Class(cls)],
-    [label],
-  )
-
-export const view = (model: Model, language: string = 'en'): Html => {
+export const view = (model: Model, language: string = 'en', muted: boolean = false): Html => {
   const h = html<Message>()
+  const number = notation(language)
+  const title = t('calculatorTitle', language)
+  const key = (content: string | Html, message: Message, style: string, label: string, disabled = false) =>
+    h.button([
+      h.Class('calc-btn ' + style), h.AriaLabel(label), h.Title(label),
+      h.Attribute('type', 'button'), h.OnClick(message), h.Disabled(disabled),
+    ], [content])
+  const digit = (value: string) => key(number(value), ClickedDigit({ digit: value }), 'calc-digit', number(value))
+  const op = (operator: Operator) =>
+    key(symbols[operator], ClickedOperator({ operator }), 'calc-op', arithmeticOperatorWord(operator, language))
 
-  const base = 'calc-btn'
-  const numStyle = `${base} calc-btn-num`
-  const opStyle = `${base} calc-btn-op`
-  const fnStyle = `${base} calc-btn-fn`
-  const eqStyle = `${base} calc-btn-eq`
-  const delStyle = `${base} calc-btn-del`
-  const negStyle = `${base} calc-btn-neg`
-  const pctStyle = `${base} calc-btn-pct`
-  const rndStyle = `${base} calc-btn-rnd`
-  const sayStyle = `${base} calc-btn-say`
-  const themeStyle = `${base} calc-btn-theme`
-  const ceStyle = `${base} calc-btn-ce`
+  const equation = model.equation ? formatExpression(model.equation, language) + ' =' : ''
+  const display = formatExpression(model.display, language)
+  const line = (style: string, text: string) => h.div([
+    h.Class(style), h.Attribute('dir', 'ltr'), h.Style({ '--n': String(text.length) }),
+    h.Attribute('data-multitouch-scroll', ''), h.Key(text),
+  ], [h.span([], [text])])
 
-  const opMessage = (op: string): Message => ClickedOperator({ operator: op })
-
-  const displayLabel = (): string => {
-    let out = model.display
-    for (const sym of ['*', '/']) {
-      out = out.split(sym).join(DISPLAY_OP[sym] ?? sym)
-    }
-    return out
-  }
-
-  return h.div(
-    [h.Class('page')],
-    [
-      h.div([h.Class(`card calc-theme-${model.theme}`)], [
-        h.h1([h.Class('title')], [t('calculatorTitle', language)]),
-        h.div(
-          [h.Class('calc-display')],
-          [h.span([h.Class('calc-display-text' + (model.isResult ? ' calc-display-result' : '')), h.Style({ '--n': String(displayLabel().length) })], [displayLabel()])],
-        ),
-        h.div([h.Class('calc-grid')], [
-          keyButton(h, 'AC', ClickedClear(), fnStyle),
-          keyButton(h, 'C', ClickedClearEntry(), ceStyle),
-          keyButton(h, '÷', opMessage('/'), opStyle),
-          keyButton(h, '×', opMessage('*'), opStyle),
-
-          keyButton(h, '7', ClickedDigit({ digit: '7' }), numStyle),
-          keyButton(h, '8', ClickedDigit({ digit: '8' }), numStyle),
-          keyButton(h, '9', ClickedDigit({ digit: '9' }), numStyle),
-          keyButton(h, '+', opMessage('+'), opStyle),
-
-          keyButton(h, '4', ClickedDigit({ digit: '4' }), numStyle),
-          keyButton(h, '5', ClickedDigit({ digit: '5' }), numStyle),
-          keyButton(h, '6', ClickedDigit({ digit: '6' }), numStyle),
-          keyButton(h, '=', ClickedEquals(), eqStyle),
-
-          keyButton(h, '1', ClickedDigit({ digit: '1' }), numStyle),
-          keyButton(h, '2', ClickedDigit({ digit: '2' }), numStyle),
-          keyButton(h, '3', ClickedDigit({ digit: '3' }), numStyle),
-
-          keyButton(h, '−', opMessage('-'), opStyle),
-          keyButton(h, '0', ClickedDigit({ digit: '0' }), `${numStyle} calc-btn-zero`),
-          keyButton(h, '.', ClickedDecimal(), numStyle),
-
-          keyButton(h, '⌫', ClickedDelete(), delStyle),
-          keyButton(h, '±', ClickedNegate(), negStyle),
-          keyButton(h, '%', ClickedPercent(), pctStyle),
-          keyButton(h, '🎲', ClickedRandom(), rndStyle),
-
-          keyButton(h, '🎨', ClickedTheme(), themeStyle),
-          keyButton(h, '🔊', ClickedSay(), `${sayStyle} calc-btn-triple`),
+  return h.main([h.Class('calc-page calc-theme-' + model.theme), h.AriaLabel(title)], [
+    h.h1([h.Class('calc-title')], [title]),
+    h.div([h.Class('calc-case'), h.Attribute('dir', 'ltr')], [
+      h.div([h.Class('calc-display'), h.Role('status'), h.Attribute('aria-live', 'polite'),
+        h.Attribute('aria-atomic', 'true'), h.Attribute('aria-busy', String(model.rolling))], [
+        Math.max(equation.length, display.length) <= 12 && !model.zeroDivision
+          ? kitten(h, model.isResult) : null,
+        h.div([h.Class('calc-readout')], [
+          equation ? line('calc-equation', equation) : null,
+          model.zeroDivision
+            ? h.div([h.Class('calc-notice'), h.Attribute('dir', 'auto')], [t('calcZeroDivision', language)]) : null,
+          line('calc-value', display),
         ]),
       ]),
-    ],
-  )
+      h.div([h.Class('calc-tools'), h.Role('group'), h.AriaLabel(title)], [
+        key(toolIcon(h, 'paint'), ClickedTheme(), 'calc-paint', t('calcTheme', language)),
+        key(toolIcon(h, 'dice'), ClickedRandom(), 'calc-dice', t('calcRandom', language)),
+        key(toolIcon(h, 'speaker'), ClickedSay(), 'calc-voice', t('calcRead', language), muted),
+        key(toolIcon(h, 'delete'), ClickedDelete(), 'calc-delete', t('calcDelete', language)),
+      ]),
+      h.div([h.Class('calc-grid'), h.Role('group'), h.AriaLabel(title)], [
+        key('AC', ClickedClear(), 'calc-clear', t('calcClear', language)),
+        key('C', ClickedClearEntry(), 'calc-clear', t('calcClearEntry', language)),
+        key('%', ClickedPercent(), 'calc-fn', t('calcPercent', language)), op('/'),
+        digit('7'), digit('8'), digit('9'), op('*'),
+        digit('4'), digit('5'), digit('6'), op('-'),
+        digit('1'), digit('2'), digit('3'), op('+'),
+        key('±', ClickedNegate(), 'calc-fn', t('calcChangeSign', language)),
+        digit('0'), key(number('.'), ClickedDecimal(), 'calc-digit', t('calcPoint', language)),
+        key('=', ClickedEquals(), 'calc-equals', t('calcEquals', language)),
+      ]),
+    ]),
+  ])
 }

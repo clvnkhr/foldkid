@@ -143,6 +143,17 @@ describe('styles.css invariants', () => {
     expect(cssRule('.early-learning-room button:focus-visible')).toContain('outline:')
   })
 
+  it('keeps long calculator digits readable and scrollable inside the safe area', () => {
+    const page = cssRule('.calc-page')
+    expect(page).toContain('var(--safe-top)')
+    expect(page).toContain('var(--safe-bottom)')
+    const lines = cssRule('.calc-equation, .calc-value')
+    expect(lines).toContain('overflow-wrap: anywhere')
+    expect(lines).toContain('overflow-y: auto')
+    expect(lines).toContain('touch-action: pan-y')
+    expect(styles).toContain('.calc-btn:focus-visible')
+  })
+
   it('keeps playrooms, stories and reading lessons clear of the fixed navigation', () => {
     for (const page of ['.early-learning-page', '.storybook-page', '.reading-lessons-page']) {
       expect(cssRule(page), page).toContain('var(--safe-top)')

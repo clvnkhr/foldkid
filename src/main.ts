@@ -537,6 +537,7 @@ export const Message = S.Union([
   SpeakerCalculator.ClickedNegate,
   SpeakerCalculator.ClickedPercent,
   SpeakerCalculator.ClickedRandom,
+  SpeakerCalculator.Rolled,
   SpeakerCalculator.ClickedSay,
   SpeakerCalculator.ClickedTheme,
   SpeakerCalculator.SpeakCompleted,
@@ -998,6 +999,7 @@ const updateSpeakerCalculator = (
   model: Model,
   message: SpeakerCalculator.Message,
 ): readonly [Model, ReadonlyArray<Command.Command<Message>>] => {
+  if (model.page._tag !== 'PageSpeakerCalculator' || model.showSettings) return [model, []]
   const [next, cmds] = SpeakerCalculator.update(model.speakerCalculator, message, model.language, model.muted, { rate: model.speechRate, pitch: model.speechPitch })
   return [{ ...model, speakerCalculator: next }, cmds]
 }
@@ -1568,6 +1570,7 @@ const _update = (
       ClickedNegate: (msg) => updateSpeakerCalculator(model, msg),
       ClickedPercent: (msg) => updateSpeakerCalculator(model, msg),
       ClickedRandom: (msg) => updateSpeakerCalculator(model, msg),
+      SpeakerCalculatorRolled: (msg) => updateSpeakerCalculator(model, msg),
       ClickedSay: (msg) => updateSpeakerCalculator(model, msg),
       ClickedTheme: (msg) => updateSpeakerCalculator(model, msg),
       SpeakCompleted: (msg) => updateSpeakerCalculator(model, msg),
@@ -1728,6 +1731,9 @@ export const update = (
   )
   const activeGamesInterrupted = {
     ...interruptedPicnic,
+    speakerCalculator: model.page._tag === 'PageSpeakerCalculator' &&
+      (interruptedPicnic.page._tag !== 'PageSpeakerCalculator' || matchingContextChanged || (!model.showSettings && interruptedPicnic.showSettings))
+      ? SpeakerCalculator.interrupt(interruptedPicnic.speakerCalculator) : interruptedPicnic.speakerCalculator,
     phonemeGarden: model.page._tag === 'PagePhonemeGarden' &&
       (interruptedPicnic.page._tag !== 'PagePhonemeGarden' || matchingContextChanged || (!model.showSettings && interruptedPicnic.showSettings))
       ? PhonemeGarden.interrupt(interruptedPicnic.phonemeGarden) : interruptedPicnic.phonemeGarden,
@@ -1868,7 +1874,7 @@ export const view = (model: Model): Document => {
   const visibleSongCount = model.page._tag === 'PageMusicBox'
     ? model.musicBox.songOrder.filter(i => !model.musicBox.hiddenSongs[i]).length : 0
   const isLanding = model.page._tag === 'PageLanding'
-  const playIcons = model.page._tag === 'PageNumberBus' || model.page._tag === 'PageSoundSnacks'
+  const playIcons = model.page._tag === 'PageNumberBus' || model.page._tag === 'PageSoundSnacks' || model.page._tag === 'PageSpeakerCalculator'
   const isDark = model.darkMode === 'dark' || (model.darkMode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   const darkLabel = model.darkMode === 'auto' ? '🌗' : model.darkMode === 'light' ? '☀️' : '🌙'
 
@@ -2476,7 +2482,7 @@ export const view = (model: Model): Document => {
               PageMemory: () => Memory.view(model.memory, model.language),
               PagePhonemeGarden: () => PhonemeGarden.view(model.phonemeGarden, model.language),
               PageAudioTest: () => AudioTest.view(model.language, model.muted),
-              PageSpeakerCalculator: () => SpeakerCalculator.view(model.speakerCalculator, model.language),
+              PageSpeakerCalculator: () => SpeakerCalculator.view(model.speakerCalculator, model.language, model.muted),
               PageWhackamole: () => Whackamole.view(model.whackamole, model.language),
       PagePattern: () => Pattern.view(model.pattern, model.language),
       PageBsl: () => Bsl.view(model.bsl, model.language),
