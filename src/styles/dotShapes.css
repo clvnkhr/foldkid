@@ -1,6 +1,6 @@
 .dot-shapes-page {
   min-height: 100dvh; justify-content: flex-start;
-  padding: calc(4.5rem + env(safe-area-inset-top)) clamp(.4rem, 2vw, 1.5rem) max(.5rem,env(safe-area-inset-bottom));
+  padding: calc(4.5rem + var(--safe-top)) clamp(.4rem, 2vw, 1.5rem) max(.5rem,var(--safe-bottom));
 }
 .dot-shapes-card {
   width: 100%; max-width: 1100px; min-width: 0;

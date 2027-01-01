@@ -4,6 +4,13 @@ import type { html } from 'foldkit/html'
 
 const paths = {
   home: 'M3 10 12 2l9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
+  settings: 'M10 2h4l.6 3 2 .9 2.7-1.5 2 3.4-2.2 2V14l2.2 2-2 3.5-2.7-1.4-2 .9-.6 3h-4l-.6-3-2-.9-2.7 1.4-2-3.5 2.2-2V10L2.7 8l2-3.5 2.7 1.4 2-.9ZM15.2 12a3.2 3.2 0 1 1-6.4 0 3.2 3.2 0 1 1 6.4 0Z',
+  auto: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 3v18a9 9 0 0 0 0-18Z',
+  light: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.3 1.3M17.7 17.7 19 19M5 19l1.3-1.3M17.7 6.3 19 5M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0Z',
+  dark: 'M21 14A9.2 9.2 0 1 1 10 3a8.9 8.9 0 0 0 11 11ZM18 2v6m-3-3h6',
+  check: 'M4 12l5 5L20 6',
+  skip: 'M4 12h12M10 5l7 7-7 7M21 5v14',
+  erase: 'M3 12 13 2l9 9-10 10H8l-5-5q-2-2 0-4ZM8 7l9 9M12 21h10',
   reset: 'M3 10a9 9 0 1 1 2.5 8.5M3 4v6h6',
   shuffle: 'M3 6h2c5 0 8 12 13 12h3m-3-3 3 3-3 3M3 18h2q2 0 4-3m6-7q1-2 4-2h2m-3-3 3 3-3 3',
   hint: 'M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4M12 17v-6m-2-2 2 2 2-2',
@@ -11,9 +18,9 @@ const paths = {
 }
 export const toyIcon = <M>(h: ReturnType<typeof html<M>>, icon: keyof typeof paths) => h.svg([
   h.ViewBox('0 0 24 24'), h.AriaHidden(true), h.Attribute('focusable', 'false'), h.Width('26'), h.Height('26'),
-  h.Fill(icon === 'hint' ? '#ffda58' : 'none'), h.Stroke('currentColor'), h.StrokeWidth('2.3'),
+  h.Fill(icon === 'auto' ? 'currentColor' : ['hint', 'light', 'dark'].includes(icon) ? '#ffd567' : 'none'), h.Stroke('currentColor'), h.StrokeWidth('2.3'),
   h.StrokeLinecap('round'), h.Attribute('stroke-linejoin', 'round'),
-], [h.path([h.D(paths[icon])], [])])
+], [h.path([h.D(paths[icon]), h.Attribute('fill-rule', 'evenodd')], [])])
 
 // A single silent demonstration for a child who pauses at a new game.
 export const guide = <M>(h: ReturnType<typeof html<M>>) => h.svg([

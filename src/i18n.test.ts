@@ -5,6 +5,14 @@ import * as i18n from './i18n'
 describe('i18n completeness', () => {
   const langKeys = Object.keys(i18n.translations) as Array<keyof typeof i18n.translations>
 
+  it('names the navigation and drawing controls in each language', () => {
+    for (const lang of langKeys) {
+      const names = ['themeAuto', 'themeLight', 'themeDark', 'settingsClose', 'drawCheck', 'drawSkip', 'drawShuffle', 'drawBrush'] as const
+      expect(new Set(names.map(key => i18n.t(key, lang))).size).toBe(names.length)
+      expect(i18n.tf('drawTarget', lang, 'AB')).toContain('AB')
+    }
+  })
+
   it('names calculator actions and reads decimal results in every language', () => {
     for (const lang of langKeys) {
       expect(i18n.t('calcClearEntry', lang)).not.toBe(i18n.t('calcClear', lang))

@@ -8,7 +8,7 @@
 .app--bubbles3d .nav-bar {
   position: relative;
   flex: 0 0 auto;
-  padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.5rem max(0.75rem, env(safe-area-inset-left));
+  padding-bottom: .4rem;
 }
 
 .bubbles3d-page {
@@ -30,10 +30,10 @@
 
 .bubbles3d-heading {
   display: flex; flex: 0 0 auto; align-items: center;
-  justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;
+  justify-content: space-between; gap: 0.25rem; flex-wrap: wrap;
   margin-bottom: 0.4rem;
-  padding: 0.5rem 0.8rem;
-  border-radius: 0.9rem;
+  padding: .2rem .3rem .2rem .65rem;
+  border-radius: 1.1rem;
   background: var(--card-bg);
 }
 
@@ -182,4 +182,15 @@
 @media (prefers-reduced-motion: reduce) {
   .bubbles3d-bubble-button { transition: none; }
   .bubbles3d-bubble-button:active { transform: none; }
+}
+
+.bubbles3d-shape-button[aria-pressed=true] {
+  color: white; background: #5746c6; border-color: #5541c5; box-shadow: inset 0 -3px #0002;
+}
+.bubbles3d-color-button { box-shadow: inset -3px -4px 7px #0f1c3c33, 0 2px var(--shadow-color) }
+.bubbles3d-readout { font-weight: 650 }
+@media (max-width: 410px) {
+  .bubbles3d-heading .title { font-size: 1rem }
+  .bubbles3d-score { font-size: .85rem }
+  .bubbles3d-clear { font-size: .85rem; padding-inline: .55rem }
 }

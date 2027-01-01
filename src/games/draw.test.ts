@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Effect, Fiber, Stream } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Scene } from 'foldkit/test'
 import * as Draw from './draw'
 import { attachWhiteboard } from './drawWhiteboard'
 
@@ -984,5 +985,20 @@ describe('Draw', () => {
 
     expect(next.targetOrderMode).toBe('ordered')
     expect(cmds).toHaveLength(0)
+  })
+})
+
+describe('draw tools', () => {
+  it('announces the writing target and brush colors in the selected language', () => {
+    const model = { ...Draw.init(), target: 'B' }
+    Scene.scene({ update: Draw.update, view: m => Draw.view(m, 'fr', true) }, Scene.with(model),
+      Scene.Mount.resolveAll([{ name: 'drawWhiteboard' }, Draw.RecognitionFailed()]),
+      Scene.expect(Scene.role('heading', { name: 'Écris B' })).toExist(),
+      Scene.expect(Scene.role('button', { name: 'Blanc' })).toHaveAttr('aria-pressed', 'true'),
+      Scene.expect(Scene.role('button', { name: 'Vérifier le dessin' })).toExist(),
+      Scene.expect(Scene.selector('.draw-actions input')).toHaveAttr('aria-label', 'Épaisseur du trait'),
+      Scene.click(Scene.role('button', { name: 'Rouge' })),
+      Scene.expect(Scene.role('button', { name: 'Rouge' })).toHaveAttr('aria-pressed', 'true'),
+      Scene.Command.expectNone())
   })
 })

@@ -3275,7 +3275,7 @@ describe('Main', () => {
     it('opens and closes Character Lab settings without remounting the board', () => {
       const [model] = Main.update({ ...createModel(), language: 'en', muted: true, settingsPanelWidth: 230 }, ClickedCharacterLab())
       const panel = Scene.selector('.settings-panel')
-      const toggle = Scene.role('button', { name: '⚙' })
+      const toggle = Scene.role('button', { name: t('settings', model.language) })
       const piece = Scene.role('button', { name: tf('characterLabPiece', model.language, '一') })
       const settingsMounts = [
         [{ name: 'settingsResize' }, SettingsDragEnded()],
@@ -3284,6 +3284,8 @@ describe('Main', () => {
 
       Scene.scene({ update: Main.update, view: Main.view }, Scene.with(model),
         Scene.expect(panel).not.toExist(),
+        Scene.expect(Scene.role('button', { name: t('backToGames', model.language) })).toExist(),
+        Scene.expect(Scene.role('button', { name: t('themeAuto', model.language) })).toExist(),
         Scene.Mount.resolveAll(
           [{ name: 'appRuntime' }, SettingsPersisted()],
           [{ name: 'characterLabPhysics' }, CharacterLab.SoundPlayed()],
@@ -3296,7 +3298,8 @@ describe('Main', () => {
         Scene.expectAll(Scene.all.selector('.settings-panel .settings-song-item')).toHaveCount(LANDING_GAME_COUNT),
         Scene.Mount.resolveAll(...settingsMounts),
         Scene.Mount.expectNone(),
-        Scene.click(Scene.selector('.settings-close')),
+        Scene.expect(Scene.role('button', { name: t('sound', model.language) })).toHaveAttr('aria-pressed', 'false'),
+        Scene.click(Scene.role('button', { name: t('settingsClose', model.language) })),
         Scene.expect(panel).not.toExist(),
         Scene.expect(piece).toExist(),
         Scene.Mount.expectEnded({ name: 'settingsResize' }, { name: 'landingSettingsPointerReorder' }),

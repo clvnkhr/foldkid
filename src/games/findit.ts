@@ -291,14 +291,14 @@ export const view = (model: Model, language: string = 'en') => {
   const winEmoji = model.found.length > 0 ? model.found[model.found.length - 1]! : model.target
 
   return h.div(
-    [h.Class('page')],
+    [h.Class('page findit-page')],
     [
-      h.div([h.Class('card')], [
+      h.div([h.Class('card findit-card')], [
         h.div([h.Class('findit-main')], [
           model.anyWins
             ? model.voiceMode ? null : h.p([h.Class('findit-prompt')], [t('pickYourFavourite', language)])
             : model.voiceMode
-              ? h.button([h.Class('replay-btn'), h.OnClick(ReplayQuestion())], [ICON_REPLAY])
+              ? h.button([h.Class('replay-btn'), h.AriaLabel(t('calcRead', language)), h.OnClick(ReplayQuestion())], [ICON_REPLAY])
               : h.p([h.Class('findit-prompt')], [tf('whereIs', language, model.target)]),
           h.div([h.Class('findit-game-area')], [
             h.div([h.Class('emoji-grid')], [
@@ -308,9 +308,9 @@ export const view = (model: Model, language: string = 'en') => {
                 if (model.shaking === cell.id) stateClass = 'shaking'
                 else if (model.hintId === cell.id) stateClass = 'hint'
                 const cellClass = stateClass ? `${baseClass} ${stateClass}` : baseClass
-                return h.div(
+                return h.button(
                   [
-                    h.Class(cellClass),
+                    h.Class(cellClass), h.Type('button'), h.AriaLabel(emojiName(cell.emoji, language)),
                     h.Attribute('draggable', 'true'),
                     h.OnDragStart(GridDragStarted({ index: i })),
                     h.AllowDrop(),
@@ -323,14 +323,14 @@ export const view = (model: Model, language: string = 'en') => {
                 )
               }),
             ]),
-            h.p([h.Class('findit-count')], [tf('found', language, model.count)]),
+            h.p([h.Class('findit-count'), h.Role('status'), h.AriaLive('polite')], [tf('found', language, model.count)]),
           ]),
           model.won
             ? h.div([h.Class('findit-overlay'), h.Key('win-' + model.count)], [
               h.div([h.Class('findit-win')], [
                 h.div([h.Class('win-emoji')], [winEmoji]),
                 h.h2([h.Class('win-title')], [`${emojiName(winEmoji, language)}!`]),
-                h.p([h.Class('findit-count')], [tf('found', language, model.count)]),
+                h.p([h.Class('findit-count'), h.Role('status'), h.AriaLive('polite')], [tf('found', language, model.count)]),
                 h.button(
                   [h.OnClick(ClickedNext()), h.Class('btn btn-primary')],
                   [t('next', language)],
@@ -338,20 +338,20 @@ export const view = (model: Model, language: string = 'en') => {
               ]),
             ])
             : null,
-          h.div([h.Class('collection-box')], [
+          model.found.length ? h.div([h.Class('collection-box')], [
             h.p([h.Class('collection-label')], [t('collection', language)]),
-            h.div([h.Class('collection-grid')], [
+            h.div([h.Class('collection-grid'), h.Attribute('data-multitouch-scroll', '')], [
               ...model.found.map((e, i) =>
-                h.span([h.Class('collection-emoji'), h.Key(e), h.Attribute('draggable', 'true'), h.OnDragStart(SetDragIndex({ index: i })), h.AllowDrop(), h.OnDrop(DroppedOn({ index: i })), h.OnDragEnd(DragEnded()), h.OnClick(ClickedCollectionEmoji({ emoji: e }))], [e]),
+                h.button([h.Class('collection-emoji'), h.AriaLabel(emojiName(e, language)), h.Key(e), h.Attribute('draggable', 'true'), h.OnDragStart(SetDragIndex({ index: i })), h.AllowDrop(), h.OnDrop(DroppedOn({ index: i })), h.OnDragEnd(DragEnded()), h.OnClick(ClickedCollectionEmoji({ emoji: e }))], [e]),
               ),
             ]),
-          ]),
+          ]) : null,
           model.found.length > 0
             ? h.button([h.Class('btn btn-secondary'), h.OnClick(ClickedReset())], [t('reset', language)])
             : null,
           model.tooltipEmoji
-            ? h.div([h.Class('tooltip-backdrop'), h.Key('backdrop'), h.OnClick(DismissTooltip())], [
-              h.div([h.Class('emoji-tooltip')], [`${model.tooltipEmoji} ${emojiName(model.tooltipEmoji, language)}`]),
+            ? h.button([h.Class('tooltip-backdrop'), h.Key('backdrop'), h.OnClick(DismissTooltip())], [
+              h.span([h.Class('emoji-tooltip')], [`${model.tooltipEmoji} ${emojiName(model.tooltipEmoji, language)}`]),
             ])
             : null,
         ]),

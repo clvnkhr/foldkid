@@ -262,7 +262,7 @@ describe('Bubbles', () => {
       { update: Bubbles.update, view: Bubbles.view },
       Scene.with(Bubbles.init()),
       Scene.expect(Scene.text('Bubbles!')).toExist(),
-      Scene.expect(Scene.text('Tap "Add Bubble" to start!')).toExist(),
+      Scene.expect(Scene.text('Tap a color')).toExist(),
       Scene.Mount.resolveAll(resolveAnim, resolveColorSelector),
       Scene.Command.resolveAll(resolveChime, resolveSpeak),
       Scene.Command.expectNone(),

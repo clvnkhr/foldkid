@@ -4,14 +4,6 @@
 [data-early-room='studio'] { --early-tone: #8574be; --early-paper: #f0e9ff; }
 [data-early-room='pairs'] { --early-tone: #ae639e; --early-paper: #fbe5f4; }
 
-.game-card[data-early-room] {
-  background: linear-gradient(150deg, color-mix(in srgb, var(--early-paper) 82%, var(--settings-bg)), var(--settings-bg));
-  box-shadow: 0 .17rem 0 color-mix(in srgb, var(--early-tone) 76%, #384371), 0 .25rem .65rem var(--shadow-color);
-}
-.dark .game-card[data-early-room] {
-  background: linear-gradient(150deg, color-mix(in srgb, var(--early-tone) 24%, var(--settings-bg)), var(--settings-bg));
-}
-
 .early-learning-page {
   min-height: 100dvh;
   padding: calc(4.3rem + var(--safe-top)) clamp(.55rem, 2.3vw, 1rem) max(.7rem, var(--safe-bottom));

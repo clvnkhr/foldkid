@@ -2,6 +2,8 @@ import { Effect, Match as M, Queue, Schema as S, Stream } from 'effect'
 import { Command, Render } from 'foldkit'
 import { html } from 'foldkit/html'
 import { m } from 'foldkit/message'
+import { t, tf, normalizeLanguage } from '../i18n'
+import { toyIcon } from './toyStage'
 import { attachWhiteboard } from './drawWhiteboard'
 
 const MODEL_LABELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabdefghnqrt'.split('')
@@ -18,7 +20,6 @@ const GRID_SIZE = 28
 const MODEL_DIR_URL = 'models/lenet-5-emnist-balanced/'
 const MODEL_MANIFEST_URL = `${MODEL_DIR_URL}weights.json`
 const MODEL_WEIGHTS_URL = `${MODEL_DIR_URL}weights.bin`
-const MODEL_LABEL = 'LeNet-5 EMNIST model stored locally'
 const MODEL_CACHE_KEY = 'foldkid-draw-lenet-cache-v1'
 const MODEL_CACHE_VERSION = `${MODEL_MANIFEST_URL}|${MODEL_WEIGHTS_URL}|${MODEL_LABELS.join('')}`
 const INK_ALPHA_THRESHOLD = 18
@@ -1300,40 +1301,41 @@ const mountWhiteboard = (target: string, recognize = recognizeFromBoard) => (ele
 
 export const __drawTest = { findLeftRightSplit, strokeColorForCanvas, mountWhiteboard, recognizeCurrentBoard }
 
-export const view = (model: Model) => {
+export const view = (model: Model, language = 'en', dark = false) => {
   const h = html<Message>()
-  const confidence = `${Math.round(model.lastConfidence * 100)}%`
-  const modeLabel = model.recognitionMode === 'model' ? MODEL_LABEL : 'Template recognizer'
-  const topN = model.lastPredictions.slice(0, model.topN)
-  const topPredictions = topN.map(prediction => prediction.value).join(', ')
-  const topNHasTarget = topN.some(prediction => isTargetMatch(prediction.value, model.target))
-  const prompt = model.freeMode
-    ? 'Draw anything'
-    : model.target.length > 1 && model.target.match(/^\d+$/)
-      ? `Write the number ${model.target}`
-      : model.target.length > 1
-        ? `Write the letters ${model.target}`
-        : model.target.match(/[A-Za-z]/)
-    ? `Write the letter ${model.target}`
-    : `Write the number ${model.target}`
-
+  const locale = normalizeLanguage(language)
+  const confidence = new Intl.NumberFormat(locale, { style: 'percent' }).format(model.lastConfidence)
+  const prompt = model.freeMode ? t('dotCanvas', language) : tf('drawTarget', language, model.target)
+  const colors = [dark ? 'colorWhite' : 'colorMixingBlack', 'colorRed', 'colorOrange', 'colorYellow', 'colorGreen',
+    'colorBlue', 'colorMixingViolet', 'colorMixingPurple'] as const
+  const action = (icon: 'check' | 'skip' | 'shuffle' | 'erase', label: string, message: Message) =>
+    h.button([h.Class(icon === 'check' ? 'btn btn-primary' : 'btn btn-secondary'), h.AriaLabel(label),
+      h.Title(label), h.OnClick(message)], [toyIcon(h, icon)])
+  const won = model.success && !model.freeMode
   return h.div(
-    [h.Class(model.success ? 'draw-page draw-page--success' : 'draw-page')],
+    [h.Class(won ? 'draw-page draw-page--success' : 'draw-page')],
     [
       h.div([h.Class('draw-top')], [
-        h.h1([h.Class('draw-question')], [prompt]),
-        model.freeMode ? null : h.div([h.Class('draw-score')], [`${model.score}`]),
+        h.h1([h.Class('draw-question'), h.AriaLabel(prompt)], [
+          h.span([h.AriaHidden(true)], ['✏️']), model.freeMode ? prompt : model.target,
+        ]),
+        !won && model.lastGuess ? h.span([h.Class('draw-guess'), h.Role('status'), h.AriaLive('polite')], [
+          h.span([h.AriaHidden(true)], ['👀']), model.lastGuess,
+        ]) : null,
+        model.freeMode ? null : h.div([h.Class('draw-score')], [
+          h.span([h.AriaHidden(true)], ['⭐']), new Intl.NumberFormat(locale).format(model.score),
+        ]),
       ]),
       h.div([h.Class('draw-board-wrap')], [
         model.success && !model.freeMode
           ? h.div([h.Class('draw-win-card')], [
-            h.img([h.Class('draw-win-img'), h.Src(model.winningImage), h.Alt('Winning drawing')]),
+            h.img([h.Class('draw-win-img'), h.Src(model.winningImage), h.Alt(prompt)]),
             h.div([h.Class('draw-win-mark')], ['✓']),
             h.div([h.Class('draw-win-confidence')], [confidence]),
-            h.button([h.Class('btn btn-primary draw-win-next'), h.OnClick(NextRound())], ['Next']),
+            h.button([h.Class('btn btn-primary draw-win-next'), h.OnClick(NextRound())], [t('next', language)]),
           ])
           : h.canvas([
-            h.Class('draw-board'),
+            h.Class('draw-board'), h.AriaLabel(prompt),
             h.Id('draw-board'),
             h.Width('640'),
             h.Height('420'),
@@ -1346,72 +1348,43 @@ export const view = (model: Model) => {
             h.Attribute('data-brush-size', model.brushSize.toString()),
           ], []),
       ]),
-      h.div([h.Class('draw-bottom')], [
-        model.success && !model.freeMode
-          ? null
-          : model.freeMode
-            ? h.div([h.Class('draw-actions')], [
-              ...INK_COLORS.map(color =>
-                h.button([
-                  h.Class(color === model.inkColor ? 'draw-swatch draw-swatch--active' : 'draw-swatch'),
-                  h.Style({ background: color }),
-                  h.AriaLabel(`Draw in ${color}`),
-                  h.OnClick(SetInkColor({ value: color })),
-                ], [])),
-              h.input([
-                h.Type('range'),
-                h.Min(MIN_BRUSH_SIZE.toString()),
-                h.Max(MAX_BRUSH_SIZE.toString()),
-                h.Step('1'),
-                h.Value(model.brushSize.toString()),
-                h.AriaLabel('Brush thickness'),
-                h.OnInput((value) => SetBrushSize({ value: parseFloat(value) })),
-              ]),
-              h.button([h.Class('btn btn-secondary'), h.OnClick(ClearBoard())], ['Clear']),
-            ])
-            : h.div([h.Class('draw-actions')], [
-              ...INK_COLORS.map(color =>
-                h.button([
-                  h.Class(color === model.inkColor ? 'draw-swatch draw-swatch--active' : 'draw-swatch'),
-                  h.Style({ background: color }),
-                  h.AriaLabel(`Draw in ${color}`),
-                  h.OnClick(SetInkColor({ value: color })),
-                ], [])),
-              h.input([
-                h.Type('range'),
-                h.Min(MIN_BRUSH_SIZE.toString()),
-                h.Max(MAX_BRUSH_SIZE.toString()),
-                h.Step('1'),
-                h.Value(model.brushSize.toString()),
-                h.AriaLabel('Brush thickness'),
-                h.OnInput((value) => SetBrushSize({ value: parseFloat(value) })),
-              ]),
-              h.button([h.Class('btn btn-primary'), h.OnClick(SubmitBoard())], ['Submit']),
-              h.button([h.Class('btn btn-secondary'), h.OnClick(SkipTarget())], ['Skip']),
-              h.button([h.Class('btn btn-secondary'), h.OnClick(ShuffleTarget())], [model.targetOrderMode === 'ordered' ? 'Next' : 'Shuffle']),
-              h.button([h.Class('btn btn-secondary'), h.OnClick(ClearBoard())], ['Clear']),
-            ]),
-        model.success && !model.freeMode
-          ? null
-          : model.lastGuess
-            ? h.span([h.Class('draw-guess')], [
-              model.freeMode
-                ? `I saw ${model.lastGuess} (${confidence}); top ${model.topN}: ${topPredictions}`
-                : `I saw ${model.lastGuess} (${confidence}); target ${model.target} ${topNHasTarget ? 'is' : 'is not'} in top ${model.topN}: ${topPredictions}`,
-            ])
-            : h.span([h.Class('draw-model')], [modeLabel]),
+      won ? null : h.div([h.Class('draw-bottom')], [
+        h.div([h.Class('draw-palette'), h.Role('group'), h.AriaLabel(t('drawTitle', language))],
+          INK_COLORS.map((color, index) =>
+            h.button([
+              h.Class('draw-swatch'), h.Style({ '--ink': color }),
+              h.AriaPressed(String(color === model.inkColor)), h.AriaLabel(t(colors[index]!, language)),
+              h.OnClick(SetInkColor({ value: color })),
+            ], []))),
+        h.div([h.Class('draw-actions')], [
+          h.input([
+            h.Type('range'), h.Min(MIN_BRUSH_SIZE.toString()), h.Max(MAX_BRUSH_SIZE.toString()),
+            h.Step('1'), h.Value(model.brushSize.toString()), h.AriaLabel(t('drawBrush', language)),
+            h.OnInput(value => SetBrushSize({ value: parseFloat(value) })),
+          ]),
+          ...model.freeMode ? [] : [
+            action('check', t('drawCheck', language), SubmitBoard()),
+            action('skip', t('drawSkip', language), SkipTarget()),
+            action('shuffle', t(model.targetOrderMode === 'ordered' ? 'next' : 'drawShuffle', language), ShuffleTarget()),
+          ],
+          action('erase', t('clear', language), ClearBoard()),
+        ]),
       ]),
       model.debugImages.length > 0
-        ? h.div([h.Class('draw-debug')], [
-          ...model.debugImages.map((image, index) => {
-            const isPrediction = image.kind === 'prediction'
-            return h.figure([h.Class(index < 3 ? 'draw-debug-item draw-debug-item--stage' : 'draw-debug-item'), h.Key(`${index}-${image.label}`)], [
-              isPrediction
-                ? h.div([h.Class('draw-debug-prediction')], [image.value ?? image.label])
-                : h.img([h.Class('draw-debug-img'), h.Src(image.src), h.Alt(image.label)]),
-              h.figcaption([h.Class('draw-debug-label')], [image.label]),
-            ])
-          }),
+        ? h.details([h.Class('draw-details'), h.Attribute('data-multitouch-scroll', '')], [
+          h.summary([], [model.recognitionMode === 'model' ? 'LeNet-5 EMNIST' : t('drawTemplate', language),
+            ' · ', confidence, ' · ', new Intl.ListFormat(locale).format(model.lastPredictions.slice(0, model.topN).map(p => p.value))]),
+          h.div([h.Class('draw-debug')], [
+            ...model.debugImages.map((image, index) => {
+              const isPrediction = image.kind === 'prediction'
+              return h.figure([h.Class(index < 3 ? 'draw-debug-item draw-debug-item--stage' : 'draw-debug-item'), h.Key(`${index}-${image.label}`)], [
+                isPrediction
+                  ? h.div([h.Class('draw-debug-prediction')], [image.value ?? image.label])
+                  : h.img([h.Class('draw-debug-img'), h.Src(image.src), h.Alt(image.label)]),
+                h.figcaption([h.Class('draw-debug-label')], [image.label]),
+              ])
+            }),
+          ]),
         ])
         : null,
     ],

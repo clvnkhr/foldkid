@@ -1054,11 +1054,9 @@ export const mountCounterPresses = (element: Element): Stream.Stream<Message> =>
 export const view = (model: Model, language: string = 'en') => {
   const h = html<Message>()
 
-  const displayText = (): string => {
-    if (model.displayMode === 'word') return numberToWord(model.count, language)
-    if (model.displayMode === 'both') return `${model.count} · ${numberToWord(model.count, language)}`
-    return model.count.toString()
-  }
+  const displayText = model.displayMode === 'word' ? numberToWord(model.count, language)
+    : model.displayMode === 'both' ? `${model.count} · ${numberToWord(model.count, language)}`
+    : model.count.toString()
 
   const btnAttrs = (msg: Message, btn: PressedButton) => [
     h.Class(`btn btn-primary counter-size-btn${model.presses.some(press => press.button === btn) ? ' counter-size-btn--charging' : ''}`),
@@ -1098,7 +1096,9 @@ export const view = (model: Model, language: string = 'en') => {
               f: mountCounterBalls,
             }),
           ], []),
-          h.p([h.Class(model.holding ? 'number holding' : model.count < 0 ? 'number negative' : 'number'), h.Style({ color: numberColor(model.count), fontSize: `${model.fontSize}rem`, position: 'relative', zIndex: '2' }), h.Key(model.count.toString())], [displayText()]),
+          h.p([h.Class(model.holding ? 'number holding' : model.count < 0 ? 'number negative' : 'number'), h.Role('status'), h.AriaLive('polite'),
+            h.Style({ '--count-color': numberColor(model.count), '--count-size': model.fontSize * 1.6 + 'rem',
+              '--digits': String(displayText.length), position: 'relative', zIndex: '2' }), h.Key(model.count.toString())], [displayText]),
         ]),
       ]),
     ],

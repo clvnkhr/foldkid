@@ -5,6 +5,7 @@ import { m } from 'foldkit/message'
 import { pop, chime, warmAudio } from '../audio'
 import { speak, type SpeechOptions } from '../speech'
 import { BUBBLE_SHAPE_KEYS } from './bubbleLabels'
+import { guide } from './toyStage'
 import { bubbleSweepStream } from './bubblesSweepRuntime'
 import { t, tf, type StringKey } from '../i18n'
 
@@ -528,11 +529,14 @@ export const view = (model: Model, language: string = 'en') => {
   const visibleShapes = SHAPE_PAGES[model.shapePage] ?? SHAPE_PAGES[0]
 
   return h.div(
-    [h.Class('page')],
+    [h.Class('page bubbles-page')],
     [
-      h.div([h.Class('card')], [
-        h.h1([h.Class('title')], [t('bubblesTitle', language)]),
-        h.p([h.Class('bubbles-score')], [tf('popped', language, model.score)]),
+      h.div([h.Class('card bubbles-card')], [
+        h.div([h.Class('bubbles-heading')], [
+          h.h1([h.Class('title')], [t('bubblesTitle', language)]),
+          h.p([h.Class('bubbles-score'), h.Role('status'), h.AriaLive('polite')], [tf('popped', language, model.score)]),
+          h.button([h.OnClick(ClickedReset()), h.Class('btn btn-secondary')], [t('clear', language)]),
+        ]),
         model.shapeMode
           ? h.div([h.Class('shape-selector'), h.Key('shape-selector')], [
             h.div([h.Class('shape-selector-row')], [
@@ -567,7 +571,7 @@ export const view = (model: Model, language: string = 'en') => {
                 [
                   h.Class(c === model.selectedColor ? 'color-btn color-btn--active' : 'color-btn'),
                   h.Style({ backgroundColor: c }),
-                  h.Attribute('data-color', c),
+                  h.Attribute('data-color', c), h.AriaPressed(String(c === model.selectedColor)),
                   h.Attribute('data-multitouch-owned', 'true'),
                   h.Attribute('aria-label', t(getColorName(c), language)),
                   h.OnClick(ClickedColor({ color: c, duration: 0 })),
@@ -583,7 +587,7 @@ export const view = (model: Model, language: string = 'en') => {
                 [
                   h.Class(c === model.selectedColor ? 'color-btn color-btn--active' : 'color-btn'),
                   h.Style({ backgroundColor: c }),
-                  h.Attribute('data-color', c),
+                  h.Attribute('data-color', c), h.AriaPressed(String(c === model.selectedColor)),
                   h.Attribute('data-multitouch-owned', 'true'),
                   h.Attribute('aria-label', t(getColorName(c), language)),
                   h.OnClick(ClickedColor({ color: c, duration: 0 })),
@@ -595,7 +599,7 @@ export const view = (model: Model, language: string = 'en') => {
             h.button(
               [
                 h.Class(model.selectedColor === 'rainbow' ? 'color-btn color-btn--active color-btn--rainbow' : 'color-btn color-btn--rainbow'),
-                h.Attribute('data-color', 'rainbow'),
+                h.Attribute('data-color', 'rainbow'), h.AriaPressed(String(model.selectedColor === 'rainbow')),
                 h.Attribute('data-multitouch-owned', 'true'),
                 h.Attribute('aria-label', t('colorRainbow', language)),
                 h.OnClick(ClickedColor({ color: 'rainbow', duration: 0 })),
@@ -606,7 +610,7 @@ export const view = (model: Model, language: string = 'en') => {
         ]),
         h.div([h.Class('display-area')], [
           model.bubbles.length === 0
-            ? h.p([h.Class('bubbles-hint')], [t('tapToAdd', language)])
+            ? h.div([h.Class('bubbles-hint')], [guide(h), h.p([], [t('tapToAdd', language)])])
             : null,
           model.bubbles.filter((b) => !b.popped).length === 0 && model.bubbles.length > 0
             ? h.p([h.Class('bubbles-done')], [t('allPopped', language)])
@@ -614,12 +618,6 @@ export const view = (model: Model, language: string = 'en') => {
           model.score > 0 && (model.score % 25 === 0 || model.score === 10)
             ? h.p([h.Class('bubbles-milestone'), h.Key('m-' + model.score)], [tf('bubblesMilestone', language, model.score)])
             : null,
-        ]),
-        h.div([h.Class('buttons')], [
-          h.button(
-            [h.OnClick(ClickedReset()), h.Class('btn btn-secondary')],
-            [t('clear', language)],
-          ),
         ]),
         h.div([
           h.Class('bubbles-container'),

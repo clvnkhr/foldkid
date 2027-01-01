@@ -316,9 +316,13 @@ describe('styles.css invariants', () => {
 
     expect(cssRule(':root')).toContain('--safe-top: env(safe-area-inset-top, 0px)')
     expect(cssRule(':root')).toContain('--safe-bottom: env(safe-area-inset-bottom, 0px)')
-    expect(nav).toContain('calc(1rem + var(--safe-top))')
-    expect(nav).toContain('max(2rem, env(safe-area-inset-right, 0px))')
-    expect(nav).toContain('max(2rem, env(safe-area-inset-left, 0px))')
+    expect(nav).toContain('var(--safe-top)')
+    expect(nav).toContain('env(safe-area-inset-right')
+    expect(nav).toContain('env(safe-area-inset-left')
+    expect(nav).toContain('pointer-events: none')
+    expect(cssRule('.back-btn')).toContain('pointer-events: auto')
+    expect(cssRule('.back-btn')).toContain('min-width: 44px')
+    expect(cssRule('.back-btn')).toContain('min-height: 44px')
     expect(settings).toContain('calc(1.5rem + var(--safe-top))')
     expect(settings).toContain('max(1.5rem, env(safe-area-inset-right, 0px))')
     expect(settings).toContain('calc(1.5rem + var(--safe-bottom))')
@@ -336,7 +340,9 @@ describe('styles.css invariants', () => {
       expect(cssRule(page), page).toContain('var(--safe-top)')
     }
     expect(styles).toContain('--page-top:3.75rem;--page-bottom:.3rem;padding-inline:.3rem')
-    expect(styles).toMatch(/\.draw-score\{[^}]*top:calc\(4\.5rem \+ var\(--safe-top\)\)/)
+    expect(cssRule('.draw-top')).toContain('display: flex')
+    expect(cssRule('.draw-swatch')).toContain('min-height: 44px')
+    expect(cssRule('.draw-board')).toContain('touch-action: none')
   })
 
   it('lets the 3D play area fill the viewport around its controls', () => {
@@ -419,8 +425,8 @@ describe('styles.css invariants', () => {
     expect(lines).toContain('pointer-events: none')
     expect(actions).toContain('touch-action: manipulation')
     expect(actions).toContain('min-height: 44px')
-    expect(page).toContain('safe-area-inset-top')
-    expect(page).toContain('safe-area-inset-bottom')
+    expect(page).toContain('var(--safe-top)')
+    expect(page).toContain('var(--safe-bottom)')
     expect(everyStyle).toContain('.dot-shapes-point:focus-visible')
     expect(cssRule('.dot-shapes-card')).toContain('background: var(--card-bg)')
   })
@@ -501,9 +507,9 @@ describe('styles.css invariants', () => {
 
     expect(emojiCell).toContain('width: 100%')
     expect(emojiCell).toContain('aspect-ratio: 1')
-    expect(emojiCell).toContain('--findit-emoji-size: clamp(2.2rem, 9vw, 4.5rem)')
+    expect(emojiCell).toContain('--findit-emoji-size: clamp(2.6rem, 14vmin, 6.4rem)')
     expect(emojiCell).toContain('font-size: var(--findit-emoji-size)')
-    expect(pairsCell).toContain('--findit-emoji-size: clamp(1.3rem, 6vw, 3rem)')
+    expect(pairsCell).toContain('--findit-emoji-size: clamp(1.6rem, 8.3vmin, 3.4rem)')
     expect(pairsCell).toContain('font-size: var(--findit-emoji-size)')
   })
 

@@ -63,6 +63,7 @@ const ICON_VOICE_MODE = '🔊'
 
 // PERSISTENCE
 
+const DEFAULT_SETTINGS_WIDTH = 320
 const STORAGE_KEY = 'foldkid-settings'
 const SETTINGS_VERSION = 1
 const DEFAULT_LANDING_ORDER = Array.from({ length: LANDING_GAME_COUNT }, (_, i) => i)
@@ -700,7 +701,7 @@ const initialModel = (saved: Partial<PersistedSettings>): readonly [Model, Reado
       soundSwap: SoundSwap.init,
       soundSnacks: SoundSnacks.init,
       numberBus: NumberBus.init,
-      settingsPanelWidth: 150,
+      settingsPanelWidth: DEFAULT_SETTINGS_WIDTH,
       isDraggingSettings: false,
       settingsDragStartMouseX: 0,
       showResetConfirm: false,
@@ -1638,7 +1639,7 @@ const _update = (
         if (!model.isDraggingSettings) return [model, []]
         let next = { ...model, isDraggingSettings: false }
         if (model.settingsPanelWidth < 90) {
-          next = { ...next, showSettings: false, settingsPanelWidth: 150 }
+          next = { ...next, showSettings: false, settingsPanelWidth: DEFAULT_SETTINGS_WIDTH }
         }
         return [next, []]
       },
@@ -1874,9 +1875,12 @@ export const view = (model: Model): Document => {
   const visibleSongCount = model.page._tag === 'PageMusicBox'
     ? model.musicBox.songOrder.filter(i => !model.musicBox.hiddenSongs[i]).length : 0
   const isLanding = model.page._tag === 'PageLanding'
-  const playIcons = model.page._tag === 'PageNumberBus' || model.page._tag === 'PageSoundSnacks' || model.page._tag === 'PageSpeakerCalculator'
   const isDark = model.darkMode === 'dark' || (model.darkMode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-  const darkLabel = model.darkMode === 'auto' ? '🌗' : model.darkMode === 'light' ? '☀️' : '🌙'
+  const themeName = t(model.darkMode === 'auto' ? 'themeAuto' : model.darkMode === 'light' ? 'themeLight' : 'themeDark', model.language)
+  const nav = isLanding ? ' nav-bar--landing' : model.page._tag === 'PageStorybook' ? ' storybook-nav'
+    : model.page._tag === 'PageReadingLessons' ? ' reading-lessons-nav' : ''
+  const navButton = (label: string, action: Message, icon: Html) =>
+    h.button([h.OnClick(action), h.Class('back-btn'), h.AriaLabel(label), h.Title(label)], [icon])
 
   return {
     title: pageTitle(model),
@@ -1888,43 +1892,14 @@ export const view = (model: Model): Document => {
         f: appRuntimeStream,
       })],
       [
-          !isLanding
-            ? h.div(
-              [h.Class('nav-bar' + (model.page._tag === 'PageStorybook' ? ' storybook-nav'
-                : model.page._tag === 'PageReadingLessons' ? ' reading-lessons-nav' : playIcons ? ' toy-nav' : ''))],
-              [
-                h.button(
-                  [h.OnClick(ClickedLanding()), h.Class('back-btn'), ...(playIcons ? [h.AriaLabel(t('backToGames', model.language))] : [])],
-                  [playIcons ? toyIcon(h, 'home') : t('backToGames', model.language)],
-                ),
-                h.div([h.Class('nav-right')], [
-                  h.button(
-                    [h.OnClick(ClickedSettings()), h.Class('back-btn'), ...(playIcons ? [h.AriaLabel(t('settings', model.language))] : [])],
-                    ['⚙'],
-                  ),
-                  h.button(
-                    [h.OnClick(ClickedDarkMode()), h.Class('back-btn'), ...(playIcons ? [h.AriaLabel(t('display', model.language))] : [])],
-                    [darkLabel],
-                  ),
-                ]),
-              ],
-            )
-            : h.div(
-              [h.Class('nav-bar nav-bar--landing')],
-              [
-                h.div([h.Class('nav-right')], [
-                  h.button(
-                    [h.OnClick(ClickedSettings()), h.Class('back-btn')],
-                    ['⚙'],
-                  ),
-                  h.button(
-                    [h.OnClick(ClickedDarkMode()), h.Class('back-btn')],
-                    [darkLabel],
-                  ),
-                ]),
-              ],
-            ),
-        shouldRenderSettingsPanel(model) ? h.div([h.Key('settings-panel'), h.Class('settings-panel'), h.Style({ display: model.showSettings ? '' : 'none', width: `${model.settingsPanelWidth}px` })], [
+        h.div([h.Class('nav-bar' + nav)], [
+          isLanding ? null : navButton(t('backToGames', model.language), ClickedLanding(), toyIcon(h, 'home')),
+          h.div([h.Class('nav-right')], [
+            navButton(t('settings', model.language), ClickedSettings(), toyIcon(h, 'settings')),
+            navButton(themeName, ClickedDarkMode(), toyIcon(h, model.darkMode)),
+          ]),
+        ]),
+        shouldRenderSettingsPanel(model) ? h.div([h.Key('settings-panel'), h.Class('settings-panel'), h.Attribute('data-multitouch-scroll', ''), h.Style({ display: model.showSettings ? '' : 'none', width: `${model.settingsPanelWidth}px` })], [
           h.div([
             h.Class('settings-drag-handle'),
             h.OnMount({ name: 'settingsResize', f: settingsResizeStream }),
@@ -1932,7 +1907,7 @@ export const view = (model: Model): Document => {
           h.div([h.Class('settings-header')], [
             h.h2([], [t('settings', model.language)]),
             h.button(
-              [h.OnClick(ClickedSettings()), h.Class('settings-close')],
+              [h.OnClick(ClickedSettings()), h.Class('settings-close'), h.AriaLabel(t('settingsClose', model.language))],
               ['✕'],
             ),
           ]),
@@ -1952,7 +1927,7 @@ export const view = (model: Model): Document => {
                 h.button(
                   [
                     h.Class(val === model.language ? 'btn btn-primary' : 'btn btn-secondary'),
-                    settingsOnClick(SetLanguage({ value: val })),
+                    h.AriaPressed(String(val === model.language)), settingsOnClick(SetLanguage({ value: val })),
                   ],
                   [label],
                 ),
@@ -1964,7 +1939,7 @@ export const view = (model: Model): Document => {
               h.h3([], [t('sound', model.language)]),
               h.button(
                 [
-                  h.Class('mute-toggle'),
+                  h.Class('mute-toggle'), h.AriaLabel(t('sound', model.language)), h.AriaPressed(String(!model.muted)),
                   settingsOnClick(ToggleMute()),
                 ],
                 [model.muted ? ICON_MUTED : ICON_UNMUTED],
@@ -1978,7 +1953,7 @@ export const view = (model: Model): Document => {
                   h.Min('0.2'),
                   h.Max('3'),
                   h.Step('0.1'),
-                  h.Value(model.speechRate.toString()),
+                  h.AriaLabel(t('speechRate', model.language)), h.Value(model.speechRate.toString()),
                   settingsOnInput((v) => SetSpeechRate({ value: parseFloat(v) })),
                 ]),
                 h.span([], [model.speechRate.toFixed(1)]),
@@ -1992,7 +1967,7 @@ export const view = (model: Model): Document => {
                   h.Min('0.2'),
                   h.Max('4'),
                   h.Step('0.1'),
-                  h.Value(model.speechPitch.toString()),
+                  h.AriaLabel(t('speechPitch', model.language)), h.Value(model.speechPitch.toString()),
                   settingsOnInput((v) => SetSpeechPitch({ value: parseFloat(v) })),
                 ]),
                 h.span([], [model.speechPitch.toFixed(1)]),
@@ -2477,7 +2452,7 @@ export const view = (model: Model): Document => {
               PageColorMixing: () => ColorMixing.view(model.colorMixing, model.language),
               PageSequenceWords: () => SequenceWords.view(model.sequenceWords, model.language),
               PageTarot: () => Tarot.view(model.tarot, model.language),
-              PageDraw: () => Draw.view(model.draw),
+              PageDraw: () => Draw.view(model.draw, model.language, isDark),
               PageMusicBox: () => MusicBox.view(model.musicBox, model.language),
               PageMemory: () => Memory.view(model.memory, model.language),
               PagePhonemeGarden: () => PhonemeGarden.view(model.phonemeGarden, model.language),

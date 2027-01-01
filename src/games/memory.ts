@@ -186,7 +186,7 @@ export const view = (model: Model, language: string = 'en') => {
   return h.div([h.Class('page memory-page')], [
     h.div([h.Class('card memory-card')], [
       h.h1([h.Class('title')], [t('memoryCardsTitle', language)]),
-      h.div([h.Class('memory-stats')], [
+      h.div([h.Class('memory-stats'), h.Role('status'), h.AriaLive('polite')], [
         h.span([], [`${t('memoryAttempts', language)}: ${model.attempts}`]),
         h.span([], [`${t('memoryMatched', language)}: ${matchedCount}/${PAIR_COUNT}`]),
       ]),

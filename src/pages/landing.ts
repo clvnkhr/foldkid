@@ -80,7 +80,7 @@ export const LANDING_GAMES: readonly LandingGame[] = [
   { msg: ClickedSequenceWords, title: 'sequenceWordsTitle', emoji: '🗓️' },
   { msg: ClickedTarot, title: 'tarotTitle', emoji: '🌙' },
   { msg: ClickedChineseHandwriting, title: 'chineseHandwritingTitle', emoji: '字' },
-  { msg: ClickedCharacterLab, title: 'characterLabTitle', emoji: '🧩' },
+  { msg: ClickedCharacterLab, title: 'characterLabTitle', emoji: '林' },
   ...EarlyLearningRoom.literals.map(room => ({
     msg: () => ClickedEarlyLearning({ room }),
     title: earlyLearningRooms[room].title, emoji: earlyLearningRooms[room].emoji, room,
@@ -103,7 +103,7 @@ export const view = (order: readonly number[], hiddenGames: readonly boolean[], 
     [
       h.div([h.Class('header')], [
         h.h1([h.Class('logo')], [
-          h.svg([h.Class('landing-icon'), h.ViewBox('0 0 512 512'), h.Width('64'), h.Height('64')], [
+          h.svg([h.Class('landing-icon'), h.AriaHidden(true), h.Attribute('focusable', 'false'), h.ViewBox('0 0 512 512'), h.Width('64'), h.Height('64')], [
             h.rect([h.Width('512'), h.Height('512'), h.Attribute('rx', '115'), h.Fill('#667eea')], []),
             h.circle([h.Cx('256'), h.Cy('268'), h.R('160'), h.Fill('#fef9c3')], []),
             h.ellipse([h.Cx('196'), h.Cy('240'), h.Attribute('rx', '22'), h.Attribute('ry', '26'), h.Fill('#475569')], []),

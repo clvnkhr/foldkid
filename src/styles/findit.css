@@ -1,5 +1,5 @@
 .findit-prompt {
-  font-size: 2.5rem;
+  font-size: clamp(1.35rem, 7.5vmin, 2.65rem);
   font-weight: 800;
   color: var(--text-primary);
   margin-bottom: 1rem;
@@ -40,12 +40,12 @@
 .emoji-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 1rem;
+  gap: clamp(8px, 2.5vmin, 16px);
   width: 100%;
 }
 
 .emoji-cell {
-  --findit-emoji-size: clamp(2.2rem, 9vw, 4.5rem);
+  --findit-emoji-size: clamp(2.6rem, 14vmin, 6.4rem);
   font-size: var(--findit-emoji-size);
   width: 100%;
   aspect-ratio: 1;
@@ -53,12 +53,16 @@
   align-items: center;
   justify-content: center;
   background: var(--cell-bg);
-  border-radius: 1rem;
+  border: 0;
+  min-width: 0;
+  border-radius: 22%;
+  line-height: 1;
+  box-shadow: 0 4px var(--shadow-color), inset 0 3px #ffffff40;
   cursor: pointer;
 }
 
 .emoji-cell--pairs {
-  --findit-emoji-size: clamp(1.3rem, 6vw, 3rem);
+  --findit-emoji-size: clamp(1.6rem, 8.3vmin, 3.4rem);
   font-size: var(--findit-emoji-size);
 }
 
@@ -92,8 +96,8 @@
 
 .collection-box {
   width: 100%;
-  min-height: 2rem;
-  border: 2px dashed rgba(255, 255, 255, 0.15);
+  margin-bottom: .6rem;
+  background: var(--cell-bg);
   border-radius: 1rem;
   padding: 0.5rem;
   margin-top: 1rem;
@@ -109,12 +113,17 @@
 }
 
 .collection-grid {
+  justify-content: center;
+  max-height: 94px;
+  overflow-y: auto;
+  touch-action: pan-y;
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
 }
 
 .collection-emoji {
+  background: var(--card-bg); border: 0; width: 44px; height: 44px; border-radius: .85rem;
   font-size: 1.4rem;
   line-height: 1;
   animation: collectPop 0.3s ease-out;
@@ -128,6 +137,7 @@
 }
 
 .tooltip-backdrop {
+  width: 100%; background: var(--shadow-color); border: none;
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -157,7 +167,7 @@
 .findit-win {
   background: color-mix(in srgb, var(--card-bg) 95%, transparent);
   border-radius: 1.5rem;
-  padding: 2rem;
+  max-width: 96vw; overflow-wrap: anywhere; padding: min(2rem, 4vmin);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
   display: flex;
   flex-direction: column;
@@ -168,15 +178,14 @@
 }
 
 .win-emoji {
-  font-size: 10rem;
+  font-size: min(9rem, 27vmin);
   line-height: 1.2;
 }
 
 .win-title {
-  font-size: 2.5rem;
+  font-size: clamp(1.35rem, 7.5vmin, 2.65rem);
   font-weight: 900;
-  color: #ff6b6b;
-  text-shadow: 2px 2px 0 #ffd93d;
+  color: var(--text-primary);
   animation: winBounce 0.6s ease-out;
 }
 
@@ -215,4 +224,27 @@
   50% { transform: scale(1.15); }
   70% { transform: scale(0.95); }
   100% { transform: scale(1); opacity: 1; }
+}
+
+.findit-card { max-width: min(660px, 75dvh) }
+.emoji-cell:nth-child(3n+2) { background-color: color-mix(in srgb, #ffa96d 22%, var(--card-bg)) }
+.emoji-cell:nth-child(4n) { background-color: color-mix(in srgb, #4fceb7 20%, var(--card-bg)) }
+.findit-count { font-size: 1rem; font-weight: 650 }
+@media (max-height: 680px) {
+  .findit-card { padding: .65rem }
+  .findit-count, .collection-box { margin-top: .5rem }
+  .collection-grid { max-height: 44px }
+  .findit-prompt { margin-bottom: .55rem }
+}
+@media (max-height: 550px) and (orientation:landscape) {
+  .findit-card { max-width: min(100%, 760px) }
+  .findit-main { display: grid; grid-template-columns: 1fr auto; place-items: center; gap: 5px }
+  .findit-game-area { grid-area: 1 / 2 / 5 / 3; width: min(49vw, calc(100dvh - 140px)) }
+  .emoji-cell { font-size: clamp(1.4rem, 12vmin, 4rem) }
+  .emoji-cell--pairs { font-size: 7vmin }
+  .collection-box { margin: 0; padding: .25rem }
+}
+@media (prefers-reduced-motion: reduce) {
+  .findit-card * { animation: none !important }
+  .emoji-cell.shaking { outline: 3px dashed #da526b }
 }
