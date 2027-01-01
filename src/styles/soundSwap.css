@@ -2,7 +2,7 @@
   display: flex;
   justify-content: center;
   min-height: 100dvh;
-  padding: calc(var(--safe-top) + 4.4rem) 2.6vw max(1rem,var(--safe-bottom));
+  padding: calc(var(--safe-top) + 4.1rem) max(2.6vw,env(safe-area-inset-right)) max(1rem,var(--safe-bottom)) max(2.6vw,env(safe-area-inset-left));
   color: white;
 }
 .swap-game {
@@ -37,10 +37,10 @@
   gap: 2cqw;
 }
 .swap-header { margin-bottom: 2.5cqw; font-size: max(18px,4cqw); justify-content: space-between }
-.swap-header h1 { font-size: 5.6cqw; line-height: 1; overflow-wrap: anywhere; text-shadow: 0 3px #25145b66 }
-.swap-header div, .swap-header>span { background: #24145161; border-radius: 2em; padding: 4px; gap: 0 }
+.swap-header h1 { font-size: 5.6cqw; line-height: 1; overflow-wrap: anywhere; color: var(--text-primary); font-family: Rubik,sans-serif }
+.swap-header div, .swap-header>span { background: #344472; border-radius: 2em; padding: 4px; gap: 0 }
 .swap-header>span { padding: .5em .6em; gap: .2em }
-.swap-header button { width: max(40px,8cqw); aspect-ratio: 1; background: none; color: white; border-radius: 50%; box-shadow: none }
+.swap-header button { width: max(44px,8cqw); aspect-ratio: 1; background: none; color: white; border-radius: 50%; box-shadow: none }
 .swap-header [aria-pressed=true] { background: var(--sun); color: var(--ink) }
 .swap-machine {
   display: grid;
@@ -217,7 +217,6 @@
   .swap-game { width: min(98%, 192dvh) }
   .swap-header { margin: 0 0 6px; font-size: 18px }
   .swap-header h1, .swap-tools h2 { font-size: 22px }
-  .swap-header button { width: 40px }
   .swap-machine { padding: 1.6cqw; gap: 1.6cqw; border-radius: 4cqw }
   .swap-machine:has(.swap-reels) { grid-template-columns: 43% 1fr }
   .swap-island, .swap-tools, .swap-reels { container-type: inline-size; min-width: 0 }

@@ -101,6 +101,8 @@ describe('Bsl', () => {
       Scene.with(model),
       Scene.click(Scene.text(model.letter)),
       Scene.Command.resolveAll(resolveSound),
+      Scene.expect(Scene.role('status')).toHaveText(model.letter),
+      Scene.expect(Scene.selector('.bsl-option--correct')).toBeDisabled(),
       Scene.Command.expectNone(),
     )
   })

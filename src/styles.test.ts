@@ -65,6 +65,7 @@ const generatedClassNames = new Set([
   'calc-theme-2',
   'calc-theme-3',
   'calc-theme-4',
+  'whack-mole--type-1',
   'whack-mole--type-2',
   'whack-mole--type-3',
   'whack-mole--type-4',
@@ -276,7 +277,9 @@ describe('styles.css invariants', () => {
   })
 
   it('keeps musicbox clear of navigation and makes the phone song picker compact', () => {
-    expect(cssRule('.musicbox-page')).toContain('calc(5rem + env(safe-area-inset-top, 0px))')
+    expect(cssRule('.musicbox-page')).toContain('calc(4rem + var(--safe-top))')
+    expect(cssRule('.musicbox-card .btn-tiny')).toContain('min-width: 44px')
+    expect(cssRule('.musicbox-song-picker, .playback-btns')).toContain('grid-column: 1/-1')
     expect(cssRule('.musicbox-dropdown')).toContain('min-width: 0')
     expect(cssRule('.musicbox-dropdown')).toContain('flex: 0 0 auto')
     expect(cssRule('.musicbox-controls')).toContain('grid-template-columns: minmax(0, 1fr) auto')

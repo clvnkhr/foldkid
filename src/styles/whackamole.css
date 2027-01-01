@@ -1,48 +1,33 @@
+.whack-card { max-width: 626px }
 .whack-grid {
   position: relative;
   isolation: isolate;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: clamp(8px, 2.5vmin, 16px);
-  padding: clamp(12px, 3vmin, 24px);
-  width: 100%;
+  gap: 2%;
+  aspect-ratio: 1;
+  padding: 3%;
+  width: min(100%, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 218px));
+  border-radius: 9%;
 }
-
+.whack-grid, .whack-meadow {
+  background:
+    radial-gradient(circle at 12% 23%,#fff587 1.5px,transparent 2px) 0 0/49px 51px,
+    radial-gradient(ellipse at 35% 60%,#43834555 2px,transparent 3px) 0 0/39px 36px,
+    linear-gradient(#b6e882,#66c275);
+  box-shadow: inset 0 -6px #34755644;
+}
+.dark :is(.whack-grid,.whack-meadow) { background-color:#174d4e; background-blend-mode: normal,normal,soft-light }
 .whack-cell {
   padding: 0;
   position: relative;
-  aspect-ratio: 0.75;
+  aspect-ratio: 1;
   cursor: pointer;
-  overflow: hidden;
-  border-radius: 38% 38% 0 0;
-  background: linear-gradient(160deg, #a8e6cf 0%, #7ecba1 35%, #5cb85c 100%);
-  border: 3px solid #4a9e4a;
-  box-shadow: inset 0 4px 8px rgba(255,255,255,0.3), inset 0 -4px 8px rgba(0,0,0,0.1);
+  border:0;
+  background:none;
+  border-radius: 45%;
 }
-
-.whack-cell:focus-visible {
-  outline: 3px solid var(--text-primary);
-  outline-offset: 3px;
-}
-
-.whack-cell::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 10%;
-  right: 10%;
-  height: 30%;
-  background: radial-gradient(ellipse at 50% 0%, rgba(255,255,255,0.25) 0%, transparent 100%);
-  border-radius: 50%;
-  z-index: 3;
-  pointer-events: none;
-}
-
-.dark .whack-cell {
-  background: linear-gradient(160deg, #2d5a27 0%, #1e4d1e 35%, #143d14 100%);
-  border-color: #0f2e0f;
-  box-shadow: inset 0 4px 8px rgba(255,255,255,0.05), inset 0 -4px 8px rgba(0,0,0,0.3);
-}
+.whack-cell:focus-visible { outline: 3px solid #132453; outline-offset: 2px }
 
 .whack-cell:active {
   filter: brightness(0.85);
@@ -58,12 +43,12 @@
   bottom: 0%;
   left: 50%;
   transform: translateX(-50%);
-  width: 100%;
-  height: 48%;
+  width: 96%;
+  height: 38%;
   background: radial-gradient(ellipse at 50% 30%, #3d2817 0%, #1a0e05 100%);
   border-radius: 50%;
   z-index: 1;
-  box-shadow: inset 0 -6px 10px rgba(0,0,0,0.5), 0 3px 6px rgba(0,0,0,0.3);
+  box-shadow: inset 0 -6px 10px rgba(0,0,0,0.5), 0 4px #99613d,0 8px #244a3838;
 }
 
 .dark .whack-hole {
@@ -72,7 +57,7 @@
 
 .whack-mole {
   position: absolute;
-  bottom: 12%;
+  bottom: 15%;
   left: 50%;
   transform: translate(-50%, 110%);
   z-index: 2;
@@ -83,7 +68,7 @@
 .whack-mole-head {
   position: relative;
   width: 100%;
-  aspect-ratio: 0.92;
+  aspect-ratio: 1.06;
   background: radial-gradient(ellipse at 50% 35%, #d4a574 0%, #8B5E3C 50%, #6d4226 100%);
   border-radius: 44% 44% 46% 46%;
   box-shadow: 0 3px 8px rgba(0,0,0,0.25);
@@ -130,9 +115,9 @@
 }
 
 .whack-mole-pupil {
-  width: 55%;
+  width: 72%;
   aspect-ratio: 1;
-  background: radial-gradient(circle at 45% 40%, #222 0%, #000 100%);
+  background: radial-gradient(circle at 35% 30%, white 14%, #231a2c 19%);
   border-radius: 50%;
   transition: transform 0.1s;
 }
@@ -169,7 +154,7 @@
   align-items: center;
   width: 100%;
   padding: clamp(6px, 1.5vmin, 12px) clamp(8px, 2vmin, 20px);
-  font-size: clamp(1.3rem, 6vmin, 2.2rem);
+  font-size: clamp(1rem, 4.5vmin, 1.65rem);
   font-weight: 800;
   gap: clamp(8px, 3vmin, 24px);
   background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent);
@@ -177,7 +162,7 @@
 }
 
 .whack-score {
-  color: #16a34a;
+  color: #057254;
   display: flex;
   align-items: center;
   gap: 0.3em;
@@ -227,10 +212,21 @@
   flex-direction: column;
   align-items: center;
   gap: clamp(10px, 2.5vmin, 24px);
-  padding: clamp(16px, 4vmin, 40px);
+  width:100%;
   text-align: center;
 }
 
+.whack-meadow {
+  display:flex; align-items:center; justify-content:center; gap:3%;
+  width:100%; aspect-ratio:1.75; border-radius:24px;
+  pointer-events:none;
+}
+.whack-meadow .whack-cell { width:24%; translate:0 28% }
+.whack-meadow .whack-mole--type-3 { width:39%; translate:0 -10% }
+.whack-mole--type-1 .whack-mole-head::after, .whack-mole--type-3 .whack-mole-head::after {
+  content:""; position:absolute; left:38%; bottom:21%;
+  width:24%; height:13%; border-bottom:3px solid #492435; border-radius:50%;
+}
 .whack-gameover {
   font-size: clamp(2rem, 8vmin, 3.5rem);
   font-weight: 800;
@@ -251,18 +247,18 @@
 
 .whack-tapstart {
   font-size: clamp(1.2rem, 4.5vmin, 1.8rem);
-  color: #64748b;
+  color: var(--text-secondary);
   margin: 0;
 }
 
 .dark .whack-tapstart {
-  color: #94a3b8;
+  color: var(--text-secondary);
 }
 
 .whack-final-score {
   font-size: clamp(1.5rem, 6vmin, 2.4rem);
   font-weight: 700;
-  color: #475569;
+  color: var(--text-secondary);
   margin: 0;
 }
 
@@ -471,11 +467,20 @@
 @media (prefers-reduced-motion: reduce) {
   .whack-mole,
   .whack-mole-pupil { transition: none; }
-  .whack-mole-nose,
+  .whack-cell--up .whack-mole-nose,
   .whack-time--danger,
   .whack-gameover,
   .whack-mole--type-3 .whack-mole-head::before { animation: none; }
   .whack-fx-ring,
   .whack-fx-puff,
   .whack-fx-particle { animation: none; will-change: auto; }
+}
+
+@media (orientation:landscape) and (max-height:530px) {
+  .whack-card { display:grid; grid-template-columns:1fr 1fr; gap:10px; max-width:700px }
+  .whack-start { display:contents }
+  .whack-card .title,.whack-tapstart,.whack-gameover,.whack-final-score,.whack-start-btn,.whack-header { grid-column:1 }
+  .whack-grid,.whack-meadow { grid-area:1/2/5/3; width:min(100%,calc(100dvh - 110px - var(--safe-bottom))); margin:auto }
+  .whack-header { flex-direction:column }
+  .whack-start-btn { padding:.5em }
 }

@@ -112,6 +112,18 @@ describe('Whackamole', () => {
     )
   })
 
+  it('previews the moles without starting the timer or exposing fake targets', () => {
+    Scene.scene(
+      { update, view },
+      Scene.with(init),
+      Scene.expect(Scene.selector('.whack-meadow')).toHaveAttr('aria-hidden', 'true'),
+      Scene.expect(Scene.selector('.whack-meadow .whack-mole--type-3')).toExist(),
+      Scene.expect(Scene.selector('[data-whack-index]')).toBeAbsent(),
+      Scene.expect(Scene.role('button', { name: 'Start' })).toExist(),
+      Scene.Command.expectNone(),
+    )
+  })
+
   it('scores native button activation and exposes the current mole type to hit effects', () => {
     const playing = {
       ...init,

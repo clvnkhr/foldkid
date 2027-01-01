@@ -2,7 +2,7 @@ import { Match as M, Schema as S } from 'effect'
 import { Command } from 'foldkit'
 import { html } from 'foldkit/html'
 import { m } from 'foldkit/message'
-import { t } from '../../i18n'
+import { t, tf } from '../../i18n'
 import { speak, type SpeechOptions } from '../../speech'
 import { BSL_HAND_PATHS } from './signs'
 
@@ -85,6 +85,7 @@ export const update = (
 
 export const view = (model: Model, language: string = 'en') => {
   const h = html<Message>()
+  const number = new Intl.NumberFormat(language)
   const gameOver = model.round >= ROUNDS_PER_GAME && model.feedback !== 'none'
   const handPath = BSL_HAND_PATHS[model.letter] ?? BSL_HAND_PATHS.A!
 
@@ -94,14 +95,14 @@ export const view = (model: Model, language: string = 'en') => {
       ...(gameOver
         ? [
           h.div([h.Class('bsl-result')], [
-            h.p([h.Class('bsl-score')], [`${t('bslScore', language)} ${model.score}/${ROUNDS_PER_GAME}`]),
+            h.p([h.Class('bsl-score')], [`${t('bslScore', language)} ${number.format(model.score)}/${number.format(ROUNDS_PER_GAME)}`]),
             h.button([h.Class('btn btn-primary'), h.OnClick(ClickedReset())], [t('bslPlayAgain', language)]),
           ]),
         ]
         : [
           h.div([h.Class('bsl-round')], [
-            h.span([h.Class('bsl-round-text')], [`${t('bslRound', language)} ${model.round + 1}/${ROUNDS_PER_GAME}`]),
-            h.span([h.Class('bsl-score')], [`${t('bslScore', language)} ${model.score}`]),
+            h.span([h.Class('bsl-round-text')], [`${t('bslRound', language)} ${number.format(model.round + 1)}/${number.format(ROUNDS_PER_GAME)}`]),
+            h.span([h.Class('bsl-score')], [`${t('bslScore', language)} ${number.format(model.score)}`]),
           ]),
           h.div([h.Class('bsl-hand-container')], [
             h.svg([
@@ -110,7 +111,7 @@ export const view = (model: Model, language: string = 'en') => {
               h.Width('240'),
               h.Height('160'),
               h.Role('img'),
-              h.AriaLabel(`BSL letter ${model.letter}`),
+              h.AriaLabel(tf('bslHand', language, model.letter)),
               h.Attribute('data-bsl-letter', model.letter),
               h.Attribute('focusable', 'false'),
             ], [
@@ -122,7 +123,7 @@ export const view = (model: Model, language: string = 'en') => {
               ], []),
             ]),
           ]),
-          h.div([h.Class('bsl-options')], [
+          h.div([h.Class('bsl-options'), h.Role('group'), h.AriaLabel(t('bslTitle', language))], [
             ...model.options.map(letter =>
               h.button(
                 [
@@ -145,12 +146,16 @@ export const view = (model: Model, language: string = 'en') => {
           ]),
           model.feedback !== 'none'
             ? h.div([h.Class('bsl-feedback'), h.Key('fb-' + model.round)], [
-              h.p([h.Class('bsl-feedback-text')], [
-                model.feedback === 'correct' ? model.letter : `${t('bslWrong', language)} ${model.letter}`,
+              h.p([h.Class('bsl-feedback-text'), h.Role('status'), h.Attribute('aria-live', 'polite')], [
+                model.feedback === 'correct' ? model.letter : tf('bslWrong', language, model.letter),
               ]),
               h.button([h.Class('btn btn-primary'), h.OnClick(NextRound())], [t('next', language)]),
             ])
-            : null,
+            : h.div([h.Class('bsl-feedback'), h.AriaHidden(true)], [
+              h.div([h.Class('bsl-progress')], Array.from({ length: ROUNDS_PER_GAME }, (_, n) =>
+                h.span([h.DataAttribute('round', n < model.round ? 'done' : n === model.round ? 'here' : 'next')], []),
+              )),
+            ]),
         ]),
     ]),
   ])

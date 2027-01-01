@@ -127,26 +127,46 @@ const moleClass = (type: number | undefined): string => {
 
 export const view = (model: Model, language: string = 'en'): Html => {
   const h = html<Message>()
+  const number = new Intl.NumberFormat(language)
+  const remaining = new Intl.NumberFormat(language, { style: 'unit', unit: 'second', unitDisplay: 'narrow' })
+  const mole = () => h.div([h.Class('whack-mole'), h.AriaHidden(true)], [
+    h.div([h.Class('whack-mole-head')], [
+      h.div([h.Class('whack-mole-ear whack-mole-ear--l')], []),
+      h.div([h.Class('whack-mole-ear whack-mole-ear--r')], []),
+      h.div([h.Class('whack-mole-eye whack-mole-eye--l')], [
+        h.div([h.Class('whack-mole-pupil')], []),
+      ]),
+      h.div([h.Class('whack-mole-eye whack-mole-eye--r')], [
+        h.div([h.Class('whack-mole-pupil')], []),
+      ]),
+      h.div([h.Class('whack-mole-nose')], []),
+    ]),
+  ])
 
   return h.div(
     [h.Class('page')],
     [
-      h.div([h.Class('card')], [
+      h.div([h.Class('card whack-card')], [
         h.h1([h.Class('title')], [t('whackTitle', language)]),
         model.gameState === 'playing'
           ? h.div([h.Class('whack-header')], [
-              h.span([h.Class('whack-score')], [`${t('whackScore', language)} ${model.score}`]),
-              h.span([h.Class('whack-time' + (model.timeLeft <= 10 ? ' whack-time--danger' : ''))], [`${t('whackTime', language)} ${model.timeLeft}s`]),
+              h.span([h.Class('whack-score'), h.Role('status'), h.Attribute('aria-live', 'polite')], [`${t('whackScore', language)} ${number.format(model.score)}`]),
+              h.span([h.Class('whack-time' + (model.timeLeft <= 10 ? ' whack-time--danger' : ''))], [`${t('whackTime', language)} ${remaining.format(model.timeLeft)}`]),
             ])
           : null,
         model.gameState === 'idle' || model.gameState === 'ended'
           ? h.div([h.Class('whack-start')], [
+              h.div([h.Class('whack-meadow'), h.AriaHidden(true)], [
+                ...[1, 3, 2].map(type => h.div([h.Class(moleClass(type))], [
+                  h.div([h.Class('whack-hole')], []), mole(),
+                ])),
+              ]),
               model.gameState === 'ended'
                 ? h.p([h.Class('whack-gameover')], [t('whackGameOver', language)])
                 : h.p([h.Class('whack-tapstart')], [t('whackTapStart', language)]),
               model.gameState === 'ended'
-                ? h.p([h.Class('whack-final-score')], [
-                    `${t('whackScore', language)} ${model.score}`,
+                ? h.p([h.Class('whack-final-score'), h.Role('status'), h.Attribute('aria-live', 'polite')], [
+                    `${t('whackScore', language)} ${number.format(model.score)}`,
                     model.score >= model.highScore && model.score > 0 ? ` 🏆 ${t('whackNewHighScore', language)}` : '',
                   ])
                 : null,
@@ -166,28 +186,14 @@ export const view = (model: Model, language: string = 'en'): Html => {
                 return h.button(
                   [
                     h.Class(moleClass(type)),
-                    h.AriaLabel(tf('whackHole', language, new Intl.NumberFormat(language).format(i + 1))),
+                    h.AriaLabel(tf('whackHole', language, number.format(i + 1))),
                     h.OnClick(ClickedHole({ index: i })),
                     h.DataAttribute('whack-index', String(i)),
                     h.DataAttribute('whack-type', String(type)),
                   ],
                   [
                     h.div([h.Class('whack-hole'), h.AriaHidden(true)], []),
-                    type > 0
-                      ? h.div([h.Class('whack-mole'), h.AriaHidden(true)], [
-                          h.div([h.Class('whack-mole-head')], [
-                            h.div([h.Class('whack-mole-ear whack-mole-ear--l')], []),
-                            h.div([h.Class('whack-mole-ear whack-mole-ear--r')], []),
-                            h.div([h.Class('whack-mole-eye whack-mole-eye--l')], [
-                              h.div([h.Class('whack-mole-pupil')], []),
-                            ]),
-                            h.div([h.Class('whack-mole-eye whack-mole-eye--r')], [
-                              h.div([h.Class('whack-mole-pupil')], []),
-                            ]),
-                            h.div([h.Class('whack-mole-nose')], []),
-                          ]),
-                        ])
-                      : null,
+                    type > 0 ? mole() : null,
                   ],
                 )
               }),

@@ -634,12 +634,12 @@ export const update = (
     }),
   )
 
-const repeatModeLabel = (mode: RepeatMode): string => {
+const repeatModeLabel = (mode: RepeatMode, language: string): string => {
   switch (mode) {
-    case 'off': return 'Repeat off'
-    case 'loop': return 'Loop all'
-    case 'loopOne': return 'Loop one'
-    case 'shuffle': return 'Shuffle'
+    case 'off': return t('musicBoxRepeatOff', language)
+    case 'loop': return t('musicBoxRepeatAll', language)
+    case 'loopOne': return t('musicBoxRepeatOne', language)
+    case 'shuffle': return t('musicBoxShuffle', language)
   }
 }
 
@@ -651,9 +651,10 @@ const repeatModeClass: Record<RepeatMode, string> = {
 }
 
 const repeatSvgAttrs = (h: ReturnType<typeof html<Message>>) => [
+  h.Attribute('aria-hidden', 'true'), h.Attribute('focusable', 'false'),
   h.ViewBox('0 0 24 24'),
-  h.Width('17'),
-  h.Height('17'),
+  h.Width('20'),
+  h.Height('20'),
   h.Fill('none'),
   h.Attribute('stroke', 'currentColor'),
   h.Attribute('stroke-width', '2'),
@@ -699,7 +700,7 @@ const renderRepeatIcon = (h: ReturnType<typeof html<Message>>, mode: RepeatMode)
 }
 
 const renderSongNavIcon = (h: ReturnType<typeof html<Message>>, direction: 'previous' | 'skip') =>
-  h.svg([h.ViewBox('0 0 24 24'), h.Width('16'), h.Height('16'), h.Fill('currentColor')], direction === 'previous'
+  h.svg([h.Attribute('aria-hidden', 'true'), h.Attribute('focusable', 'false'), h.ViewBox('0 0 24 24'), h.Width('22'), h.Height('22'), h.Fill('currentColor')], direction === 'previous'
     ? [
         h.path([h.D('M6 5h2v14H6z')], []),
         h.path([h.D('M19 5v14L9 12l10-7z')], []),
@@ -769,8 +770,8 @@ export const view = (model: Model, language: string = 'en') => {
                     h.OnClick(PreviousSong()),
                     h.Class('btn btn-tiny musicbox-song-nav-btn'),
                     h.Disabled(visibleSongs.length <= 1),
-                    h.Attribute('aria-label', 'Previous song'),
-                    h.Attribute('title', 'Previous song'),
+                    h.Attribute('aria-label', t('musicBoxPrevious', language)),
+                    h.Attribute('title', t('musicBoxPrevious', language)),
                   ],
                   [renderSongNavIcon(h, 'previous')],
                 ),
@@ -780,8 +781,8 @@ export const view = (model: Model, language: string = 'en') => {
                     h.OnClick(SkipSong()),
                     h.Class('btn btn-tiny musicbox-song-nav-btn'),
                     h.Disabled(visibleSongs.length <= 1),
-                    h.Attribute('aria-label', 'Skip song'),
-                    h.Attribute('title', 'Skip song'),
+                    h.Attribute('aria-label', t('musicBoxSkip', language)),
+                    h.Attribute('title', t('musicBoxSkip', language)),
                   ],
                   [renderSongNavIcon(h, 'skip')],
                 ),
@@ -811,21 +812,21 @@ export const view = (model: Model, language: string = 'en') => {
             ]),
             h.div([h.Class('playback-btns')], [
               h.button(
-                [h.Id('musicbox-play'), h.OnClick(Play()), h.Class('btn btn-tiny musicbox-inline-btn'), h.Disabled(model.isPlaying && !model.isPaused)],
-                [h.svg([h.ViewBox('0 0 24 24'), h.Width('18'), h.Height('18'), h.Fill('currentColor')], [
+                [h.Id('musicbox-play'), h.Attribute('aria-label', t('musicBoxPlay', language)), h.OnClick(Play()), h.Class('btn btn-tiny musicbox-inline-btn'), h.Disabled(model.isPlaying && !model.isPaused)],
+                [h.svg([h.Attribute('aria-hidden', 'true'), h.Attribute('focusable', 'false'), h.ViewBox('0 0 24 24'), h.Width('21'), h.Height('21'), h.Fill('currentColor')], [
                   h.path([h.D('M6 3l14 9-14 9V3z')], []),
                 ])],
               ),
               h.button(
-                [h.Id('musicbox-pause'), h.OnClick(TogglePause()), h.Class('btn btn-tiny musicbox-inline-btn'), h.Disabled(!model.isPlaying || model.isPaused)],
-                [h.svg([h.ViewBox('0 0 24 24'), h.Width('18'), h.Height('18'), h.Fill('currentColor')], [
+                [h.Id('musicbox-pause'), h.Attribute('aria-label', t('musicBoxPause', language)), h.OnClick(TogglePause()), h.Class('btn btn-tiny musicbox-inline-btn'), h.Disabled(!model.isPlaying || model.isPaused)],
+                [h.svg([h.Attribute('aria-hidden', 'true'), h.Attribute('focusable', 'false'), h.ViewBox('0 0 24 24'), h.Width('21'), h.Height('21'), h.Fill('currentColor')], [
                   h.rect([h.X('5'), h.Y('3'), h.Width('4'), h.Height('18'), h.Attribute('rx', '1')], []),
                   h.rect([h.X('15'), h.Y('3'), h.Width('4'), h.Height('18'), h.Attribute('rx', '1')], []),
                 ])],
               ),
               h.button(
-                [h.Id('musicbox-stop'), h.OnClick(Stop()), h.Class('btn btn-tiny musicbox-inline-btn'), h.Disabled(!model.isPlaying)],
-                [h.svg([h.ViewBox('0 0 24 24'), h.Width('18'), h.Height('18'), h.Fill('currentColor')], [
+                [h.Id('musicbox-stop'), h.Attribute('aria-label', t('musicBoxStop', language)), h.OnClick(Stop()), h.Class('btn btn-tiny musicbox-inline-btn'), h.Disabled(!model.isPlaying)],
+                [h.svg([h.Attribute('aria-hidden', 'true'), h.Attribute('focusable', 'false'), h.ViewBox('0 0 24 24'), h.Width('21'), h.Height('21'), h.Fill('currentColor')], [
                   h.rect([h.X('4'), h.Y('4'), h.Width('16'), h.Height('16'), h.Attribute('rx', '2')], []),
                 ])],
               ),
@@ -834,36 +835,36 @@ export const view = (model: Model, language: string = 'en') => {
                   h.Id('musicbox-repeat'),
                   h.OnClick(CycleRepeatMode()),
                   h.Class(`btn btn-tiny musicbox-inline-btn repeat-mode-btn ${repeatModeClass[repeatMode]}`),
-                  h.Attribute('aria-label', repeatModeLabel(repeatMode)),
-                  h.Attribute('title', repeatModeLabel(repeatMode)),
+                  h.Attribute('aria-label', repeatModeLabel(repeatMode, language)),
+                  h.Attribute('title', repeatModeLabel(repeatMode, language)),
                 ],
                 [renderRepeatIcon(h, repeatMode)],
               ),
             ]),
             h.div([h.Class('musicbox-dropdown')], [
               h.label([h.Class('musicbox-dropdown-label')], [t('musicBoxSpeed', language)]),
-              h.div([h.Class('tempo-controls')], [
+              h.div([h.Class('tempo-controls'), h.Attribute('dir', 'ltr')], [
                 h.button(
-                  [h.OnClick(TempoDown()), h.Class('btn btn-tiny'), h.Disabled(model.tempo <= 0.25)],
+                  [h.OnClick(TempoDown()), h.Attribute('aria-label', t('musicBoxSpeed', language) + ' −'), h.Class('btn btn-tiny'), h.Disabled(model.tempo <= 0.25)],
                   ['−'],
                 ),
-                h.span([h.Class('tempo-label')], [`${model.tempo.toFixed(2)}×`]),
+                h.span([h.Class('tempo-label'), h.Attribute('dir', 'ltr')], [`${model.tempo.toFixed(2)}×`]),
                 h.button(
-                  [h.OnClick(TempoUp()), h.Class('btn btn-tiny'), h.Disabled(model.tempo >= 3)],
+                  [h.OnClick(TempoUp()), h.Attribute('aria-label', t('musicBoxSpeed', language) + ' +'), h.Class('btn btn-tiny'), h.Disabled(model.tempo >= 3)],
                   ['+'],
                 ),
               ]),
             ]),
             h.div([h.Class('musicbox-dropdown')], [
               h.label([h.Class('musicbox-dropdown-label')], [t('musicBoxTranspose', language)]),
-              h.div([h.Class('tempo-controls')], [
+              h.div([h.Class('tempo-controls'), h.Attribute('dir', 'ltr')], [
                 h.button(
-                  [h.OnClick(TransposeDown()), h.Class('btn btn-tiny'), h.Disabled(model.songTranspose <= MIN_TRANSPOSE)],
+                  [h.OnClick(TransposeDown()), h.Attribute('aria-label', t('musicBoxTranspose', language) + ' −'), h.Class('btn btn-tiny'), h.Disabled(model.songTranspose <= MIN_TRANSPOSE)],
                   ['−'],
                 ),
-                h.span([h.Class('tempo-label')], [`${model.songTranspose > 0 ? '+' : ''}${model.songTranspose}`]),
+                h.span([h.Class('tempo-label'), h.Attribute('dir', 'ltr')], [`${model.songTranspose > 0 ? '+' : ''}${model.songTranspose}`]),
                 h.button(
-                  [h.OnClick(TransposeUp()), h.Class('btn btn-tiny'), h.Disabled(model.songTranspose >= MAX_TRANSPOSE)],
+                  [h.OnClick(TransposeUp()), h.Attribute('aria-label', t('musicBoxTranspose', language) + ' +'), h.Class('btn btn-tiny'), h.Disabled(model.songTranspose >= MAX_TRANSPOSE)],
                   ['+'],
                 ),
               ]),
@@ -908,21 +909,21 @@ export const view = (model: Model, language: string = 'en') => {
 
         h.div([h.Class('piano-controls'), h.Key('controls')], [
           h.button(
-            [h.Id('octave-down'), h.OnClick(OctaveDown()), h.Class('btn btn-tiny'), h.Disabled(model.octaveOffset <= MIN_OCTAVE)],
+            [h.Id('octave-down'), h.OnClick(OctaveDown()), h.Attribute('aria-label', t('musicBoxOctave', language) + ' −'), h.Class('btn btn-tiny'), h.Disabled(model.octaveOffset <= MIN_OCTAVE)],
             ['−8'],
           ),
           h.span([h.Class('octave-indicator')], [model.octaveOffset > 0 ? `+${model.octaveOffset}` : `${model.octaveOffset}`]),
           h.button(
-            [h.Id('octave-up'), h.OnClick(OctaveUp()), h.Class('btn btn-tiny'), h.Disabled(model.octaveOffset >= MAX_OCTAVE)],
+            [h.Id('octave-up'), h.OnClick(OctaveUp()), h.Attribute('aria-label', t('musicBoxOctave', language) + ' +'), h.Class('btn btn-tiny'), h.Disabled(model.octaveOffset >= MAX_OCTAVE)],
             ['+8'],
           ),
           h.span([h.Class('piano-range-label')], [t('musicBoxPianoRange', language)]),
           h.button(
-            [h.OnClick(RemoveKey()), h.Class('btn btn-tiny btn-key-dec'), h.Disabled(model.whiteKeys <= MIN_WHITE_KEYS)],
+            [h.OnClick(RemoveKey()), h.Attribute('aria-label', t('musicBoxPianoRange', language) + ' −'), h.Class('btn btn-tiny btn-key-dec'), h.Disabled(model.whiteKeys <= MIN_WHITE_KEYS)],
             ['−'],
           ),
           h.button(
-            [h.OnClick(AddKey()), h.Class('btn btn-tiny'), h.Disabled(model.whiteKeys >= MAX_WHITE_KEYS)],
+            [h.OnClick(AddKey()), h.Attribute('aria-label', t('musicBoxPianoRange', language) + ' +'), h.Class('btn btn-tiny'), h.Disabled(model.whiteKeys >= MAX_WHITE_KEYS)],
             ['+'],
           ),
           h.select(
@@ -930,7 +931,7 @@ export const view = (model: Model, language: string = 'en') => {
               h.Value(model.bottomPanelMode),
               h.OnChange(v => SetBottomPanelMode({ value: parseBottomPanelMode(v) })),
               h.Class('musicbox-select bottom-panel-select'),
-              h.Attribute('aria-label', 'Lower panel'),
+              h.Attribute('aria-label', t('musicBoxLower', language)),
             ],
             [
               h.option([h.Value('simple')], ['🎹']),
@@ -959,24 +960,24 @@ export const view = (model: Model, language: string = 'en') => {
         h.div([h.Class('shift-controls-row'), h.Key('shift-row')], [
           h.div([h.Class('shift-controls')], [
             h.button(
-              [h.OnClick(ShiftTop({ delta: -1 })), h.Class('btn btn-tiny'), h.Disabled(model.topShift <= -7)],
+              [h.OnClick(ShiftTop({ delta: -1 })), h.Attribute('aria-label', t('musicBoxUpperKeys', language) + ' −'), h.Class('btn btn-tiny'), h.Disabled(model.topShift <= -7)],
               ['−'],
             ),
             h.span([h.Class('shift-label')], [shiftStart('C4', model.topShift)]),
             h.button(
-              [h.OnClick(ShiftTop({ delta: 1 })), h.Class('btn btn-tiny'), h.Disabled(model.topShift >= 7)],
+              [h.OnClick(ShiftTop({ delta: 1 })), h.Attribute('aria-label', t('musicBoxUpperKeys', language) + ' +'), h.Class('btn btn-tiny'), h.Disabled(model.topShift >= 7)],
               ['+'],
             ),
           ]),
           ...(model.bottomPanelMode === 'keyboard'
             ? [h.div([h.Class('shift-controls')], [
               h.button(
-                [h.OnClick(ShiftBottom({ delta: -1 })), h.Class('btn btn-tiny'), h.Disabled(model.bottomShift <= -7)],
+                [h.OnClick(ShiftBottom({ delta: -1 })), h.Attribute('aria-label', t('musicBoxLowerKeys', language) + ' −'), h.Class('btn btn-tiny'), h.Disabled(model.bottomShift <= -7)],
                 ['−'],
               ),
               h.span([h.Class('shift-label')], [shiftStart('C3', model.bottomShift)]),
               h.button(
-                [h.OnClick(ShiftBottom({ delta: 1 })), h.Class('btn btn-tiny'), h.Disabled(model.bottomShift >= 7)],
+                [h.OnClick(ShiftBottom({ delta: 1 })), h.Attribute('aria-label', t('musicBoxLowerKeys', language) + ' +'), h.Class('btn btn-tiny'), h.Disabled(model.bottomShift >= 7)],
                 ['+'],
               ),
             ])]
@@ -996,9 +997,9 @@ export const view = (model: Model, language: string = 'en') => {
         ...(model.bottomPanelMode === 'drums'
           ? [renderDrumPad(h, model.drumVolume)]
           : []),
-        h.div([h.Class('keybind-info'), h.Key('keybind')], [
+        h.div([h.Class('keybind-info'), h.Key('keybind'), h.Attribute('tabindex', '0'), h.Attribute('aria-label', t('musicBoxShortcuts', language))], [
           'i',
-          h.div([h.Class('tooltip')], ['Z/X: Octave  Space: Play/Pause  QWERTY: Piano  C/V/B/N/M/,: Drums']),
+          h.div([h.Class('tooltip')], [t('musicBoxShortcuts', language)]),
         ]),
       ]),
     ],

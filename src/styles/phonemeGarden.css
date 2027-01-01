@@ -6,7 +6,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  color: white;
+  color: var(--text-primary);
 }
 .phoneme-game {
   --ink: #163853;
@@ -41,17 +41,18 @@
 .phoneme-header h1 {
   font-size: clamp(19px,5.7vw,35px);
   line-height: 1.05;
-  text-shadow: 0 3px #35256859;
+  font-family: Rubik, sans-serif;
+  overflow-wrap: anywhere;
 }
 .phoneme-header>div {
-  background: #21164e59;
+  background: #344472;
   border-radius: 44px;
   padding: 4px;
   flex-shrink: 0;
 }
 .phoneme-header button {
   width: clamp(55px,14vw,80px);
-  height: clamp(40px,6dvh,52px);
+  height: clamp(44px,6dvh,52px);
   color: white;
   font-size: 22px;
   padding: 2px;

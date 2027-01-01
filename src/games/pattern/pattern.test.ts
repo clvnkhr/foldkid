@@ -27,6 +27,28 @@ const playingWithSeq = (seq: number[], playerIdx = 0) => ({
 })
 
 describe('Pattern', () => {
+  it('distinguishes repeated flashes by step and shows when a child can tap', () => {
+    Scene.scene(
+      { update, view },
+      Scene.with(showingWithSeq([0, 0, 2], 1)),
+      Scene.expect(Scene.selector('.pat-dot--current')).toExist(),
+      Scene.expect(Scene.selector('.pat-tile--active svg')).toHaveAttr('aria-hidden', 'true'),
+      Scene.expect(Scene.selector('.pat-tiles')).toHaveAttr('aria-busy', 'true'),
+      Scene.expect(Scene.role('status')).toHaveAttr('aria-live', 'polite'),
+      Scene.expect(Scene.text('Watch')).toExist(),
+      Scene.expect(Scene.role('button', { name: 'Red' })).toBeDisabled(),
+      Scene.Command.expectNone(),
+    )
+    Scene.scene(
+      { update, view },
+      Scene.with(playingWithSeq([0, 0, 2])),
+      Scene.expect(Scene.selector('.pat-tiles')).toHaveAttr('aria-busy', 'false'),
+      Scene.expect(Scene.text('Your turn')).toExist(),
+      Scene.expect(Scene.role('button', { name: 'Red' })).not.toBeDisabled(),
+      Scene.Command.expectNone(),
+    )
+  })
+
   it.each(['active', 'navigated', 'muted'] as const)('resolves a scheduled tile when audio scope is %s', async situation => {
     const root = document.createElement('div')
     root.setAttribute('data-audio-feedback-scope', 'pattern')

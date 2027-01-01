@@ -1858,6 +1858,21 @@ describe('MusicBox', () => {
       )
     })
 
+    it('gives transport and pitch controls localized accessible names', () => {
+      Scene.scene(
+        { update: MusicBox.update, view: model => MusicBox.view(model, 'fr') },
+        Scene.with(MusicBox.init()),
+        Scene.Mount.resolveAll(...resolveMount),
+        Scene.expect(Scene.role('button', { name: 'Chanson précédente' })).toExist(),
+        Scene.expect(Scene.role('button', { name: 'Lire' })).toExist(),
+        Scene.expect(Scene.role('button', { name: 'Pause' })).toExist(),
+        Scene.expect(Scene.role('button', { name: 'Arrêter' })).toExist(),
+        Scene.expect(Scene.role('button', { name: 'Sans répétition' })).toExist(),
+        Scene.expect(Scene.role('button', { name: 'Transposition −' })).toExist(),
+        Scene.Command.expectNone(),
+      )
+    })
+
     it('renders compact lower panel dropdown options', () => {
       Scene.scene(
         { update: MusicBox.update, view: MusicBox.view },

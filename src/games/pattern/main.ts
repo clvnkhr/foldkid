@@ -143,20 +143,39 @@ export const update = (
     }),
   )
 
+const colors = ['colorRed', 'colorGreen', 'colorBlue', 'colorYellow'] as const
+const symbols = [
+  'M24 40L7 23C-3 10 13 0 24 13C35 0 51 10 41 23Z',
+  'M24 5L43 24L24 43L5 24Z',
+  'M24 6a18 18 0 1 1-.1 0Z',
+  'M24 4L30 17L44 19L34 29L36 43L24 36L12 43L14 29L4 19L18 17Z',
+] as const
+
 export const view = (model: Model, language: string = 'en'): Html => {
   const h = html<Message>()
+  const number = new Intl.NumberFormat(language)
+  const showing = model.gameState === 'showing'
+  const active = showing ? model.sequence[model.showIndex] : undefined
+  const mark = (i: number) => h.svg([
+    h.ViewBox('0 0 48 48'), h.AriaHidden(true), h.Attribute('focusable', 'false'),
+    h.Fill('#fffdf4'), h.Attribute('stroke', '#fffdf4'), h.Attribute('stroke-width', '4'),
+    h.Attribute('stroke-linejoin', 'round'),
+  ], [h.path([h.D(symbols[i]!)], [])])
 
   return h.div([h.Class('page')], [
-    h.div([h.Class('card')], [
+    h.div([h.Class('card pat-card')], [
       h.h1([h.Class('title')], [t('patternTitle', language)]),
       model.gameState === 'idle' || model.gameState === 'ended'
         ? h.div([h.Class('pat-start')], [
+            h.div([h.Class('pat-tiles pat-preview'), h.AriaHidden(true)], colors.map((_, i) =>
+              h.div([h.Class('pat-tile pat-tile--' + i)], [mark(i)]),
+            )),
             model.gameState === 'ended'
               ? h.p([h.Class('pat-gameover')], [t('patternGameOver', language)])
               : h.p([h.Class('pat-tapstart')], [t('patternTapStart', language)]),
             model.gameState === 'ended'
-              ? h.p([h.Class('pat-final-score')], [
-                  `${t('patternScore', language)} ${model.score}`,
+              ? h.p([h.Class('pat-final-score'), h.Role('status'), h.Attribute('aria-live', 'polite')], [
+                  `${t('patternScore', language)} ${number.format(model.score)}`,
                   model.score > 0 && model.score >= model.highScore ? ` 🏆 ${t('patternNewHighScore', language)}` : '',
                 ])
               : null,
@@ -166,27 +185,27 @@ export const view = (model: Model, language: string = 'en'): Html => {
           ])
         : h.div([h.Class('pat-grid')], [
             h.div([h.Class('pat-header')], [
-              h.span([h.Class('pat-round')], [`${t('patternRound', language)} ${model.sequence.length}`]),
-              h.span([h.Class('pat-score')], [`${t('patternScore', language)} ${model.score}`]),
+              h.span([h.Class('pat-round')], [t('patternRound', language), ' ', number.format(model.score + 1)]),
+              h.span([h.Class('pat-turn'), h.Role('status'), h.Attribute('aria-live', 'polite')], [
+                h.span([h.AriaHidden(true)], [showing ? '👀 ' : '👆 ']),
+                t(showing ? 'patternWatch' : 'patternTurn', language),
+              ]),
             ]),
-            h.div([h.Class('pat-tiles')], [
-              ...[0, 1, 2, 3].map(i => {
-                const activeIdx = model.gameState === 'showing' && model.showIndex >= 0 && model.showIndex < model.sequence.length
-                  ? model.sequence[model.showIndex] as number
-                  : -1
-                const isActive = activeIdx === i
+            h.div([h.Class('pat-tiles'), h.Attribute('aria-busy', String(showing))], [
+              ...colors.map((color, i) => {
+                const isActive = active === i
                 return h.button([
                   h.Class(`pat-tile pat-tile--${i}${isActive ? ' pat-tile--active' : ''}`),
                   h.OnClick(ClickedTile({ index: i })),
                   h.Disabled(model.gameState !== 'playing'),
-                  h.AriaLabel(t((['colorRed', 'colorGreen', 'colorBlue', 'colorYellow'] as const)[i]!, language)),
+                  h.AriaLabel(t(color, language)),
                   ...(isActive ? [h.Key(`pat-tile-${i}-${model.showIndex}`)] : []),
-                ], [])
+                ], [mark(i)])
               }),
             ]),
-            h.div([h.Class('pat-progress')], [
+            h.div([h.Class('pat-progress'), h.AriaHidden(true)], [
               ...model.sequence.map((_, idx) =>
-                h.div([h.Class(`pat-dot${idx < model.playerIndex ? ' pat-dot--filled' : ''}`)], []),
+                h.div([h.Class('pat-dot' + (idx < model.playerIndex ? ' pat-dot--filled' : showing && idx === model.showIndex ? ' pat-dot--current' : ''))], []),
               ),
             ]),
           ]),
