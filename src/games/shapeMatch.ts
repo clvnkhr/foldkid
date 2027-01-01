@@ -142,7 +142,7 @@ export const view = (model: Model, language: string) => {
           h.Attribute('aria-label', tf('shapeMatchHome', language, pieceName(shapes, language))), h.OnClick(PickHome({ index, round: model.round, token: model.token })),
         ], [h.div([h.Class(`shape-match-home-piece${model.mode === 'pairs' ? ' shape-match-home-piece--pair' : ''}`), h.AriaHidden(true)],
           shapes.map((shape, part) => shapeSvg(shape, `shape-match-home-${model.mode}-${index}-${part}`, fitted, part))),
-          ...(fitted ? [h.span([h.Class('shape-match-sparkle'), h.AriaHidden(true)], ['✦'])] : []),
+          ...(fitted || hint ? [h.span([h.Class('shape-match-sparkle'), h.AriaHidden(true)], [fitted ? '✦' : '★'])] : []),
         ])
       })),
     h.p([h.Class('shape-match-status'), h.Attribute('role', 'status'), h.Attribute('aria-live', 'polite'), h.Attribute('aria-atomic', 'true')], [prompt(model, language)]),

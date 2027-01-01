@@ -17,6 +17,8 @@ const paths = {
   shuffle: 'M3 6h2c5 0 8 12 13 12h3m-3-3 3 3-3 3M3 18h2q2 0 4-3m6-7q1-2 4-2h2m-3-3 3 3-3 3',
   hint: 'M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4M12 17v-6m-2-2 2 2 2-2',
   speaker: 'M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14',
+  show: 'M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+  hide: 'M2 10q10 12 20 0M5 13l-2 3m6-1-1 4m7-4 1 4m3-6 2 3',
   ear: 'M4 10a8 8 0 0 1 16 0c0 5-4 5-5 9a4 4 0 0 1-8 0M8 10a4 4 0 1 1 7 3l-3 3M8 10q4 1 2 4',
 }
 export const toyIcon = <M>(h: ReturnType<typeof html<M>>, icon: keyof typeof paths) => h.svg([

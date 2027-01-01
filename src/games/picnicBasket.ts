@@ -7,6 +7,7 @@ import { chime } from '../audio'
 import { normalizeLanguage, t, tf } from '../i18n'
 import { speakNow, type SpeechOptions, withSpeechIntroduction } from '../speech'
 import { DEFAULT_SEED, Food, foodInfo, generateOrder } from './picnicBasketDomain'
+import { toyIcon } from './toyStage'
 import { arrivePicnicBasket, movePicnicFood, waitPicnicRefresh } from './picnicBasketRuntime'
 export { Food, FOODS } from './picnicBasketDomain'
 
@@ -140,11 +141,19 @@ export const view = (model: Model, language: string) => {
   ], [
     h.div([h.Class('picnic-basket-header')], [h.h1([h.Class('title picnic-basket-title')], [t('picnicBasketTitle', language)])]),
     h.div([h.Class('picnic-basket-modes'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('picnicBasketLength', language))],
-      ([2, 3] as const).map(length => h.button([h.Class('picnic-basket-mode'), h.Attribute('type', 'button'), h.Attribute('aria-pressed', String(model.length === length)), h.OnClick(SetLength({ length }))],
-        [t(length === 2 ? 'picnicBasketTwo' : 'picnicBasketThree', language)]))),
-    h.div([h.Class('picnic-basket-modes'), h.Attribute('role', 'group'), h.Attribute('aria-label', t('picnicBasketMemory', language))],
-      ([false, true] as const).map(remember => h.button([h.Class('picnic-basket-mode'), h.Attribute('type', 'button'), h.Attribute('aria-pressed', String(model.remember === remember)), h.OnClick(SetRemember({ remember }))],
-        [t(remember ? 'picnicBasketRemember' : 'picnicBasketShow', language)]))),
+      ([2, 3] as const).map(length => {
+        const label = t(length === 2 ? 'picnicBasketTwo' : 'picnicBasketThree', language)
+        return h.button([h.Class('picnic-basket-mode'), h.Type('button'), h.AriaPressed(String(model.length === length)),
+          h.AriaLabel(label), h.Title(label), h.OnClick(SetLength({ length }))],
+        [h.span([h.AriaHidden(true)], [numbers.format(length)]), h.span([], [label])])
+      })),
+    h.div([h.Class('picnic-basket-modes'), h.Role('group'), h.AriaLabel(t('picnicBasketMemory', language))],
+      ([false, true] as const).map(remember => {
+        const label = t(remember ? 'picnicBasketRemember' : 'picnicBasketShow', language)
+        return h.button([h.Class('picnic-basket-mode'), h.Type('button'), h.AriaPressed(String(model.remember === remember)),
+          h.AriaLabel(label), h.Title(label), h.OnClick(SetRemember({ remember }))],
+        [toyIcon(h, remember ? 'hide' : 'show'), h.span([], [label])])
+      })),
     h.div([h.Class('picnic-basket-order'), h.Attribute('role', 'list'), h.Attribute('dir', 'ltr')], model.order.map((food, index) => {
       const packed = index < model.step
       const hidden = !packed && model.remember && !model.clue

@@ -76,7 +76,7 @@ export const view = (model: Model, language: string) => {
     h.div([h.Class('color-mixing-settings'), h.Role('group'), h.Attribute('aria-label', t('colorMixingCount', language))], ([2, 3] as const).map(length => h.button([h.Class('color-mixing-mode'), h.Attribute('type', 'button'), h.Attribute('aria-pressed', String(model.length === length)), h.OnClick(SetLength({ length }))], [t(length === 2 ? 'colorMixingTwo' : 'colorMixingThree', language)]))),
     h.p([h.Class('color-mixing-kind')], [t('colorMixingInks', language)]),
     h.div([h.Class(`color-mixing-diagram${revealed ? ' color-mixing-diagram--revealed' : ''}`), h.Key(`mixture-${model.round}-${model.length}`)], [
-      h.svg([h.ViewBox('0 0 300 280'), h.Role('img'), h.Attribute('aria-label', t('colorMixingDiagram', language)), h.Attribute('focusable', 'false')], [
+      h.svg([h.ViewBox(model.length === 2 ? '16 52 268 176' : '16 11 268 258'), h.Role('img'), h.Attribute('aria-label', t('colorMixingDiagram', language)), h.Attribute('focusable', 'false')], [
         h.defs([], positions.map((_, index) => h.clipPath([h.Id(`color-mixing-clip-${index}`)], [circle(index, '#fff')]))),
         ...recipe.sources.map((ink, index) => circle(index, hex(INKS[ink]!.rgb))),
         ...recipe.sources.flatMap((_, a) => recipe.sources.flatMap((__, b) => b > a ? [h.g([h.Attribute('data-color-mixing-pair', `${a}-${b}`)], [clip([a], circle(b, hex(mix([INKS[recipe.sources[a]!]!.rgb, INKS[recipe.sources[b]!]!.rgb]))))])] : [])),

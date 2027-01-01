@@ -240,7 +240,7 @@ describe('styles.css invariants', () => {
   })
 
   it('keeps Shape Match touch targets roomy and clear of the fixed navigation', () => {
-    expect(cssRule('.shape-match-page')).toContain('env(safe-area-inset-top');
+    expect(cssRule('.shape-match-page')).toContain('var(--safe-top)');
     expect(cssRule('.shape-match-page')).toContain('100dvh');
     expect(cssRule('.shape-match-home')).toContain('min-height: 112px');
     expect(cssRule('.shape-match-homes')).toContain('minmax(0, 1fr)');
@@ -251,7 +251,7 @@ describe('styles.css invariants', () => {
 
   it('gives Picnic Basket reachable food buttons and a nonblocking flight overlay', () => {
     expect(cssRule('.picnic-basket-page')).toContain('100dvh')
-    expect(cssRule('.picnic-basket-page')).toContain('env(safe-area-inset-top')
+    expect(cssRule('.picnic-basket-page')).toContain('var(--safe-top)')
     expect(cssRule('.picnic-basket-food')).toContain('min-height: 110px')
     expect(cssRule('.picnic-basket-choices')).toContain('minmax(0, 1fr)')
     expect(cssRule('.picnic-basket-food-icon')).toContain('pointer-events: none')
